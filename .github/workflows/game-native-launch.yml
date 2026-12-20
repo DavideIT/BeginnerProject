@@ -9,7 +9,7 @@ jobs:
   verify:
     uses: DavideIT/BeginnerProject/.github/workflows/game-native.yml@4152a4dda0365a246a54da91c6520a78a1a17e31
     with:
-      jobs: 'undefined'
+      jobs: '[{"id":"gogo","host":"ubuntu-24.04-arm","role":"native64"},{"id":"rings","host":"ubuntu-24.04-arm","role":"native32"}]'
       toolkit: 4152a4dda0365a246a54da91c6520a78a1a17e31
       sender: aa7a25f820183517fd1513a655826da26849888d517ba1ba2f9836ba7e65c84b
-# revision 1797793402173
+# revision 1797793419922

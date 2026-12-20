@@ -1,6 +1,6 @@
 """Compress only views of existing public QA logs. Never evaluate success on a shortened stream."""
 from pathlib import Path
-import hashlib, json, os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, time
 import tiktoken
 from headroom import compress
 
@@ -43,5 +43,5 @@ if __name__=="__main__":
         src.with_suffix('.compact').write_text(short)
         stats.update(job=int(src.stem),ms=round(1000*(time.monotonic()-start)))
         print("REDUCED",json.dumps(stats,separators=(',',':')))
-        with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
+        with open(os.environ.get("GITHUB_STEP_SUMMARY",os.devnull),"a") as out:
             print(f"- Job {src.stem} · {stats['tokens']['raw']} → {stats['after']} tokens · {stats['selected']} · {stats['protected']} protected lines",file=out)

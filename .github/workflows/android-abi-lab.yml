@@ -1,0 +1,63 @@
+name: Android ABI lab
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+permissions: {}
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 33]
+    steps:
+      - name: Boot and exercise Android
+        shell: bash
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          img="system-images;android-$API;google_apis;x86_64"
+          sdkmanager --install "$img" emulator >/dev/null
+          echo no | avdmanager create avd -n test -k "$img" -f
+          emulator -avd test -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
+          trap 'tail -20 /tmp/emu.log; adb emu kill || true' EXIT
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell getprop ro.product.cpu.abilist
+          adb shell getprop ro.dalvik.vm.native.bridge
+          adb exec-out screencap -p > screen.png
+          file screen.png | grep PNG
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          jar=$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          keytool -genkeypair -keystore test.jks -storepass testonly -keypass testonly -alias demo -keyalg RSA -validity 2 -dname CN=Test
+          cat > test.c <<'EOF'
+          #include <android/native_activity.h>
+          #include <android/log.h>
+          void ANativeActivity_onCreate(ANativeActivity *a,void *s,size_t n){
+            __android_log_print(ANDROID_LOG_INFO,"AbiLab","native bits=%d",(int)sizeof(void*)*8);
+          }
+          EOF
+          for pair in arm64-v8a:aarch64 armeabi-v7a:armv7a; do
+            abi=${pair%:*}
+            target=${pair#*:}
+            pkg=lab.nativecheck.$target
+            mkdir -p lib/$abi
+            "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/${target}-linux-android$([ "$target" = armv7a ] && echo eabi)26-clang" -shared -fPIC test.c -llog -o lib/$abi/libprobe.so
+            echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\"><uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"33\"/><application android:hasCode=\"false\" android:extractNativeLibs=\"true\"><activity android:name=\"android.app.NativeActivity\" android:exported=\"true\"><meta-data android:name=\"android.app.lib_name\" android:value=\"probe\"/></activity></application></manifest>" > AndroidManifest.xml
+            "$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o "$abi.apk"
+            zip -q "$abi.apk" lib/$abi/libprobe.so
+            "$bt/apksigner" sign --ks test.jks --ks-pass pass:testonly "$abi.apk"
+            adb logcat -c
+            if adb install "$abi.apk"; then
+              adb shell am start -W -n "$pkg/android.app.NativeActivity"
+              sleep 2
+              adb logcat -d -s AbiLab:I | grep 'native bits=' || echo missing
+            fi
+          done

@@ -1,0 +1,47 @@
+name: Native Android control
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/native-control.yml]
+permissions: {}
+jobs:
+  control:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    env:
+      IMAGE: redroid/redroid:11.0.0-latest
+    steps:
+      - name: Check binder and Android userspace
+        run: |
+          ls /proc/sys/fs/binfmt_misc
+          sudo apt-get -qq update
+          sudo apt-get install -y -qq adb > /dev/null
+          set -euo pipefail
+          sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"
+          ls -l /dev/*binder*
+          docker pull "$IMAGE" | tail -3
+          docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}'
+          docker network create --internal qa-lab >/dev/null
+          docker run -d --name android --network qa-lab --privileged --memory=7g "$IMAGE" androidboot.use_memfd=true androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=300 androidboot.redroid_gpu_mode=guest >/dev/null
+          host=$(docker inspect -f '{{(index .NetworkSettings.Networks "qa-lab").IPAddress}}' android)
+          echo "Device IP assigned"
+          trap 'docker logs --tail 20 android; docker exec android logcat -t 25 || true' ERR
+          for i in $(seq 1 50);do
+            if [[ "$(docker exec android getprop sys.boot_completed 2>/dev/null || true)" == "1" ]];then break;fi
+            sleep 3
+          done
+          docker exec android getprop ro.product.cpu.abilist
+          test "$(docker exec android getprop sys.boot_completed)" = 1
+          adb connect "$host:5555"
+          timeout 20 adb wait-for-device
+          adb shell getprop sys.boot_completed
+          adb shell input keyevent 82
+          adb shell am start -W -a android.settings.SETTINGS
+          sleep 4
+          adb shell dumpsys window | grep mCurrentFocus
+          adb exec-out screencap -p > control.png
+          file control.png
+          adb shell wm size
+          adb shell wm density
+      - if: always()
+        run: docker rm -f android || true

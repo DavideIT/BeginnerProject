@@ -81,7 +81,9 @@ jobs:
         run: |
           export NODE_PATH="$RUNNER_TEMP/tools/node_modules"
           cd "$RUNNER_TEMP/run-private"
-          if python3 -c 'import json,sys;sys.exit(not json.load(open(".config")).get("fast",False))'; then
+          if python3 -c 'import json,sys;sys.exit("scene_adapter" not in json.load(open(".config")))'; then
+            python3 -u "$QA_KIT/scene.py"
+          elif python3 -c 'import json,sys;sys.exit(not json.load(open(".config")).get("fast",False))'; then
             python3 -u "$QA_KIT/verify.py"
           else
             python3 -u "$QA_KIT/bench.py"

@@ -1,0 +1,52 @@
+name: Private Android validation
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/private-validation.yml]
+permissions: {}
+jobs:
+  validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Require read-only source
+        env:
+          SOURCE: ${{ secrets.QA_REPOSITORY }}
+          READ_TOKEN: ${{ secrets.QA_READ }}
+        run: |
+          test -n "$SOURCE" && test -n "$READ_TOKEN" || { echo "::error::Configure QA_REPOSITORY and QA_READ before retrying"; exit 1; }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ${{ secrets.QA_REPOSITORY }}
+          token: ${{ secrets.QA_READ }}
+          ref: 3f4328170e403e6c8ac80a1dc40cfba6aa29de04
+          persist-credentials: false
+          sparse-checkout: Factory3D/Orbita03
+          sparse-checkout-cone-mode: true
+      - name: Prepare tools
+        run: |
+          sudo chown "$(id -un)" /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg pulseaudio >/dev/null
+          npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+      - name: Offline logic and automated UI checks
+        id: ui
+        working-directory: Factory3D/Orbita03
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/qa/node_modules"
+          (python3 rebuild.py && python3 test_compare.py && node test.cjs Orbita-R03.html arrows && node test.cjs Orbita-R03.html rings && node actions.cjs) > "$RUNNER_TEMP/ui.log" 2>&1
+          echo "Logic, synthetic controls and UI sample passed"
+      - name: Android startup and capture checks
+        if: success() || failure() && steps.ui.outcome == 'failure'
+        working-directory: Factory3D/Orbita03
+        run: |
+          bash android.sh > "$RUNNER_TEMP/android.log" 2>&1 || failed=1
+          for game in gogo rings; do
+            d=results/$game
+            for f in pid.txt output.mp4 output.wav comparison.json; do
+              if test -s "$d/$f"; then state=present; else state=absent; fi
+              echo "$game $f $state"
+            done
+          done
+          exit "${failed:-0}"

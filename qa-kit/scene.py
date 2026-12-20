@@ -15,9 +15,15 @@ def main():
     # The adapter's schema is numerical. Never echo file names or UI text.
     pairs=[(cfg["references"][r["ref"]],str(i)+".png") for i,r in enumerate(rows)]
     scores=batch(pairs,cfg["roi"])
+    regions=cfg.get("focus_boxes")
     for i,(r,pair) in enumerate(zip(rows,scores)):
         values=r["diagnostics"]
         assert len(values)<=32 and all(type(v) in (bool,int) for v in values)
+        if regions:
+            roi=regions[r["ref"]]
+            print("METRIC", "focus"+str(i), json.dumps(dict(ref=int(r["ref"]),roi=roi,ssim=batch([pairs[i]],roi)[0][1])))
         print("METRIC", "frame"+str(i), json.dumps(dict(ref=int(r["ref"]),ssim=pair,diagnostics=values,aligned=False),separators=(",",":")))
+    if cfg.get("require_wins"):
+        assert all(r.get("won") is True for r in rows), "same-input replay did not reach expected state"
     print("METRIC summary",json.dumps(dict(cases=len(pairs),wall_s=round(time.monotonic()-start,3))))
 if __name__=="__main__":main()

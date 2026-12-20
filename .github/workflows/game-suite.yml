@@ -70,7 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          env -u GH_TOKEN bash qa-kit/tools.sh "$ROLE" &
+          env -u GH_TOKEN bash qa-kit/tools.sh "$ROLE" quick &
           tools=$!
           python3 qa-kit/receive.py receive
           wait "$tools"
@@ -86,6 +86,7 @@ jobs:
           elif python3 -c 'import json,sys;sys.exit(not json.load(open(".config")).get("fast",False))'; then
             python3 -u "$QA_KIT/verify.py"
           else
+            bash "$QA_KIT/tools.sh" web deep
             python3 -u "$QA_KIT/bench.py"
           fi
       - name: Destroy ephemeral data

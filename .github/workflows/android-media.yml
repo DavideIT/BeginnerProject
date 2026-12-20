@@ -1,0 +1,60 @@
+name: Android media probe
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/android-media.yml]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - name: Check KVM and SDK
+        run: |
+          set -eux
+          test -c /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          adb version
+      - name: Validate video and audio controls
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg pulseaudio > /dev/null
+          ffmpeg -v error -f lavfi -i testsrc2=s=360x640:r=10:d=2 -f lavfi -i sine=d=2 -c:v ffv1 -c:a pcm_s16le control.mkv
+          for filter in null hflip; do
+            ffmpeg -v error -i control.mkv -filter_complex "[0:v]split[a][b];[b]$filter[c];[a][c]ssim=stats_file=$filter.txt" -an -f null -
+          done
+          python3 - <<'PY'
+          import re
+          for f in ('null','hflip'):
+              s=list(map(float,re.findall(r'All:([0-9.-]+)',open(f+'.txt').read())))
+              print(f,len(s),min(s),max(s))
+              assert len(s)==20 and (min(s)==1 if f=='null' else max(s)<.95)
+          PY
+      - name: Boot API 30 and exercise Settings
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=probe rate=48000
+          pactl set-default-sink probe
+          img='system-images;android-30;google_apis;x86_64'
+          sdkmanager "$img" > /dev/null
+          echo no | avdmanager create avd --force -n probe -k "$img" --device pixel_4
+          emulator @probe -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader -accel on >boot.log 2>&1 &
+          trap 'tail -20 boot.log; adb emu kill || true' EXIT
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell getprop ro.product.cpu.abilist
+          adb shell am start -W -a android.settings.SETTINGS
+          sleep 3
+          adb shell dumpsys window | grep mCurrentFocus | grep com.android.settings
+          adb shell screenrecord --time-limit 6 /sdcard/test.mp4 &
+          pid=$!
+          sleep 2
+          adb shell input swipe 450 1300 450 320 600
+          wait "$pid"
+          adb pull /sdcard/test.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames test.mp4
+          ffmpeg -v error -xerror -i test.mp4 -map 0:v:0 -f null -

@@ -1,0 +1,32 @@
+name: Android ARM host qualification
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/arm-check.yml]
+permissions: {}
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 8
+    steps:
+      - name: Check hardware and kernel features
+        run: |
+          uname -a
+          lscpu | head -22
+          ls -l /dev/kvm /dev/binder* || true
+          grep -E 'CONFIG_(ANDROID|COMPAT=|ASHMEM|KVM=)' /boot/config-$(uname -r) || true
+          modinfo binder_linux | head || true
+          apt-cache policy linux-modules-extra-$(uname -r)
+          docker version --format '{{.Server.Arch}}'
+          df -h .
+          echo "SDK ${ANDROID_HOME:-none}"
+          cat /proc/cpuinfo | head -12
+          ls /proc/sys/abi/ || true
+          ls /sys/devices/system/cpu/aarch32_el0 || true
+      - name: Check 32 bit userspace
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y -qq gcc-arm-linux-gnueabihf libc6-dev-armhf-cross > /dev/null
+          echo 'int main(void){return 0;}' > test.c
+          arm-linux-gnueabihf-gcc -static test.c -o test
+          ./test && echo 'ARM32 native userspace works' || echo 'ARM32 unsupported'

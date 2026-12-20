@@ -93,14 +93,14 @@ def check_and_install():
 def launch(component):
     assert component.startswith(pkg+"/")
     sh("am","start","-n",component,"-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-f","0x10200000")
-def input_moves(moves):
+def input_moves(moves,spacing=.32):
     assert isinstance(moves,list) and len(moves)<=24
     for m in moves:
         assert len(m) in (2,4) and all(type(x)==int and 0<x<cfg["size"][j%2] for j,x in enumerate(m))
         if not foreground():raise ValueError("focus")
         if len(m)==2:sh("input","tap",*m)
         else:sh("input","swipe",*m,450)
-        time.sleep(.32)
+        time.sleep(min(max(float(spacing),.25),3))
 def reference(rule):
     if 'blob' not in rule:return Path(rule['reference'])
     sha=rule['blob']
@@ -113,7 +113,8 @@ def reference(rule):
     return p
 
 def checkpoint(rule,ref,im):
-    deadline=time.monotonic()+14
+    deadline=time.monotonic()+16
+    optional=list(rule.get('intermediate',[]))
     region=rule.get('region',[45,146,360,485])
     compare=Path('pair.png')
     target=Path('target.png')
@@ -123,6 +124,17 @@ def checkpoint(rule,ref,im):
         q=batch([(target,compare)],region)[0]
         if min(q)>.95:return im,q
         if time.monotonic()>deadline:return im,q
+        for opt in optional:
+            guard=Path('guard.png')
+            Image.open(opt['reference']).convert('RGB').resize((450,800)).save(guard)
+            v=batch([(guard,compare)],opt['region'])[0]
+            if min(v)>.95:
+                metric('guard_'+str(rule['index']),dict(ssim=v,inputs=len(opt['moves'])))
+                input_moves(opt['moves'],opt.get('spacing',.6))
+                optional.remove(opt)
+                time.sleep(min(max(float(opt['settle']),.5),6))
+                deadline=time.monotonic()+16
+                break
         time.sleep(.5)
         if not foreground():raise ValueError('lost foreground')
         im=screen('current')
@@ -173,7 +185,8 @@ def interact():
             if not moves:break
             actions.append(moves)
             if selected:touched=True
-            input_moves(moves)
+            time.sleep(min(max(float(step.get('ready',0)),0),8))
+            input_moves(moves,step.get('spacing',.32))
             time.sleep(min(max(float(step.get("settle",1)),.25),8))
     put("trace",json.dumps(actions).encode())
     metric("interaction",dict(board=selected,observed_transition=victory,inputs=sum(map(len,actions)),decision_wait_s=round(total_wait,2),

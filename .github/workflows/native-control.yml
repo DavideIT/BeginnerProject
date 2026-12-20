@@ -18,7 +18,9 @@ jobs:
           sudo apt-get install -y -qq adb > /dev/null
           set -euo pipefail
           sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"
-          ls -l /dev/*binder*
+          lsmod | grep binder || true
+          ls -l /dev/*binder* || true
+          cat /sys/module/binder_linux/parameters/devices || true
           docker pull "$IMAGE" | tail -3
           docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}'
           docker network create --internal qa-lab >/dev/null
@@ -28,6 +30,7 @@ jobs:
           trap 'docker logs --tail 20 android; docker exec android logcat -t 25 || true' ERR
           for i in $(seq 1 50);do
             if [[ "$(docker exec android getprop sys.boot_completed 2>/dev/null || true)" == "1" ]];then break;fi
+            docker inspect -f '{{.State.Running}}' android | grep -q true || break
             sleep 3
           done
           docker exec android getprop ro.product.cpu.abilist

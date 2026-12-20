@@ -18,11 +18,11 @@ jobs:
           API: ${{ matrix.api }}
         run: |
           set -eu
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           test -c /dev/kvm
           sudo setfacl -m u:"$USER":rw /dev/kvm
           img="system-images;android-$API;google_apis;x86_64"
-          sdkmanager --install "$img" emulator >/dev/null
+          sdkmanager --install "$img" emulator | tail -c 320
           echo no | avdmanager create avd -n test -k "$img" -f
           emulator -avd test -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
           trap 'tail -20 /tmp/emu.log; adb emu kill || true' EXIT
@@ -34,7 +34,7 @@ jobs:
           adb exec-out screencap -p > screen.png
           file screen.png | grep PNG
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          jar=$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
+          jar=$(ls "$ANDROID_HOME"/platforms/android-[0-9][0-9]/android.jar | sort -V | tail -1)
           ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
           keytool -genkeypair -keystore test.jks -storepass testonly -keypass testonly -alias demo -keyalg RSA -validity 2 -dname CN=Test
           cat > test.c <<'EOF'

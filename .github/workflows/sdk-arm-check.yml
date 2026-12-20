@@ -17,7 +17,8 @@ jobs:
           export ANDROID_AVD_HOME=$HOME/.android/avd
           mkdir -p "$ANDROID_AVD_HOME"
           img='system-images;android-30;google_apis;arm64-v8a'
-          sdkmanager emulator platform-tools "$img" >sdk.log
+          sdkmanager --list | grep -E 'system-images;android-(29|30|31);google_apis;arm64' || true
+          sdkmanager emulator platform-tools "$img" >sdk.log || { tail -c 500 sdk.log; exit 1; }
           ls "$ANDROID_HOME/emulator/qemu/linux-x86_64"
           echo no | avdmanager create avd --force -n armphone -k "$img" --device pixel_4
           emulator @armphone -accel off -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader -cores 4 -memory 3072 >boot.log 2>&1 &

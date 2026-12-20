@@ -41,7 +41,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/in"
           for id in ${JOBS:-$(cat qa-kit/jobs.txt)}; do
             [[ "$id" =~ ^[0-9]+$ ]]
-            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" > "$RUNNER_TEMP/in/$id.log"
+            gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" > "$RUNNER_TEMP/in/$id.log"
             test -s "$RUNNER_TEMP/in/$id.log"
           done
       - name: Compare and retain compact diagnostic views

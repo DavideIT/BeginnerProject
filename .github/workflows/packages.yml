@@ -1,0 +1,87 @@
+name: Android package availability 2
+on:
+  push:
+    branches: [qa/public-store-checks-20261220-2]
+    paths: [.github/workflows/packages.yml]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check public listings and package identity
+        shell: python
+        run: |
+          DOWNLOAD=False
+          PACKAGES="air.com.beachbumgammon air.com.bitrhymes.bingo air.com.buffalo_studios.newflashbingo air.com.playtika.slotomania air.com.spicerackmedia.bingoshowdown app.mmap.mobile at.vucak.impostor bible.wordgame.words.connect.crossword.cookies co.jointhequest.wholiked color.match.line.connect.brain.puzzle com.AppFore.BubbleWordJam com.Chodun.CatGunner com.CircleGames.TidyRoom com.GybeGames.ColorBlockJam com.Seriously.BestFiends com.TechTreeGames.TheTower com.Vysgames.Exposed com.Zeeppo.GuitarBand com.abi.colony.flow com.abi.cook.chill com.abi.dream.unpacking com.abi.perfect.tidy com.agavegames.hexaword com.agavegames.wordtiles com.arrow.out com.ballytechnologies.f88 com.ballytechnologies.quickhitslots com.bandai.digimonalysionw com.bigbluebubble.singingmonsters.full com.bigfishgames.jackpotcityslotsf2pgoogle com.bilibili.sirius com.bingo.cruise.free.best.top.game com.bingo.tour.party.crazy.free com.bingo.wild.android com.bitmango.go.wordcookies com.blizzard.wtcg.hearthstone com.brain.logic.joygame com.bubadu.mimmi com.bugbomb.dumptruckjam com.bushiroad.en.d4dj com.catdaddy.cat22 com.cedargames.mysterytown com.checkbox.minershminer com.chess com.clipwiregames.monopolybingo com.codestellar.farout com.cola.game com.combo.yarnflow com.conwov.filmedup com.cooking.bingo.ldkwh com.crypto.code.master com.cyberjoy.galaxydefense com.daily.bible.trivia.android com.dalcomsoft.ss.jyp com.dalcomsoft.ssat com.ddi com.diamondlife.slots.vegas.free com.doubleugames.DoubleUCasino com.dreamgames.royalkingdom com.dreamgames.royalmatch com.dxx.firenow com.ecffri.arrows com.econogames.bible.versepuzzle.gp com.econogames.bible.wordsearch.gp com.etermax.preguntados.lite com.etermax.preguntados.pro com.everywear.game5 com.fanatee.keep com.farlightgames.pgame.gp com.fatmerge.global com.fatr.global com.fc.goods.sort.matching.puzzle.triplemaster com.fluffydrop.op.gp com.forevernine.texaspoker.android com.freshplanet.games.SongPop3 com.fs.block com.fugo.wow com.funcraft.farkle com.funtapx.magic.piano.rhythm.tiles.music.game com.funtomic.matchmasters com.fzcq.wzcqand com.game.goolny.stickers com.game.kingrush com.gameberry.sorry.card.board.game com.gamebrain.hexasort com.gamedots.seasideescape com.gamee.dragon.kingdom.castle.match.story.puzzle com.games.mergebubbles com.gamincat.jigsolitaire com.gismart.guitar com.gleam.gg com.goodjobgames.matchvillains com.gramgames.mergedragons com.grandegames.slots.dafu.casino com.grandgames.arrowjam com.grandgames.catblockjam com.grandgames.magicsort com.gsn.android.tripeaks com.habby.capybara com.happy.game.beat.music.fight.android com.happyelements.es2.en.gp com.hitappsgames.wordsolitaire com.huuuge.casino.slots com.inforcegames.blackdeck com.inowios.krillion com.jackpot.android com.jellybtn.boardkings com.jmsgame.jackpotmastercasino com.joyboy.tricky.twist.puzzle com.joycastle.mergematch com.jv.draw.to.save.the.pet.cat.dog com.kamagames.blackjack com.king.apps.candysolitaire com.king.candycrushsaga com.king.candycrushsodasaga com.krillion.app com.lavalabs.autodrill com.leap.hiddentales com.loadcomplete.slimeidle com.loomgames.pixelflow com.mathbrain.sudoku com.mattel163.phase10 com.matteljv.uno com.melon.drop.fruit.merge.master com.merge.cooking.theme.restaurant.food com.merge.game.foodstars com.mergegames.gossipharbor com.microdose.balljam com.miniclip.plagueinc com.mnogogames.triviascapes com.moonactive.cmboard com.moonactive.coinmaster com.moonactive.jellybusters com.mrtgd.an.netfun com.mwm.pianopop com.mxdzzus.google com.oliviafarys.vaulted.android com.pacificinteractive.HouseOfFun com.pc.sand.loop com.peoplefun.wordcross com.percent.aos.luckydefense com.pieyel.scrabble com.pixel.art.coloring.color.number com.platinumplayer.word.addict com.playrix.fishdomdd.gplay com.playrix.gardenscapes com.playrix.homescapes com.playrix.township com.playstudios.popslots com.playtika.caesarscasino com.playtika.wsop.gp com.productmadness.cashmancasino com.productmadness.fafafagold com.productmadness.hovmobile com.productmadness.lightninglink com.redtailworks.slimetd com.ricocorp.spotiguess com.robtopx.geometryjump com.rockbite.zombieoutpost com.rovio.baba com.sbg.knitout com.scientificgames.monopolyslots com.scopely.monopolygo com.scopely.wheeloffortune com.scopely.yux com.screenshake.dominodreams com.sega.ColorfulStage.en com.selfawaregames.acecasino com.smakapps.imposter com.smallgiantgames.empires com.smartidtechnologies.boomit com.sofarsogood.incredibox com.sonypicturestelevision.jeopardy2 com.sonypicturestelevision.millionaire com.sprunki.mod.horror.incredibox.monster.beats.music.game com.starring.prisonbreak com.superb.rhv com.supercell.hayday com.superking.ludo.star com.superking.parchisi.star com.superplaystudios.dicedreams com.superplaystudios.disneysolitairedreams com.tipsyflamingo.flamingocards com.topultragame.slotlasvega com.tree.idle.cat.office com.tripledot.woodoku com.trivia.star.android com.twentyonequestions com.uken.BingoPop com.umi.feudlive com.unicornstudio.cashparty.slots.casino.vegas.free com.unicostudio.braintest com.unicostudio.braintest5 com.ventogames.findthecat com.vitastudio.mahjong com.vizta.wefly com.vjsjlqvlmp.wearewarriors com.wb.headsup com.williamsinteractive.jackpotparty com.withbuddies.dice.free com.wizards.mtga com.wonderpeople.megahitpoker.global com.wood.nut.and.bolts.puzzle com.wordgame.words.connect com.youmusic.magictiles com.zcmxd.pokergaga com.zombiet.gpgl com.zynga.hititrich com.zynga.livepoker com.zynga.wizardofoz com.zynga.words3 game.qualiarts.hololive.dreams.com games.calico.guessthesong gg.sunday.hamsterescape in.playsimple.wordsearch in.playsimple.wordtrip.association io.randomco.travel io.smakapps.guessly jp.co.goodroid.hyper.busflow jp.konami.masterduel jp.pokemon.pokemontcgp kidultlovin.word.zen net.peakgames.amy net.peakgames.mobile.spades.android net.peakgames.toonblast net.supertreat.solitaire net.wooga.junes_journey_hidden_object_mystery_game newspaper.games se.maginteractive.wordzee slots.pcg.casino.games.free.android"
+          import concurrent.futures as cf,hashlib,os,json,re,subprocess,tempfile,zipfile,shutil,time
+          from pathlib import Path
+          from urllib.parse import urlsplit,quote
+          SDK=max(Path(os.environ["ANDROID_HOME"],"build-tools").glob("[0-9]*"),key=lambda x:x.name)
+          assert (SDK/"apksigner").is_file() and (SDK/"aapt2").is_file()
+          def get(url,path,limit=2500000):
+              args=['curl','-q','-sS','--proto','=https','--proto-redir','=https','-L','--max-redirs','4','--connect-timeout','6','--max-time','55' if limit>3000000 else '12','--max-filesize',str(limit),'-o',str(path),'-w','%{http_code}','--',url]
+              r=subprocess.run(args,capture_output=True,timeout=60)
+              if r.returncode:return 'curl'+str(r.returncode)
+              return r.stdout.decode()
+          def verify(f,pkg):
+              def run(*cmd):
+                  x=subprocess.run([str(SDK/cmd[0]),*cmd[1:],str(f)],capture_output=True,timeout=45)
+                  if x.returncode:raise ValueError('tool_'+cmd[0]+'_'+cmd[2])
+                  return x.stdout.decode(errors='replace')
+              sig=run('apksigner','verify','--verbose','--print-certs')
+              pins=re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$',sig,re.M)
+              if len(pins)!=1:raise ValueError('no_key')
+              modern=bool(re.search(r'^Verified using v[23](?:\.1)? scheme .*: true$',sig,re.M))
+              if not modern:raise ValueError('legacy_only')
+              line=run('aapt2','dump','badging').splitlines()[0]
+              if not line.startswith("package: name='"+pkg+"' "):raise ValueError('identity')
+              version=re.search(" versionCode='([0-9]+)'",line)[1]
+              split=re.search(" split='([A-Za-z0-9_.-]+)'",line)
+              tree=run('aapt2','dump','xmltree','--file','AndroidManifest.xml')
+              if re.search('android:(debuggable|testOnly)\\b',tree):raise ValueError('debug')
+              return pins[0].lower(),version,split[1] if split else '',bool(re.search('isSplitRequired|com.android.vending.splits.required|android:requiredSplitTypes',tree))
+          def examine(f,pkg):
+              with zipfile.ZipFile(f) as z:
+                  if 'AndroidManifest.xml' in z.namelist():info=[verify(f,pkg)]
+                  else:
+                      files=[i for i in z.infolist() if i.filename.lower().endswith('.apk')]
+                      if not 1<=len(files)<=75 or sum(i.file_size for i in files)>700000000:raise ValueError('size')
+                      info=[]
+                      for item in files:
+                          part=f.parent/'part.apk'
+                          with z.open(item) as a,part.open('wb') as b:shutil.copyfileobj(a,b)
+                          info.append(verify(part,pkg))
+                          part.unlink()
+              if len(set(i[:2] for i in info))!=1 or len(set(i[2] for i in info))!=len(info) or sum(not i[2] for i in info)!=1:raise ValueError('mixed')
+              with f.open('rb') as h:sha=hashlib.file_digest(h,'sha256').hexdigest()
+              return dict(cert=info[0][0],version=info[0][1],parts=len(info),sha=sha,missing=len(info)==1 and info[0][3])
+          def check(p):
+              r={'id':hashlib.sha256(p.encode()).hexdigest()[:20]}
+              with tempfile.TemporaryDirectory() as d:
+                  f=Path(d)/'data'
+                  links=[]
+                  time.sleep(1.3)
+                  code=get('https://ws75.aptoide.com/api/7/app/get/package_name='+quote(p),f)
+                  r['aptoide']=code
+                  if code!='200':return r
+                  try:
+                      data=json.loads(f.read_text())['nodes']['meta']['data']
+                      if data['package']!=p:return r
+                      r['aptoide']='package'
+                      r['version']=data['file']['vercode']
+                      if not DOWNLOAD or data.get('pay') or data.get('paid'):return r
+                      url=data['file']['path']
+                      host=urlsplit(url).hostname or ''
+                      if not url.startswith('https://') or not host.endswith('.aptoide.com'):return r
+                      code=get(url,f,420000000)
+                      r['apt']=code
+                      if code=='200':
+                          r['bytes']=f.stat().st_size
+                          r['apt']=examine(f,p)
+                  except ValueError as e:r['error']=str(e) if str(e) in ['tool_apksigner_--verbose','tool_aapt2_badging','tool_aapt2_xmltree','no_key','legacy_only','signature','identity','debug','tool','mixed','size'] else 'unexpected'
+                  except Exception as e:r['error']=type(e).__name__
+              return r
+          with cf.ThreadPoolExecutor(2) as pool:
+              for r in pool.map(check,PACKAGES.split()):
+                  print('QA_RESULT '+json.dumps(r,separators=(',',':')),flush=True)

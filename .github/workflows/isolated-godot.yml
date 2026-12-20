@@ -15,7 +15,7 @@ jobs:
       max-parallel: 3
       fail-fast: false
       matrix:
-        id: ["control","navbase","batch"]
+        id: ["fit","survey","surveynav"]
     env:
       QA_TASK: ${{ matrix.id }}
       QA_SENDER: ef1c0180592d1302e49ae4626bd6af9b7a937a0270298fc1c824454630f1a550
@@ -59,6 +59,10 @@ jobs:
           if ! command -v ffmpeg || ! command -v xvfb-run || ! command -v xauth; then
             sudo apt-get -qq update
             sudo apt-get -qq install --no-install-recommends ffmpeg xvfb xauth >/dev/null
+          fi
+          if [[ "$QA_TASK" == survey* ]]; then
+            npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-fund --no-audit playwright-core@1.56.1
+            echo "NODE_PATH=$RUNNER_TEMP/tools/node_modules" >> "$GITHUB_ENV"
           fi
           wait "$engine"
           wait "$pythonpkgs"
@@ -110,4 +114,4 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/run-private"
 
-# batch a19
+# batch b19

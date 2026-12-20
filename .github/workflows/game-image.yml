@@ -1,0 +1,39 @@
+name: Build public QA tools only
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/game-image.yml, qa-kit/Dockerfile]
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          sparse-checkout: qa-kit
+          persist-credentials: false
+      - name: Limit context to public files
+        run: |
+          mkdir -p "$RUNNER_TEMP/context"
+          cp qa-kit/{Dockerfile,requirements.txt,bench.py,index.cjs,planner.py,vision.py} "$RUNNER_TEMP/context/"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/game-qa:$GITHUB_SHA" >> "$GITHUB_ENV"
+      - name: Build and verify container
+        run: |
+          docker build --quiet -t "$IMAGE" "$RUNNER_TEMP/context"
+          docker run --rm --network none "$IMAGE" python -c 'import sys;sys.path.insert(0,"/opt/gameqa");import vision,tiktoken;assert tiktoken.get_encoding("o200k_base").encode("QA")'
+      - if: inputs.publish == true
+        name: Publish versioned generic image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          docker logout ghcr.io

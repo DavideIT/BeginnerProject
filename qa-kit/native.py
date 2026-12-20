@@ -123,13 +123,23 @@ def interact():
             assert section in ("board","win","next","intro","menu")
             im.save(section+".png")
             put(section,Path(section+".png").read_bytes())
-            if section=="board":selected=True
+            if section=="board":
+                selected=True
+                sample=Path("proto",task+".png")
+                if sample.is_file():
+                    scores=batch([("board.png",sample)],cfg['roi'])[0]
+                    metric("board_raw",dict(ssim=scores,alignment="review",method="first-prototype-board"))
+                # Capture a second image after the tutorial animation for temporal stability.
+                time.sleep(.6)
+                screen("second")
+                if quality("second.png")["sd"]>=3:
+                    metric("board_repeat",dict(ssim=batch([("board.png","second.png")],cfg["roi"])[0]))
             if section in ("win","next") and selected and actions:victory=True
         moves=step.get("moves",[])
         if not moves:break
         actions.append(moves)
         input_moves(moves)
-        time.sleep(min(max(float(step.get("settle",1)),.25),6))
+        time.sleep(min(max(float(step.get("settle",1)),.25),8))
     put("trace",json.dumps(actions).encode())
     metric("interaction",dict(board=selected,observed_transition=victory,inputs=sum(map(len,actions)),decision_wait_s=round(total_wait,2)))
     return selected,victory

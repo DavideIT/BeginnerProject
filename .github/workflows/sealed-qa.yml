@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 50
     steps:
-      - name: Load public QA tools 5
+      - name: Load public QA tools 6
         shell: bash
         run: |
           set -eu
@@ -155,7 +155,7 @@ jobs:
            print(g,x,flush=True)
            report['phase']=x
           def interactive(im):
-           for i in range(8):
+           for i in range(14):
             label=g+str(i)
             b=io.BytesIO()
             small=im.resize((450,800))
@@ -185,8 +185,9 @@ jobs:
              if len(move)==2:sh('input','tap',*move)
              else:sh('input','swipe',*move,500)
              time.sleep(.75)
-            time.sleep(3)
+            time.sleep(4)
             im=screen('last')
+            im.resize((360,640)).save(d/('step'+str(i)+'.jpg'),quality=85)
             if pkg not in focus():return
           def test():
            phase('install')
@@ -212,6 +213,8 @@ jobs:
             f=focus()
             pid=sh('pidof',pkg,ok=False)
             states.append([round(time.monotonic()-start,2),pid,f])
+            if 'ImmersiveModeConfirmation' in f:
+             sh('input','keyevent','BACK')
             if pid and pkg in f:
              screen('probe').resize((360,640)).save(d/('launch%d.jpg'%index),quality=82)
              (d/'probe.png').unlink(missing_ok=True)
@@ -228,6 +231,7 @@ jobs:
             return bool(sh('pidof',pkg,ok=False)) and pkg in focus()
            report['foreground']=foreground()
            (d/'focus.txt').write_text(focus())
+           if not report['foreground']:screen('no_focus')
            if not report['foreground']:raise RuntimeError('No app in foreground after explicit activity launch')
            phase('capture')
            procenv={k:v for k,v in os.environ.items() if k!='GH_TOKEN'}
@@ -275,7 +279,7 @@ jobs:
            report['background']=pkg not in focus()
            screen('home')
            report['ssim_home']=score('prehome','home')
-           sh('am','start',*intent,'-n',component,ok=False)
+           sh('am','start','-n',component,'-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-f','0x10200000',ok=False)
            time.sleep(9)
            report['resumed']=foreground()
            screen('resume')
@@ -400,6 +404,8 @@ jobs:
           adb push audio.jar /data/local/tmp/scrcpy-server.jar
           adb shell settings put system screen_off_timeout 3600000
           adb shell input keyevent HOME
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb shell settings get secure immersive_mode_confirmations
       - name: Install, observe and measure foreground transitions
         env:
           GH_TOKEN: ${{ github.token }}

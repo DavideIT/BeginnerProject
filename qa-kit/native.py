@@ -128,8 +128,11 @@ def checkpoint(rule,ref,im):
             guard=Path('guard.png')
             Image.open(opt['reference']).convert('RGB').resize((450,800)).save(guard)
             v=batch([(guard,compare)],opt['region'])[0]
-            if min(v)>.95:
-                metric('guard_'+str(rule['index']),dict(ssim=v,inputs=len(opt['moves'])))
+            fixed=[batch([(guard,compare)],area)[0][1] for area in opt.get('also',[])]
+            # Only use a multi-region guard on an optional transition with variable animated art.
+            # The gameplay checkpoint always requires both full-frame SSIM and the board SSIM.
+            if (min(v)>.95 if len(fixed)<2 else min([v[1],*fixed])>.95):
+                metric('guard_'+str(rule['index']),dict(ssim=v,landmarks=fixed,inputs=len(opt['moves'])))
                 input_moves(opt['moves'],opt.get('spacing',.6))
                 optional.remove(opt)
                 time.sleep(min(max(float(opt['settle']),.5),6))

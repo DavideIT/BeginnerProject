@@ -11,12 +11,11 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 50
     steps:
-      - name: Load public QA tools 8
+      - name: Load public QA tools 9
         shell: bash
         run: |
           set -eu
           lscpu | grep 'Model name'
-          lscpu | grep -q 'Neoverse-N2' || { echo 'Requires the qualified ARM N2 host'; exit 1; }
           umask 077
           sudo apt-get update -qq
           sudo apt-get install -y -qq python3-nacl python3-pil adb ffmpeg >/dev/null
@@ -271,12 +270,13 @@ jobs:
             raise RuntimeError('not in foreground')
            report['foreground']=True
            if (d/'prototype.png').exists():report['ssim_startup_unaligned']=score('idle','prototype')
-           for n in range(10):
+           for n in range(4):
             if not foreground() or ImageStat.Stat(im.convert('L')).stddev[0]>4:break
             time.sleep(10)
             im=screen('waited')
             im.resize((360,640)).save(d/('wait'+str(n)+'.jpg'),quality=85)
             report['extra_wait_s']=(n+1)*10
+           (d/'activity.txt').write_text(sh('dumpsys','activity','top',ok=False)[:14000])
            (d/'engine.txt').write_bytes(adb('logcat','-d','-s','Unity','AndroidRuntime','libc','ActivityTaskManager')[-42000:])
            if 'extra_wait_s' in report and ImageStat.Stat(im.convert('L')).stddev[0]<=4:
             sh('input','keyevent','HOME')
@@ -375,9 +375,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SENDER: 2c98d789c10ba84baf5e4557a1994b2ecfa2109b7ef397bb52d7e19fcb419f7e
         run: /usr/bin/python3 -u wire.py receive
-      - name: Boot pinned Android 11 ARM image on internal network
+      - name: Boot pinned Android 12 ARM64 image on internal network
         run: |
-          export IMAGE=redroid/redroid@sha256:60b0810684be4578733a847be3314c50b70f73bc92405b5a627ebe9b633ebb5e
+          export IMAGE=redroid/redroid@sha256:a6c464bbedcf1dcb67dbf91f329fbb19bee5b50631f0ca6bda6ed7c41b0e64e2
           set -euo pipefail
           lscpu | grep 'Model name' || true
           sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"

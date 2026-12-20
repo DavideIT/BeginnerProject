@@ -1,0 +1,15 @@
+name: R06 catalogue
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/game-r06-lab.yml]
+permissions:
+  contents: write
+jobs:
+  verify:
+    uses: DavideIT/BeginnerProject/.github/workflows/game-lab.yml@58301cb598ab4498f13ae7247b12d308ad514f67
+    with:
+      jobs: '[{"id":"sampler","role":"comparison","host":"ubuntu-24.04"}]'
+      toolkit: 58301cb598ab4498f13ae7247b12d308ad514f67
+      sender: cfa6de1ffd4ba79adf9727b667ed30191003045cc4d234e09a9ab6f302bb6b62
+# 1797798056906

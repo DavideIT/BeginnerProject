@@ -41,6 +41,9 @@ jobs:
         if: success() || failure() && steps.ui.outcome == 'failure'
         working-directory: Factory3D/Orbita03
         run: |
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           bash android.sh > "$RUNNER_TEMP/android.log" 2>&1 || failed=1
           for game in gogo rings; do
             d=results/$game

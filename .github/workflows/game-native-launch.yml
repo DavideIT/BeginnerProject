@@ -7,9 +7,9 @@ permissions:
   contents: write
 jobs:
   verify:
-    uses: DavideIT/BeginnerProject/.github/workflows/game-native.yml@7eff729e866b80a0a50dd47931f263331f1a86e5
+    uses: DavideIT/BeginnerProject/.github/workflows/game-native.yml@d9ef04c4517f2b7c95a8367cc048e43f55167c45
     with:
       jobs: '[{"id":"rings","host":"ubuntu-24.04-arm","role":"native32"}]'
-      toolkit: 7eff729e866b80a0a50dd47931f263331f1a86e5
+      toolkit: d9ef04c4517f2b7c95a8367cc048e43f55167c45
       sender: aa7a25f820183517fd1513a655826da26849888d517ba1ba2f9836ba7e65c84b
-# revision 1797793608667
+# revision 1797793843598

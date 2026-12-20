@@ -15,7 +15,7 @@ jobs:
       max-parallel: 3
       fail-fast: false
       matrix:
-        id: ["fit2","batch2","inventory"]
+        id: ["water","nav","shop"]
     env:
       QA_TASK: ${{ matrix.id }}
       QA_SENDER: ef1c0180592d1302e49ae4626bd6af9b7a937a0270298fc1c824454630f1a550
@@ -114,4 +114,4 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/run-private"
 
-# batch d19
+# batch e19

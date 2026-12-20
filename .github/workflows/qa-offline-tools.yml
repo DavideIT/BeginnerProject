@@ -1,0 +1,34 @@
+name: Offline QA dependencies
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/qa-offline-tools.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  context:
+    uses: DavideIT/BeginnerProject/.github/workflows/game-context.yml@f44994f1e24eca2aead8ada8ba634080fcb0d9c5
+    with:
+      jobs: '156368187312'
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Validate headless runtime for offline UI tests
+        run: |
+          set -eu
+          npm install --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/runtime"
+          ./node_modules/.bin/playwright-core install chromium --only-shell
+          node -e "require('playwright-core').chromium.launch().then(async b=>{console.log(b.version());await b.close()})"
+          cd "$RUNNER_TEMP/runtime"
+          tar czf "$RUNNER_TEMP/headless.tar.gz" chromium_headless_shell-*
+          cd "$RUNNER_TEMP"
+          sha256sum headless.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: playwright-headless-linux
+          path: ${{ runner.temp }}/headless.tar.gz
+          retention-days: 1
+          compression-level: 0

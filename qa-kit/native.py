@@ -101,47 +101,85 @@ def input_moves(moves):
         if len(m)==2:sh("input","tap",*m)
         else:sh("input","swipe",*m,450)
         time.sleep(.32)
+def reference(rule):
+    if 'blob' not in rule:return Path(rule['reference'])
+    sha=rule['blob']
+    assert re.fullmatch('[a-f0-9]{40}',sha)
+    encrypted=SecretBox(bytes.fromhex(cfg['previous']))
+    q=gh(['repos/'+os.environ['GITHUB_REPOSITORY']+'/git/blobs/'+sha,'-H','Accept: application/vnd.github.raw+json'])
+    if q.returncode:raise IOError('reference fetch')
+    p=Path('ref-%02d.jpg'%rule['index'])
+    p.write_bytes(encrypted.decrypt(q.stdout))
+    return p
+
+def checkpoint(rule,ref,im):
+    deadline=time.monotonic()+14
+    region=rule.get('region',[45,146,360,485])
+    compare=Path('pair.png')
+    target=Path('target.png')
+    Image.open(ref).convert('RGB').resize((450,800)).save(target)
+    while True:
+        im.resize((450,800)).save(compare)
+        q=batch([(target,compare)],region)[0]
+        if min(q)>.95:return im,q
+        if time.monotonic()>deadline:return im,q
+        time.sleep(.5)
+        if not foreground():raise ValueError('lost foreground')
+        im=screen('current')
+
 def interact():
     total_wait=0; actions=[];selected=False; victory=False
-    for i in range(22):
-        im=await_scene("current",22)
-        label=f"step{i:02}"
-        stream=io.BytesIO()
-        im.resize((450,800)).save(stream,format="JPEG",quality=91)
-        put(label,stream.getvalue())
-        # Only replay a known transition when the current visual state matches its reference.
-        step=None
-        for rule in cfg.get("replay",[]):
-            if rule["index"]==i and evaluate(rule["reference"],"current.png",cfg["roi"],aligned=True)["status"]=="pass":
-                step=rule;break
-        if step is None:
-            t=time.monotonic();step=receive(label)
-            total_wait+=time.monotonic()-t
-        if not step:break
-        if step.get("save"):
-            section=step["save"]
-            assert section in ("board","win","next","intro","menu")
-            im.save(section+".png")
-            put(section,Path(section+".png").read_bytes())
-            if section=="board":
-                selected=True
-                sample=Path("proto",task+".png")
-                if sample.is_file():
-                    scores=batch([("board.png",sample)],cfg['roi'])[0]
-                    metric("board_raw",dict(ssim=scores,alignment="review",method="first-prototype-board"))
-                # Capture a second image after the tutorial animation for temporal stability.
-                time.sleep(.6)
-                screen("second")
-                if quality("second.png")["sd"]>=3:
-                    metric("board_repeat",dict(ssim=batch([("board.png","second.png")],cfg["roi"])[0]))
-            if section in ("win","next") and selected and actions:victory=True
-        moves=step.get("moves",[])
-        if not moves:break
-        actions.append(moves)
-        input_moves(moves)
-        time.sleep(min(max(float(step.get("settle",1)),.25),8))
+    replay={s['index']:s for s in cfg.get('replay',[])}
+    auto=0; verified=[];controls=[]; touched=False
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        refs={i:pool.submit(reference,s) for i,s in replay.items()}
+        for i in range(22):
+            im=await_scene("current",22)
+            label=f"step{i:02}"
+            step=None
+            if i in replay:
+                rule=replay[i]
+                im,values=checkpoint(rule,refs[i].result(),im)
+                metric('match',dict(index=i,ssim=values))
+                if min(values)>.95:
+                    step=rule;auto+=1
+                    if rule.get('level'):verified.append(rule['level'])
+            if step is None:
+                stream=io.BytesIO()
+                im.resize((450,800)).save(stream,format="JPEG",quality=91)
+                put(label,stream.getvalue())
+                if cfg.get('strict_replay'):raise AssertionError('unexpected scene')
+                t=time.monotonic();step=receive(label)
+                total_wait+=time.monotonic()-t
+            if not step:break
+            if step.get("save"):
+                section=step["save"]
+                assert section in ("board","win","next","intro","menu")
+                im.save(section+".png")
+                put(section,Path(section+".png").read_bytes())
+                if section=="board":
+                    selected=True
+                    sample=Path("proto",task+".png")
+                    if sample.is_file():
+                        scores=batch([("board.png",sample)],cfg['roi'])[0]
+                        metric("board_raw",dict(ssim=scores,alignment="review",method="first-prototype-board"))
+                    time.sleep(.6)
+                    screen("second")
+                    if quality("second.png")["sd"]>=3:
+                        metric("board_repeat",dict(ssim=batch([("board.png","second.png")],cfg["roi"])[0]))
+                if section in ("win","next") and selected and touched:victory=True
+            moves=step.get("moves",[])
+            if not moves:break
+            actions.append(moves)
+            if selected:touched=True
+            input_moves(moves)
+            time.sleep(min(max(float(step.get("settle",1)),.25),8))
     put("trace",json.dumps(actions).encode())
-    metric("interaction",dict(board=selected,observed_transition=victory,inputs=sum(map(len,actions)),decision_wait_s=round(total_wait,2)))
+    metric("interaction",dict(board=selected,observed_transition=victory,inputs=sum(map(len,actions)),decision_wait_s=round(total_wait,2),
+                                levels=verified,automatic=auto,wall_s=round(time.monotonic()-start,2)))
+    if replay and cfg.get("strict_replay"):
+        assert auto==len(replay) and verified==cfg["expected_levels"]
     return selected,victory
 
 def record():

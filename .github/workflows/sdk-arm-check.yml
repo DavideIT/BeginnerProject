@@ -1,0 +1,27 @@
+name: Check ARM Android emulator on hosted Linux
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/sdk-arm-check.yml]
+permissions: {}
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check official Android AVD boot without translation
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_USER_HOME=$HOME/.android
+          export ANDROID_AVD_HOME=$HOME/.android/avd
+          mkdir -p "$ANDROID_AVD_HOME"
+          img='system-images;android-30;google_apis;arm64-v8a'
+          sdkmanager emulator platform-tools "$img" >sdk.log
+          ls "$ANDROID_HOME/emulator/qemu/linux-x86_64"
+          echo no | avdmanager create avd --force -n armphone -k "$img" --device pixel_4
+          emulator @armphone -accel off -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader -cores 4 -memory 3072 >boot.log 2>&1 &
+          export EMUPID=$!
+          trap 'tail -20 boot.log; adb emu kill || true' EXIT
+          timeout 510 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do kill -0 "$EMUPID" || exit 1; sleep 6; done'
+          adb shell getprop ro.product.cpu.abilist

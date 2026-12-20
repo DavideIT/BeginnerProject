@@ -1,0 +1,29 @@
+name: Android package availability 11
+on:
+  push:
+    branches: [qa/public-store-checks-20261220-11]
+    paths: [.github/workflows/packages.yml]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check public listings and package identity
+        shell: python
+        run: |
+          DOWNLOAD=False
+          PACKAGES=""
+          from urllib.parse import quote
+          import subprocess,json,re,html,time
+          for q in ['Charades Family Party Game Dmytro Cheverda','Charades Headbands Team Game DKraft Studio','Puzzlit Daily Puzzle Games','Beat Stage Battle Duel']:
+              url='https://play.google.com/store/search?q='+quote(q)+'&c=apps&hl=en&gl=US'
+              p=subprocess.run(['curl','-q','-sS','--max-time','20','--max-filesize','4500000','-w','\n%{http_code}',url],capture_output=True)
+              b,_,code=p.stdout.rpartition(b'\n')
+              matches={}
+              for m in re.finditer(r'href="/store/apps/details\?id=([a-zA-Z0-9_.]+)"[^>]*>(.*?)</a>',b.decode(errors='ignore'),re.S):
+                  summary=' '.join(html.unescape(re.sub('<[^>]+>',' ',m[2])).split())
+                  matches[m[1]]=re.sub('[^a-zA-Z0-9 .&:-]','',summary)[:105]
+                  if len(matches)==8:break
+              print('QA_RESULT '+json.dumps(dict(q=q,code=code.decode(),matches=matches)),flush=True)
+              time.sleep(1)

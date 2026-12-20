@@ -112,6 +112,30 @@ def reference(rule):
     p.write_bytes(encrypted.decrypt(q.stdout))
     return p
 
+def button_check(im,spec):
+    import re
+    # Gate private, explicitly listed one-time transitions. Never log text from the device.
+    def crop(area):
+        x,y,w,h=area
+        return im.crop(tuple(round(d*1.6) for d in (x,y,x+w,y+h)))
+    def label(piece,white=False):
+        if white:
+            a=piece.convert('RGB')
+            r,g,b=a.split()
+            piece=ImageChops.darker(ImageChops.darker(r,g),b).point(lambda t:0 if t>185 else 255)
+        else:
+            piece=piece.convert('L')
+        piece=piece.resize((piece.width*2,piece.height*2))
+        piece.save('ocr.png')
+        out=run('tesseract','ocr.png','stdout','--psm','7',timeout=5,ok=False).decode(errors='ignore')
+        return re.sub('[^a-z0-9]','',out.lower())
+    area=spec['region']
+    button=crop(area)
+    if sum(g>100 and g>r*1.45 and g>b*1.45 for r,g,b in button.getdata())<button.width*button.height*.49:return False
+    if not any(label(crop(spec['text_area']),w)==spec['caption'] for w in (True,False)):return False
+    if spec.get('heading') and label(crop(spec['heading_area']))!=spec['heading']:return False
+    return True
+
 def checkpoint(rule,ref,im):
     deadline=time.monotonic()+16
     optional=list(rule.get('intermediate',[]))
@@ -125,6 +149,17 @@ def checkpoint(rule,ref,im):
         if min(q)>.95:return im,q
         if time.monotonic()>deadline:return im,q
         for opt in optional:
+            if opt.get("caption"):
+                if not button_check(im,opt):continue
+                if not foreground() or not button_check(screen("confirm"),opt):continue
+                x,y,w,h=opt['region']
+                move=[round(1.6*(x+w/2)),round(1.6*(y+h/2))]
+                metric("advance_"+str(rule["index"])+"_"+str(len(optional)),dict(confirmed=True,inputs=1))
+                input_moves([move])
+                optional.remove(opt)
+                time.sleep(2.5)
+                deadline=time.monotonic()+16
+                break
             guard=Path('guard.png')
             Image.open(opt['reference']).convert('RGB').resize((450,800)).save(guard)
             v=batch([(guard,compare)],opt['region'])[0]

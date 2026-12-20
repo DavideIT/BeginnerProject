@@ -9,7 +9,7 @@ esac
 docker pull "$IMAGE" | tail -2 &
 pull=$!
 sudo apt-get update -qq
-sudo apt-get install -y -qq adb ffmpeg >/dev/null &
+sudo apt-get install -y -qq adb ffmpeg tesseract-ocr tesseract-ocr-eng >/dev/null &
 apt=$!
 python3 -m pip install -q Pillow==11.3.0
 wait "$apt"

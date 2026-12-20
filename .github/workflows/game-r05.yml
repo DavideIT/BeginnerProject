@@ -1,0 +1,15 @@
+name: R05 geometry
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/game-r05.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    uses: DavideIT/BeginnerProject/.github/workflows/game-suite.yml@f416757b0b84fbf1240f4e34e1f1c99f0a6b3440
+    with:
+      jobs: '[{"id":"probe","role":"web","host":"ubuntu-24.04"}]'
+      toolkit: f416757b0b84fbf1240f4e34e1f1c99f0a6b3440
+      sender: 7bc2fceef01b2b566066810d8654ba760567d918810b423b41d7967c7fcc7275
+# 1797795993336

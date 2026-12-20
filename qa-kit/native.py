@@ -131,6 +131,15 @@ def button_check(im,spec):
         return re.sub('[^a-z0-9]','',out.lower())
     area=spec['region']
     button=crop(area)
+    if spec.get('overlay'):
+        # The known, non-purchasable reward notice uses light text on a dim layer.
+        if ImageStat.Stat(button.convert('L')).mean[0]>105:return False
+        banner=crop(spec['banner'])
+        accent=sum(r>180 and r>g*1.12 and g>b*1.4 for r,g,b in banner.getdata())
+        if accent<banner.width*banner.height*.08:return False
+        item=crop(spec['amount_area'])
+        if sum(min(r,g,b)>185 for r,g,b in item.getdata())<item.width*item.height*.08:return False
+        return label(crop(spec['text_area']))==spec['caption']
     if sum(g>100 and g>r*1.45 and g>b*1.45 for r,g,b in button.getdata())<button.width*button.height*.49:return False
     if not any(label(crop(spec['text_area']),w)==spec['caption'] for w in (True,False)):return False
     if spec.get('heading') and label(crop(spec['heading_area']))!=spec['heading']:return False

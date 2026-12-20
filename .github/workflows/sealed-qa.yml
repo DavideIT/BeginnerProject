@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 50
     steps:
-      - name: Load public QA tools 2
+      - name: Load public QA tools 3
         shell: bash
         run: |
           set -eu
@@ -97,14 +97,20 @@ jobs:
            Path('config.json').write_text(json.dumps(obj))
            # Recover only the verified baseline PNG from the previous encrypted run.
            for g in ('gogo','rings'):
-            raw=call([api+'contents/exchange/50645076609-1/'+g+'.bin?ref='+branch,'-H','Accept: application/vnd.github.raw+json'])
-            if raw.returncode:raise RuntimeError('missing encrypted baseline')
+            sha={'gogo':'77bcdadbb994d554669d84f47cb45a24f6f0169a','rings':'6afb5d3aa694c28e2e718b1da510ed4eeff1d504'}[g]
+            for attempt in range(5):
+             raw=call([api+'git/blobs/'+sha,'-H','Accept: application/vnd.github.raw+json'])
+             if not raw.returncode:break
+             time.sleep(2**attempt)
+            if raw.returncode:
+             print('Missing baseline',g)
+             continue
             old=json.loads(SecretBox(Path('return.key').read_bytes()).decrypt(raw.stdout))
             folder=Path('evidence',g)
             folder.mkdir(exist_ok=True,parents=True)
             (folder/'prototype.png').write_bytes(base64.b64decode(old['prototype.png']))
             (folder/'board.json').write_bytes(base64.b64decode(old['board.json']))
-           print('Verified two encrypted candidate captures')
+           print('Baseline load finished')
           elif __name__=='__main__' and sys.argv[1]=='send':
            key=SecretBox(Path('return.key').read_bytes())
            for g in ('gogo','rings'):

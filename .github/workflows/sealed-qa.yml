@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 50
     steps:
-      - name: Load public QA tools 3
+      - name: Load public QA tools 4
         shell: bash
         run: |
           set -eu
@@ -198,12 +198,37 @@ jobs:
            assert 'package:' in sh('pm','path',pkg)
            report['installed']=True
            phase('launch')
-           sh('monkey','-p',pkg,'-c','android.intent.category.LAUNCHER',1,ok=False)
-           time.sleep(28)
+           intent=['-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',pkg]
+           component=sh('cmd','package','resolve-activity','--brief',*intent,ok=False).splitlines()[-1]
+           (d/'component.txt').write_text(component)
+           assert component.startswith(pkg+'/')
+           adb('logcat','-c')
+           start=time.monotonic()
+           launch=sh('am','start','-n',component,'-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER',ok=False)
+           (d/'launch.txt').write_text(launch)
+           states=[]
+           for index,delay in enumerate([.35,1.2,2.8,5.5,12,25]):
+            time.sleep(max(0,start+delay-time.monotonic()))
+            f=focus()
+            pid=sh('pidof',pkg,ok=False)
+            states.append([round(time.monotonic()-start,2),pid,f])
+            if pid and pkg in f:
+             screen('probe').resize((360,640)).save(d/('launch%d.jpg'%index),quality=82)
+             (d/'probe.png').unlink(missing_ok=True)
+            if not pid and index>=3:break
+           (d/'timeline.json').write_text(json.dumps(states))
+           (d/'status.txt').write_text(sh('dumpsys','activity','exit-info',pkg,ok=False)[:5000])
+           lines=adb('logcat','-d').decode(errors='replace').splitlines()
+           matches=[x for x in lines if re.search('nebula|ActivityTaskManager|ActivityManager|Unity|FATAL|linker|SIG|killed|zygote|fatal|denied|vulkan|egl|crash|AndroidRuntime|DEBUG|SurfaceFlinger',x,re.I)]
+           (d/'launch-log.txt').write_text(('\n'.join(matches))[-58000:])
+           (d/'initial.txt').write_text(('\n'.join(lines))[:90000])
+           report['sampled_pid']=[bool(x[1]) for x in states]
+           report['sampled_focus']=[pkg in x[2] for x in states]
            def foreground():
             return bool(sh('pidof',pkg,ok=False)) and pkg in focus()
            report['foreground']=foreground()
            (d/'focus.txt').write_text(focus())
+           if not report['foreground']:raise RuntimeError('No app in foreground after explicit activity launch')
            phase('capture')
            procenv={k:v for k,v in os.environ.items() if k!='GH_TOKEN'}
            port=adb('forward','tcp:0','localabstract:scrcpy').decode().strip()
@@ -250,7 +275,7 @@ jobs:
            report['background']=pkg not in focus()
            screen('home')
            report['ssim_home']=score('prehome','home')
-           sh('monkey','-p',pkg,'-c','android.intent.category.LAUNCHER',1,ok=False)
+           sh('am','start',*intent,'-n',component,ok=False)
            time.sleep(9)
            report['resumed']=foreground()
            screen('resume')

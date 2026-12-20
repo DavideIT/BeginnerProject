@@ -1,0 +1,26 @@
+name: Android package availability 12
+on:
+  push:
+    branches: [qa/public-store-checks-20261220-12]
+    paths: [.github/workflows/packages.yml]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check public listings and package identity
+        shell: python
+        run: |
+          DOWNLOAD=False
+          PACKAGES=""
+          import subprocess,json,re,time
+          for item in ['','/android','/android/games','/android/puzzle','/android/word','/android/card-games','/android/top','/android/search/block-blast']:
+              url='https://en.uptodown.com'+item
+              p=subprocess.run(['curl','-q','-sS','--max-time','15','--max-filesize','4500000','-w','\n%{http_code}',url],capture_output=True)
+              b,_,code=p.stdout.rpartition(b'\n')
+              s=b.decode(errors='ignore')
+              ids=set(re.findall(r'https://([a-z0-9-]+)\.en\.uptodown\.com/android',s))
+              titles=re.search(r'<title[^>]*>(.*?)</title>',s,re.S)
+              print('QA_RESULT '+json.dumps(dict(q=item,code=code.decode(),links=len(ids),title=re.sub('[^0-9a-zA-Z .-]','',titles[1])[:60] if titles else '',games=sorted(v for v in ids if re.search('word|tile|sort|mahjong|solitaire|blast|block|candy|chess|bingo|puzzle|idle',v))[:40])),flush=True)
+              time.sleep(1)

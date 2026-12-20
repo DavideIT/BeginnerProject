@@ -1,0 +1,22 @@
+name: Check QA controls
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/game-controls.yml, qa-kit/checks.py, qa-kit/fidelity.py, qa-kit/driver.py]
+permissions:
+  contents: read
+jobs:
+  checks:
+    timeout-minutes: 8
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          sparse-checkout: qa-kit
+          persist-credentials: false
+      - run: |
+          sudo apt-get -qq update
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install --quiet Pillow==11.3.0 numpy==2.2.6 pynacl==1.5.0
+          python3 -m compileall -q qa-kit
+          python3 qa-kit/checks.py

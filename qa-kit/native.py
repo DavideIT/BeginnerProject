@@ -1,0 +1,210 @@
+"""One isolated device per game. Only authenticated gestures, encrypted captures and numeric diagnostics."""
+import subprocess,os,json,base64,time,hashlib,zipfile,io,sys,re,array,wave,math
+from pathlib import Path
+from nacl.secret import SecretBox
+from PIL import Image,ImageStat,ImageChops
+from vision import batch,quality,evaluate,audio
+cfg=json.loads(Path(".config").read_text())
+task=os.environ["QA_TASK"]
+runid=os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"]
+repo="repos/"+os.environ["GITHUB_REPOSITORY"]+"/contents/qa-exchange/"+runid+"/"
+branch=os.environ["GITHUB_REF_NAME"]
+cipher=SecretBox(bytes.fromhex(cfg["output"]))
+commands=SecretBox(bytes.fromhex(cfg["control"]))
+app=cfg["app"]
+pkg=app["package"]
+start=time.monotonic()
+stats={}
+def metric(name,value):
+    print("METRIC",name,json.dumps(value,separators=(",",":")),flush=True)
+def gh(args,raw=None):
+    return subprocess.run(["gh","api"]+args,input=raw,capture_output=True,timeout=60)
+def put(label,data):
+    name=task+"-"+label+".bin"
+    payload=dict(branch=branch,message="Encrypted QA capture "+task+" "+label,
+                 content=base64.b64encode(bytes(cipher.encrypt(data))).decode())
+    for i in range(3):
+        q=gh(["-X","PUT",repo+name,"--input","-"],json.dumps(payload).encode())
+        if not q.returncode:return
+        time.sleep(2**i)
+    raise RuntimeError("encrypted transfer")
+def receive(label):
+    until=time.monotonic()+cfg.get("timeout",150)
+    while time.monotonic()<until:
+        q=gh([repo+task+"-"+label+".txt?ref="+branch,"-H","Accept: application/vnd.github.raw+json"])
+        if not q.returncode:
+            cmd=json.loads(commands.decrypt(base64.b64decode(q.stdout)))
+            assert (cmd["rid"],cmd["label"],cmd["task"])==(runid,label,task)
+            return cmd
+        time.sleep(3)
+    return {}
+safe={k:v for k,v in os.environ.items() if k not in ("GH_TOKEN","GITHUB_TOKEN")}
+def run(*a,timeout=40,ok=True):
+    p=subprocess.run(list(map(str,a)),capture_output=True,timeout=timeout,env=safe)
+    if ok and p.returncode:raise RuntimeError("command failed "+a[0])
+    return p.stdout
+def adb(*a,**kw):return run("adb",*a,**kw)
+def sh(*a,**kw):return adb("shell",*a,**kw).decode(errors="replace").strip()
+def focus():
+    return next((s for s in sh("dumpsys","window").splitlines() if "mCurrentFocus" in s),"")
+def foreground():
+    return pkg+"/" in focus() and bool(sh("pidof",pkg,ok=False))
+def screen(name):
+    data=adb("exec-out","screencap","-p")
+    frame=Image.open(io.BytesIO(data)).convert("RGB")
+    assert frame.size==tuple(cfg["size"])
+    frame.save(name+".png")
+    return frame
+def await_scene(name,limit=35,reference=None):
+    # Do not advance on a splash, a black surface or a system overlay.
+    deadline=time.monotonic()+limit
+    prev=None
+    while time.monotonic()<deadline:
+        if foreground():
+            im=screen(name)
+            small=im.resize((90,160))
+            if reference is not None:
+                sim=ImageStat.Stat(ImageChops.difference(small,reference)).mean
+                if max(sim)<16:return im
+            elif prev and ImageStat.Stat(small.convert("L")).stddev[0]>4:
+                delta=ImageStat.Stat(ImageChops.difference(small,prev)).mean
+                if max(delta)<7:return im
+            prev=small
+        time.sleep(.45)
+    raise TimeoutError("expected scene not reached")
+def check_and_install():
+    src=Path("bundle.xapk")
+    parts=sorted(Path("parts",task).glob("*.part"))
+    if len(parts)!=app["count"]:raise ValueError("chunk count")
+    with src.open("wb") as f:
+        for p in parts:f.write(p.read_bytes())
+    with src.open("rb") as f:
+        if hashlib.file_digest(f,"sha256").hexdigest()!=app["sha256"]:raise ValueError("digest")
+    paths=[]
+    with zipfile.ZipFile(src) as z:
+        m=json.loads(z.read("manifest.json"))
+        assert (m["package_name"],m["version_name"])==(pkg,app["version"])
+        for i,k in enumerate(app["apk"]):
+            p=Path(f"split{i}.apk");p.write_bytes(z.read(k));paths.append(p)
+    assert cfg["abi"] in sh("getprop","ro.product.cpu.abilist").split(",")
+    assert b"Success" in adb("install-multiple","--abi",cfg["abi"],*paths,timeout=140)
+    assert "package:" in sh("pm","path",pkg)
+    return sh("cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",pkg).splitlines()[-1]
+def launch(component):
+    assert component.startswith(pkg+"/")
+    sh("am","start","-n",component,"-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-f","0x10200000")
+def input_moves(moves):
+    assert isinstance(moves,list) and len(moves)<=24
+    for m in moves:
+        assert len(m) in (2,4) and all(type(x)==int and 0<x<cfg["size"][j%2] for j,x in enumerate(m))
+        if not foreground():raise ValueError("focus")
+        if len(m)==2:sh("input","tap",*m)
+        else:sh("input","swipe",*m,450)
+        time.sleep(.32)
+def interact():
+    total_wait=0; actions=[];selected=False; victory=False
+    for i in range(22):
+        im=await_scene("current",22)
+        label=f"step{i:02}"
+        stream=io.BytesIO()
+        im.resize((450,800)).save(stream,format="JPEG",quality=91)
+        put(label,stream.getvalue())
+        # Only replay a known transition when the current visual state matches its reference.
+        step=None
+        for rule in cfg.get("replay",[]):
+            if rule["index"]==i and evaluate(rule["reference"],"current.png",cfg["roi"],aligned=True)["status"]=="pass":
+                step=rule;break
+        if step is None:
+            t=time.monotonic();step=receive(label)
+            total_wait+=time.monotonic()-t
+        if not step:break
+        if step.get("save"):
+            section=step["save"]
+            assert section in ("board","win","next","intro","menu")
+            im.save(section+".png")
+            put(section,Path(section+".png").read_bytes())
+            if section=="board":selected=True
+            if section in ("win","next") and selected and actions:victory=True
+        moves=step.get("moves",[])
+        if not moves:break
+        actions.append(moves)
+        input_moves(moves)
+        time.sleep(min(max(float(step.get("settle",1)),.25),6))
+    put("trace",json.dumps(actions).encode())
+    metric("interaction",dict(board=selected,observed_transition=victory,inputs=sum(map(len,actions)),decision_wait_s=round(total_wait,2)))
+    return selected,victory
+
+def record():
+    port=adb("forward","tcp:0","localabstract:scrcpy").decode().strip()
+    def spawn(args):
+        return subprocess.Popen(args,env=safe,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    srv=spawn(["adb","shell","CLASSPATH=/data/local/tmp/scrcpy-server.jar","app_process","/","com.genymobile.scrcpy.Server","5.1","tunnel_forward=true","video=false","audio=true","audio_codec=raw","control=false","cleanup=false","raw_stream=true"])
+    time.sleep(2)
+    a=spawn(["ffmpeg","-v","error","-nostdin","-y","-f","s16le","-ar","48000","-ac","2","-i","tcp://127.0.0.1:"+port,"-t","10","-ar","16000","-ac","1","sound.wav"])
+    v=spawn(["adb","shell","screenrecord","--bit-rate","1800000","--time-limit","10","/sdcard/qa.mp4"])
+    for proc in (a,v):
+        try:proc.wait(16)
+        except subprocess.TimeoutExpired:proc.kill()
+    srv.terminate()
+    adb("forward","--remove","tcp:"+port,ok=False)
+    adb("pull","/sdcard/qa.mp4","launch.mp4")
+    run("ffmpeg","-v","error","-xerror","-i","launch.mp4","-map","0:v:0","-f","null","-")
+    duration=float(run("ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0","launch.mp4").strip())
+    try:
+        pcm=audio("sound.wav")
+        run("ffmpeg","-nostdin","-loglevel","error","-y","-i","launch.mp4","-i","sound.wav","-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac","-b:a","64k","clip.mp4")
+    except Exception:pcm=None
+    clip=Path("clip.mp4") if Path("clip.mp4").exists() else Path("launch.mp4")
+    if 0<clip.stat().st_size<3300000:put("sample",clip.read_bytes())
+    metric("media",dict(seconds=duration,audio=pcm))
+    if duration<8:raise ValueError("short video")
+
+def main():
+    component=check_and_install()
+    t=time.monotonic()
+    metric("installed",dict(seconds=round(t-start,2),splits=len(app["apk"])))
+    launch(component)
+    ref=Image.open(cfg["welcome"]).convert("RGB").resize((90,160))
+    im=await_scene("initial",80,ref)
+    elapsed=round(time.monotonic()-t,2)
+    metric("foreground",{"seconds":elapsed})
+    record()
+    await_scene("before",15,ref)
+    sh("input","keyevent","HOME")
+    for _ in range(20):
+        if not foreground():break
+        time.sleep(.2)
+    assert not foreground()
+    launch(component)
+    await_scene("after",30,ref)
+    values=batch([("before.png","after.png"),(cfg["welcome"],"after.png")],cfg["roi"])
+    metric("lifecycle",dict(total_s=round(time.monotonic()-start,2),resume=values[0],prior=values[1],app_active=foreground()))
+    for name in ("before","after"):put(name,Path(name+".png").read_bytes())
+    if not cfg.get("allow_welcome"):return
+    screen("prompt")
+    check=evaluate(cfg["welcome"],"prompt.png",cfg["button_roi"],aligned=True)
+    if check.get("active",0)<.97 or check.get("full",0)<.93:
+        put("prompt",Path("prompt.png").read_bytes())
+        raise ValueError("unexpected welcome")
+    input_moves([cfg["button"]])
+    metric("welcome",dict(matched=check["active"],tapped=True))
+    for _ in range(18):
+        time.sleep(.5)
+        if not foreground():continue
+        frame=screen("progress")
+        if max(ImageStat.Stat(ImageChops.difference(frame.resize((90,160)),ref)).mean)>16:break
+    else:raise ValueError("welcome unchanged")
+    chosen,transition=interact()
+    if not chosen or not transition:raise AssertionError("manual level verification incomplete")
+
+if __name__=="__main__":
+    try:main()
+    except Exception as e:
+        import traceback
+        metric("blocked",dict(reason=type(e).__name__,line=traceback.extract_tb(e.__traceback__)[-1].lineno))
+        try:
+            screen("issue")
+            put("issue",Path("issue.png").read_bytes())
+            put("detail",traceback.format_exc().encode())
+        except Exception:pass
+        sys.exit(1)

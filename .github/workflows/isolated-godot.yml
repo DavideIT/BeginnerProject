@@ -1,0 +1,113 @@
+name: Isolated Godot QA
+on:
+  push:
+    branches: ['qa/godot-render-20261220']
+    paths: ['.github/workflows/isolated-godot.yml']
+permissions: {}
+jobs:
+  render:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.run_attempt == 1
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        id: ["control","navbase","batch"]
+    env:
+      QA_TASK: ${{ matrix.id }}
+      QA_SENDER: ef1c0180592d1302e49ae4626bd6af9b7a937a0270298fc1c824454630f1a550
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      LP_NUM_THREADS: '3'
+    steps:
+      - name: Load pinned QA bridge
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: a8e1bc07eaa5b7ec0b4c1edb6bfe78810b84b7b3
+          sparse-checkout: qa-kit
+          persist-credentials: false
+      - name: Public session key
+        id: session
+        run: |
+          set -eu
+          python3 -m pip install -q --disable-pip-version-check pynacl==1.5.0
+          python3 qa-kit/receive.py announce
+      - name: Announce single-use public key only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: key-${{ matrix.id }}-${{ steps.session.outputs.key }}
+          path: ${{ runner.temp }}/run-private/public.txt
+          retention-days: 1
+      - name: Prepare the stock engine and media tools
+        run: |
+          set -euo pipefail
+          (
+            cd "$RUNNER_TEMP"
+            bin=Godot_v4.8-stable_linux.x86_64
+            curl -fsSL --retry 2 -o engine.zip "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/$bin.zip"
+            unzip -q engine.zip
+            echo "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  $bin" | sha256sum -c -
+            mv "$bin" godot
+            chmod 755 godot
+            echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          ) &
+          engine=$!
+          python3 -m pip install -q --disable-pip-version-check numpy pillow &
+          pythonpkgs=$!
+          if ! command -v ffmpeg || ! command -v xvfb-run || ! command -v xauth; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install --no-install-recommends ffmpeg xvfb xauth >/dev/null
+          fi
+          wait "$engine"
+          wait "$pythonpkgs"
+      - name: Accept authenticated input for this exact revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: timeout 90 python3 qa-kit/receive.py receive
+      - name: Run offline checks with no credentials in the process environment
+        id: qa
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/run-private"
+          mkdir out
+          if timeout 164 xvfb-run -a -s '-screen 0 1366x1000x24 -nolisten tcp' python3 -u run.py >out/driver.log 2>&1; then
+            echo passed > out/exit.txt
+          else
+            echo failed > out/exit.txt
+          fi
+          cat out/exit.txt
+      - name: Return authenticated encrypted reports to client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/run-private"
+          python3 - <<'PY'
+          import base64, json, os, io, zipfile, subprocess, hashlib
+          from pathlib import Path
+          from nacl.secret import SecretBox
+          stream=io.BytesIO()
+          with zipfile.ZipFile(stream,"w",compression=8,compresslevel=2) as z:
+              for f in sorted(Path('out').glob('*')):
+                  if f.is_file() and not f.is_symlink() and f.stat().st_size<12000000:
+                      z.write(f,f.name)
+          box=SecretBox(bytes.fromhex(json.loads(Path('.config').read_text())['output']))
+          data=base64.b64encode(box.encrypt(stream.getvalue())).decode()
+          assert len(data)<=22000000
+          for i in range(0,len(data),3000000):
+              content=data[i:i+3000000]
+              msg=json.dumps(dict(content=content,encoding="utf-8"))
+              res=subprocess.run(['gh','api','repos/'+os.environ['GITHUB_REPOSITORY']+'/git/blobs','--input','-'],input=msg,text=True,capture_output=True,timeout=35)
+              res.check_returncode()
+              sha=json.loads(res.stdout)['sha']
+              assert sha==hashlib.sha1(b'blob '+str(len(content)).encode()+b'\0'+content.encode()).hexdigest()
+              print('REPORT_BLOB',i//3000000,sha,len(content))
+          print('REPORT_END',len(data))
+          PY
+          test "$(cat out/exit.txt)" = passed
+      - name: Remove session data
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/run-private"
+
+# batch a19

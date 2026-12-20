@@ -1,0 +1,55 @@
+name: Android package availability 10
+on:
+  push:
+    branches: [qa/public-store-checks-20261220-10]
+    paths: [.github/workflows/packages.yml]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check public listings and package identity
+        shell: python
+        run: |
+          DOWNLOAD=False
+          PACKAGES="air.com.freshplanet.games.SongPop2=songpop-classic com.block.juggle=block-blast com.g5e.hiddencity.android=hidden-city com.g5e.secretsociety=the-secret-society com.gm11.bingocraze=bingo-aloha-bingo-live-at-home com.hollywood.merge=hollywood-merge com.nytimes.crossword=nyt-games com.olleyo.piggy.king.free=piggy-kingdom com.photoroulette=photo-roulette com.sporcle.geneva=sporcle com.weplaydots.twodotsandroid=two-dots com.williamsinteractive.goldfish=gold-fish-casino-slot-games com.youdagames.gop3multiplayer=governor-of-poker-card-games in.crossy.daily_crossword=daily-themed-crossword-puzzles in.playsimple.tripcross=crossword-jam in.playsimple.wordtrip=word-trip pt.cosmicode.truthordare=truth-or-dare"
+          import concurrent.futures as cf,hashlib,subprocess,re,json,time,html
+          from urllib.parse import urlsplit
+          from html.parser import HTMLParser
+          class Parse(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.keys=set()
+                  self.urls=set()
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if 'download' in (a.get('id') or '')+' '+(a.get('class') or ''):
+                      self.keys.update(k for k in a if re.fullmatch('[a-z0-9-]+',k))
+                  for k in ('href','src','data-url'):
+                      v=a.get(k) or ''
+                      if re.fullmatch(r'https://[a-zA-Z0-9.-]+\.uptodown\.com/[a-zA-Z0-9._%/-]+\.x?apk',v): self.urls.add(v)
+          def check(pair):
+              p,slug=pair.split('=')
+              result={'id':hashlib.sha256(p.encode()).hexdigest()[:20],'store':'download'}
+              url='https://'+slug+'.en.uptodown.com/android/download'
+              try:
+                  x=subprocess.run(['curl','-q','--compressed','-sS','--proto','=https','--proto-redir','=https','-L','--max-redirs','3','--connect-timeout','6','--max-time','15','--max-filesize','4500000','-w','\n%{http_code}',url],capture_output=True,timeout=18)
+                  raw,code=x.stdout.rsplit(b'\n',1)
+                  result['code']=code.decode()
+                  if code==b'200':
+                      s=html.unescape(raw.decode(errors='ignore'))
+                      parser=Parse()
+                      parser.feed(s)
+                      result['keys']=sorted(parser.keys)[:25]
+                      result['matches']=s.count(p)
+                      t=re.sub(r'\s+',' ',re.sub('<[^>]*>',' ',s))
+                      if p in t:
+                          result['context']=re.sub('[^0-9a-zA-Z./ _-]','',t[max(0,t.index(p)-32):t.index(p)+len(p)+16])
+                      if p in s:result['direct']=list(parser.urls)[:3]
+              except Exception:result['code']='error'
+              time.sleep(1)
+              return result
+          with cf.ThreadPoolExecutor(2) as pool:
+              for r in pool.map(check,PACKAGES.split()):
+                  print('QA_RESULT '+json.dumps(r,separators=(',',':')),flush=True)

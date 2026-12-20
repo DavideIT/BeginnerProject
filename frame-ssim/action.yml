@@ -1,0 +1,36 @@
+name: Compare two portrait frames
+description: SSIM on a full 720x1280 frame and on its central 640x640 region
+inputs:
+  reference:
+    description: Source PNG
+    required: true
+  candidate:
+    description: Candidate PNG
+    required: true
+outputs:
+  full:
+    description: Full frame SSIM
+    value: ${{ steps.score.outputs.full }}
+  central:
+    description: Central region SSIM
+    value: ${{ steps.score.outputs.central }}
+runs:
+  using: composite
+  steps:
+    - id: score
+      shell: bash
+      env:
+        REF: ${{ inputs.reference }}
+        OTHER: ${{ inputs.candidate }}
+      run: |
+        set -euo pipefail
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"' EXIT
+        for region in full central; do
+          filter='scale=720:1280,setsar=1,format=yuv444p'
+          if [[ $region == central ]]; then filter+=',crop=640:640:40:320'; fi
+          ffmpeg -v error -nostdin -filter_complex_threads 1 -i "$REF" -i "$OTHER" -filter_complex "[0:v]$filter[a];[1:v]$filter[b];[a][b]ssim=stats_file=$tmp/ssim" -frames:v 1 -f null -
+          value=$(awk '{for(i=1;i<=NF;i++) if($i~/^All:/) print substr($i,5)}' "$tmp/ssim")
+          [[ "$value" =~ ^-?[0-9]+([.][0-9]+)?$ ]]
+          echo "$region=$value" | tee -a "$GITHUB_OUTPUT"
+        done

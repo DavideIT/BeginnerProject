@@ -1,0 +1,53 @@
+name: Compact QA
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/game-context.yml, qa-kit/context.sh, qa-kit/reduce.py, qa-kit/jobs.txt]
+  workflow_call:
+    inputs:
+      jobs:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      RTK_TELEMETRY_DISABLED: '1'
+      RTK_TEE: '0'
+      HEADROOM_TELEMETRY: 'off'
+      HEADROOM_BEACON: 'off'
+      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          sparse-checkout: qa-kit
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: context-v1-${{ hashFiles('qa-kit/context.sh') }}
+      - name: Install checked releases
+        run: bash qa-kit/context.sh
+      - name: Fetch QA logs from this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: ${{ inputs.jobs }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/in"
+          for id in ${JOBS:-$(cat qa-kit/jobs.txt)}; do
+            [[ "$id" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" > "$RUNNER_TEMP/in/$id.log"
+            test -s "$RUNNER_TEMP/in/$id.log"
+          done
+      - name: Compare and retain compact diagnostic views
+        env:
+          HEADROOM_OFFLINE: '1'
+          HF_HUB_OFFLINE: '1'
+        run: python3 qa-kit/reduce.py "$RUNNER_TEMP/in/"*.log
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/in" "$RUNNER_TEMP/context"

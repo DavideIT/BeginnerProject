@@ -1,0 +1,52 @@
+name: Android navigation and frame QA
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/frame-control.yml]
+permissions: {}
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: DavideIT/BeginnerProject/android-api30@d82a9028364555b16ec5fabc645083b13f0b074f
+      - name: Navigate into display settings and return
+        run: |
+          set -euo pipefail
+          echo no | avdmanager create avd --force -n control -k 'system-images;android-30;google_apis;x86_64' --device pixel_4
+          emulator @control -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader -accel on >boot.log 2>&1 &
+          export EMUPID=$!
+          trap 'tail -6 boot.log; adb emu kill || true' EXIT
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do kill -0 "$EMUPID" || exit 1; sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 720x1280
+          adb shell wm density 300
+          adb shell getprop ro.product.cpu.abilist
+          frame() {
+            sleep 4
+            adb shell dumpsys window | grep mCurrentFocus | grep -F "$2"
+            adb exec-out screencap -p > "$1.png"
+          }
+          adb shell am start -W -a android.settings.SETTINGS
+          frame start SettingsHomepageActivity
+          adb shell am start -W -a android.settings.DISPLAY_SETTINGS
+          frame changed DisplaySettings
+          adb shell input keyevent BACK
+          frame restored SettingsHomepageActivity
+      - id: changed
+        uses: DavideIT/BeginnerProject/frame-ssim@d82a9028364555b16ec5fabc645083b13f0b074f
+        with:
+          reference: start.png
+          candidate: changed.png
+      - id: restored
+        uses: DavideIT/BeginnerProject/frame-ssim@d82a9028364555b16ec5fabc645083b13f0b074f
+        with:
+          reference: start.png
+          candidate: restored.png
+      - name: Verify that both views distinguish navigation from return
+        run: |
+          python3 - <<'PY'
+          for x,y in [(${{ steps.changed.outputs.full }},${{ steps.restored.outputs.full }}),(${{ steps.changed.outputs.central }},${{ steps.restored.outputs.central }})]:
+              print('changed',x,'restored',y)
+              assert x<y and y>.95
+          PY

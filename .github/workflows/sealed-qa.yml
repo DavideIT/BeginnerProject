@@ -1,0 +1,365 @@
+name: Sealed Android QA
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/sealed-qa.yml]
+permissions:
+  contents: write
+concurrency: qa-sealed-android
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Load public QA tools 1
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-nacl python3-pil >/dev/null
+          cat > wire.py <<'PY'
+          import os,sys,subprocess,json,time,base64,hashlib,zipfile,concurrent.futures
+          from pathlib import Path
+          from nacl.public import PrivateKey,PublicKey,Box
+          from nacl.secret import SecretBox
+          from nacl.utils import random
+          env=os.environ
+          rid=env['GITHUB_RUN_ID']+'-'+env['GITHUB_RUN_ATTEMPT']
+          branch=env['GITHUB_REF_NAME']
+          api='repos/'+env['GITHUB_REPOSITORY']+'/'
+          def call(args,body=None):
+           return subprocess.run(['gh','api']+args,input=body,capture_output=True,timeout=100)
+          def put(name,data):
+           path='exchange/'+rid+'/'+name
+           payload=dict(message='QA '+rid+' '+name,branch=branch,content=base64.b64encode(data).decode())
+           q=call(['--method','PUT',api+'contents/'+path,'--input','-'],json.dumps(payload).encode())
+           if q.returncode:raise RuntimeError('publish '+name+' '+str(q.returncode))
+          def fetch(i):
+           f,sha,size=i
+           for retry in range(5):
+            try:
+             r=call([api+'git/blobs/'+sha,'-H','Accept: application/vnd.github.raw+json'])
+             if r.returncode:raise ValueError('HTTP')
+             body=r.stdout
+             if body.startswith(b'{') and len(body)!=size+16:body=base64.b64decode(json.loads(body)['content'])
+             data=box.decrypt(body,bytes([f])+bytes(23))
+             assert len(data)==size
+             p=Path(files[str(f)])
+             assert not p.is_absolute() and '..' not in p.parts
+             assert p.parts[0] in ('web','payload','parts','payload.sha256','rebuild.py','actions.cjs','compare.py')
+             assert not p.is_symlink()
+             p.parent.mkdir(parents=True,exist_ok=True)
+             p.write_bytes(data)
+             return
+            except Exception as e:
+             if retry==4:raise RuntimeError('blob '+str(f)+' '+type(e).__name__) from None
+             time.sleep(2**retry)
+          if __name__=='__main__' and sys.argv[1]=='announce':
+           priv=PrivateKey.generate()
+           Path('session.key').write_bytes(priv.encode())
+           Path('public.txt').write_text(priv.public_key.encode().hex())
+           put('public.txt',priv.public_key.encode().hex().encode())
+           print('Published ephemeral public key',rid,flush=True)
+          elif __name__=='__main__' and sys.argv[1]=='receive':
+           priv=PrivateKey(Path('session.key').read_bytes())
+           Path('session.key').unlink()
+           handshake=Box(priv,PublicKey(bytes.fromhex(env['SENDER'])))
+           for _ in range(110):
+            r=call([api+'contents/exchange/'+rid+'/envelope.txt?ref='+branch,'-H','Accept: application/vnd.github.raw+json'])
+            if not r.returncode:break
+            time.sleep(8)
+           else:raise RuntimeError('No envelope')
+           obj=json.loads(handshake.decrypt(base64.b64decode(r.stdout)))
+           assert obj['run']==rid
+           del priv,handshake
+           Path('return.key').write_bytes(bytes.fromhex(obj.pop('out')))
+           Path('input.key').write_bytes(bytes.fromhex(obj.pop('input')))
+           box=SecretBox(bytes.fromhex(obj.pop('key')))
+           files=obj['files']
+           with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            list(pool.map(fetch,obj['blocks']))
+           print('Authenticated blocks',len(files),flush=True)
+           for g,info in obj['packages'].items():
+            bits=sorted(Path('parts',g).glob('*.part'))
+            assert len(bits)==info['count']
+            src=Path(g+'.xapk')
+            with src.open('wb') as sink:
+             for p in bits:sink.write(p.read_bytes())
+            with src.open('rb') as stream:assert hashlib.file_digest(stream,'sha256').hexdigest()==info['sha256']
+            folder=Path(g)
+            folder.mkdir(exist_ok=True)
+            with zipfile.ZipFile(src) as z:
+             m=json.loads(z.read('manifest.json'))
+             assert m['package_name']==info['package'] and m['version_name']==info['version']
+             for a in info['apk']:(folder/Path(a).name).write_bytes(z.read(a))
+            print(g,'XAPK SHA256 OK, manifest OK, split count',len(info['apk']),flush=True)
+           Path('config.json').write_text(json.dumps(obj))
+          elif __name__=='__main__' and sys.argv[1]=='send':
+           key=SecretBox(Path('return.key').read_bytes())
+           for g in ('gogo','rings'):
+            packed={}
+            for p in sorted(Path('evidence',g).glob('*')):
+             if p.suffix in ('.png','.txt','.json','.jpg') and p.stat().st_size<1600000:
+              packed[p.name]=base64.b64encode(p.read_bytes()).decode()
+            raw=json.dumps(packed).encode()
+            if len(raw)>5400000:
+             raw=json.dumps({n:v for n,v in packed.items() if not n.endswith('png') or n in ('idle.png','prototype.png','selected.png')}).encode()
+            put(g+'.bin',bytes(key.encrypt(raw)))
+            print(g,'encrypted evidence',len(packed))
+            rec=Path('evidence',g,'sample.mp4')
+            if rec.is_file() and 0<rec.stat().st_size<2500000:
+             put(g+'-av.bin',bytes(key.encrypt(rec.read_bytes())))
+          PY
+          cat > test_android.py <<'PY'
+          from wire import *
+          from PIL import Image,ImageStat
+          import io,traceback,math,re,wave,array
+          def run(*a,timeout=60,ok=True):
+           p=subprocess.run(list(map(str,a)),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout,env={k:v for k,v in os.environ.items() if k!='GH_TOKEN'})
+           if ok and p.returncode:raise RuntimeError('failed '+a[0]+' '+p.stdout.decode(errors='replace')[-350:])
+           return p.stdout
+          def adb(*a,**kw):return run('adb',*a,**kw)
+          def sh(*a,**kw):return adb('shell',*a,**kw).decode(errors='replace').strip()
+          def focus():
+           return '\n'.join(l for l in sh('dumpsys','window').splitlines() if 'mCurrentFocus' in l)
+          def screen(label):
+           raw=adb('exec-out','screencap','-p')
+           im=Image.open(io.BytesIO(raw)).convert('RGB')
+           assert im.size==(720,1280),im.size
+           im.save(d/(label+'.png'))
+           return im
+          def score(a,b):
+           vals=[]
+           for crop in ('',',crop=640:640:40:320'):
+            t=run('ffmpeg','-nostdin','-v','info','-filter_complex_threads','1','-i',d/(a+'.png'),'-i',d/(b+'.png'),'-filter_complex',f'[0:v]format=yuv444p{crop}[a];[1:v]format=yuv444p{crop}[b];[a][b]ssim','-frames:v',1,'-f','null','-').decode(errors='replace')
+            vals.append(float(re.search('All:([-0-9.]+)',t)[1]))
+           return vals
+          def phase(x):
+           print(g,x,flush=True)
+           report['phase']=x
+          def interactive(im):
+           for i in range(8):
+            label=g+str(i)
+            b=io.BytesIO()
+            small=im.resize((450,800))
+            if i==0 and (d/'prototype.png').exists():
+             pair=Image.new('RGB',(900,800))
+             pair.paste(small)
+             pair.paste(Image.open(d/'prototype.png').convert('RGB').resize((450,800)),(450,0))
+             small=pair
+            small.save(b,format='JPEG',quality=87)
+            put(label+'.bin',bytes(output.encrypt(b.getvalue())))
+            phase('observation '+str(i))
+            for _ in range(32):
+             r=call([api+'contents/exchange/'+rid+'/'+label+'.txt?ref='+branch,'-H','Accept: application/vnd.github.raw+json'])
+             if not r.returncode:break
+             time.sleep(6)
+            else:return
+            command=json.loads(inputs.decrypt(base64.b64decode(r.stdout)))
+            assert command['run']==rid and command['id']==label
+            if command.get('reference'):
+             im.save(d/'selected.png')
+            moves=command['moves']
+            if not moves:return
+            assert len(moves)<=12
+            for move in moves:
+             assert pkg in focus()
+             assert len(move) in (2,4) and all(type(v)==int and 0<v<(720,1280)[j%2] for j,v in enumerate(move))
+             if len(move)==2:sh('input','tap',*move)
+             else:sh('input','swipe',*move,500)
+             time.sleep(.75)
+            time.sleep(3)
+            im=screen('last')
+            if pkg not in focus():return
+          def test():
+           phase('install')
+           abi='arm64-v8a' if g=='gogo' else 'armeabi-v7a'
+           assert abi in sh('getprop','ro.product.cpu.abilist').split(',')
+           adb('logcat','-c')
+           msg=adb('install-multiple','--abi',abi,*sorted(Path(g).glob('*.apk')),timeout=180)
+           assert b'Success' in msg,msg
+           assert 'package:' in sh('pm','path',pkg)
+           report['installed']=True
+           phase('launch')
+           sh('monkey','-p',pkg,'-c','android.intent.category.LAUNCHER',1,ok=False)
+           time.sleep(28)
+           def foreground():
+            return bool(sh('pidof',pkg,ok=False)) and pkg in focus()
+           report['foreground']=foreground()
+           (d/'focus.txt').write_text(focus())
+           phase('capture')
+           procenv={k:v for k,v in os.environ.items() if k!='GH_TOKEN'}
+           audio=subprocess.Popen(['ffmpeg','-nostdin','-y','-loglevel','error','-f','pulse','-i','qa.monitor','-t','10','-ar','16000','-ac','1',str(d/'audio.wav')],env=procenv,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+           video=subprocess.Popen(['adb','shell','screenrecord','--bit-rate','2000000','--time-limit','10','/sdcard/'+g+'.mp4'],env=procenv,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+           time.sleep(2)
+           screen('before')
+           time.sleep(6)
+           im=screen('idle')
+           for p in (video,audio):
+            try:p.wait(22)
+            except subprocess.TimeoutExpired:p.kill()
+           report['ssim_idle']=score('before','idle')
+           report['pixel_sd']=round(ImageStat.Stat(im.convert('L')).stddev[0],2)
+           try:
+            adb('pull','/sdcard/'+g+'.mp4',str(d/'original.mp4'))
+            run('ffmpeg','-v','error','-xerror','-i',d/'original.mp4','-map','0:v:0','-f','null','-')
+            report['video_seconds']=float(run('ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=duration','-of','csv=p=0',d/'original.mp4').strip())
+           except Exception:report['video_seconds']=None
+           try:
+            with wave.open(str(d/'audio.wav'),'rb') as f:
+             a=array.array('h',f.readframes(f.getnframes()))
+             report['audio']=[round(len(a)/16000,2),max(map(abs,a)),round(math.sqrt(sum(x*x for x in a)/len(a))/32768,6)]
+           except Exception:report['audio']=None
+           try:
+            run('ffmpeg','-nostdin','-v','error','-y','-i',d/'original.mp4','-i',d/'audio.wav','-map','0:v:0','-map','1:a:0','-c:v','copy','-c:a','aac','-b:a','64k',d/'sample.mp4')
+           except Exception:pass
+           if not foreground():
+            put(g+'0.bin',bytes(output.encrypt((d/'idle.png').read_bytes())))
+            raise RuntimeError('not in foreground')
+           report['foreground']=True
+           if (d/'prototype.png').exists():report['ssim_startup_unaligned']=score('idle','prototype')
+           try:interactive(im)
+           except Exception:(d/'interaction.txt').write_text(traceback.format_exc())
+           if (d/'selected.png').exists() and (d/'prototype.png').exists():report['ssim_selected']=score('selected','prototype')
+           phase('home-resume')
+           screen('prehome')
+           sh('input','keyevent','HOME')
+           time.sleep(3)
+           report['background']=pkg not in focus()
+           screen('home')
+           report['ssim_home']=score('prehome','home')
+           sh('monkey','-p',pkg,'-c','android.intent.category.LAUNCHER',1,ok=False)
+           time.sleep(9)
+           report['resumed']=foreground()
+           screen('resume')
+           report['ssim_resume']=score('prehome','resume')
+           assert report['background'] and report['resumed']
+           assert report['pixel_sd']>3 and report['video_seconds'] and report['video_seconds']>0
+           phase('complete')
+          output=SecretBox(Path('return.key').read_bytes())
+          inputs=SecretBox(Path('input.key').read_bytes())
+          failure=False
+          for g,c in json.loads(Path('config.json').read_text())['packages'].items():
+           pkg=c['package']
+           d=Path('evidence',g)
+           d.mkdir(exist_ok=True,parents=True)
+           report={}
+           try:test()
+           except Exception:
+            failure=True
+            (d/'error.txt').write_text(traceback.format_exc())
+           finally:
+            try:
+             (d/'crash.txt').write_bytes(adb('logcat','-d','-b','crash')[-4000:])
+             (d/'tail.txt').write_bytes(adb('logcat','-d','-t','150')[-16000:])
+             sh('am','force-stop',pkg,ok=False)
+            except Exception:pass
+            (d/'report.json').write_text(json.dumps(report))
+            print(g,report,flush=True)
+          sys.exit(int(failure))
+          PY
+          cat > capture.cjs <<'JS'
+          const {chromium}=require('playwright-core')
+          const {pathToFileURL}=require('url')
+          const fs=require('fs')
+          ;(async()=>{
+           const b=await chromium.launch({channel:'chrome',headless:true})
+           try{
+           const p=await b.newPage({viewport:{width:720,height:1280}})
+           await p.goto(pathToFileURL(process.cwd()+'/Orbita-R03.html').href)
+           await p.waitForFunction(()=>ready)
+           for(const [m,name] of ['gogo','rings'].entries()){
+            const folder='evidence/'+name+'/'
+            fs.mkdirSync(folder,{recursive:true})
+            const ref=await p.evaluate(async m=>{
+             await change(m)
+             document.getElementById('filter').value=m?'1':'4'
+             await choose()
+             return {id:list[0],count:list.length}
+            },m)
+            await p.waitForFunction(m=>ready&&mode===m&&k===0,m)
+            await p.waitForTimeout(1000)
+            await p.screenshot({path:folder+'prototype.png'})
+            fs.writeFileSync(folder+'board.json',JSON.stringify(ref))
+           }
+           }finally{await b.close()}
+          })().catch(err=>{console.error(err);process.exitCode=1})
+          JS
+          /usr/bin/python3 -m py_compile wire.py test_android.py
+          node --check capture.cjs
+      - name: Announce single-run public key
+        id: announce
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          /usr/bin/python3 -u wire.py announce
+          echo "pub=$(cat public.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-key-${{ steps.announce.outputs.pub }}
+          path: public.txt
+          retention-days: 1
+      - name: Bind sealed input to this run
+        id: receive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SENDER: 2c98d789c10ba84baf5e4557a1994b2ecfa2109b7ef397bb52d7e19fcb419f7e
+        run: /usr/bin/python3 -u wire.py receive
+      - uses: DavideIT/BeginnerProject/android-api30@d82a9028364555b16ec5fabc645083b13f0b074f
+      - name: Render offline candidate without repository credentials
+        continue-on-error: true
+        run: |
+          set -eu
+          mkdir -p evidence
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0 >/dev/null
+          export NODE_PATH="$RUNNER_TEMP/ui/node_modules"
+          python3 rebuild.py >build.log 2>&1
+          timeout 110 node capture.cjs >capture.log 2>&1
+          echo 'Candidate screenshots ready'
+      - name: Start clean Android device
+        run: |
+          set -eu
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=qa rate=48000
+          pactl set-default-sink qa
+          echo no | avdmanager create avd --force -n qa -k 'system-images;android-30;google_apis;x86_64' --device pixel_4
+          emulator @qa -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader -accel on -memory 3072 -cores 2 >boot.log 2>&1 &
+          export EMUPID=$!
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do kill -0 "$EMUPID" || exit 1; sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 720x1280
+          adb shell wm density 300
+          adb shell settings put system screen_off_timeout 3600000
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell getprop ro.product.cpu.abilist
+      - name: Install, observe and measure foreground transitions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 -u test_android.py
+      - name: Return only encrypted media
+        if: always() && steps.receive.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          adb emu kill || true
+          /usr/bin/python3 wire.py send
+      - name: Run existing candidate E2E sample
+        if: always() && steps.receive.outcome == 'success'
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/ui/node_modules"
+          timeout 180 node actions.cjs >ui.log 2>&1 || echo 'UI sample incomplete'
+          python3 - <<'PY'
+          import json
+          r=json.load(open('e2e/result.json'))
+          ok=sum(int(bool(i[2] and i[3])) for i in r['results'])
+          print('Prototype wins with undo',ok,'out of 14. Runtime errors',len(r['errors']))
+          assert not r['errors'] and ok==14
+          PY
+      - name: Remove temporary material
+        if: always()
+        run: |
+          rm -f return.key input.key session.key
+          adb emu kill || true

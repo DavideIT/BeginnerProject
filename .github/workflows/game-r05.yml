@@ -1,4 +1,4 @@
-name: R05 parity
+name: R05 verified inputs
 on:
   push:
     branches: [qa/android-media-probe-20261220]
@@ -9,7 +9,7 @@ jobs:
   verify:
     uses: DavideIT/BeginnerProject/.github/workflows/game-suite.yml@82cee23f0bf0f291931afd7d938b7221c30d3ca7
     with:
-      jobs: '[{"id":"baseline","role":"web","host":"ubuntu-24.04"},{"id":"checks","role":"web","host":"ubuntu-24.04"},{"id":"mobile","role":"web","host":"ubuntu-24.04"},{"id":"l1","role":"web","host":"ubuntu-24.04"}]'
+      jobs: '[{"id":"mobile","role":"web","host":"ubuntu-24.04"},{"id":"l1","role":"web","host":"ubuntu-24.04"},{"id":"checks","role":"web","host":"ubuntu-24.04"}]'
       toolkit: 82cee23f0bf0f291931afd7d938b7221c30d3ca7
       sender: 7bc2fceef01b2b566066810d8654ba760567d918810b423b41d7967c7fcc7275
-# 1797796491487
+# 1797796649064

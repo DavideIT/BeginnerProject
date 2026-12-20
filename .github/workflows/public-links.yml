@@ -12,70 +12,38 @@ jobs:
       - name: Validate publicly linked downloads and app associations
         shell: python
         run: |
-          GROUPS=["centurygames.com g5.com goldfishslots.com governorofpoker.com hmerge.matchrella.com hungrystudio.com olleyo.com photoroulette.app playsimple.in socialpoint.es songpop2.com sporcle.com","111percent.net 21questions.app abigames.com.vn agave.games agaveplus.games amanotes.com appquantum.com assets.adxcorp.kr azurgames.com battle.net bbumgames.com bdon.biligames.com beatbittech.com bestfiends.com bigbluebubble.com bingoblitz.com bingosunday.com bitmango.com boxedupapp.com bravehk.com bubadu.com candivore.io candycrush.com candycrushsodasaga.com cedargamestudio.com cf50f90ae.app-ads-txt.com checkboxentertainment.com cheer.gs chess.com circle.gs clipwiregames.com codestellar.co colorfulstage.com combo-games.net cosmicode.games cyberjoygame.com d2n8cy1c51f360.cloudfront.net d2vlm5bdk7r0ew.cloudfront.net d39fs9zefqtgqw.cloudfront.net digimon-alysion.com discord.gg doubledowninteractive.com doubleucasino.com dreamgames.com en.d4dj-pj.com ensemblestars.com etermax.com ezekielflores.com falcongames.com.vn fanatee.com flarestar.fun forevernine.com fortunesultimateslots.com fugo.com.tr funcraft.com funtapx.com game.happibits.com gameberrylabs.com gameestudio.com gamincat.com gismart.com gloryway.games goodjobgames.com goodroid.co.jp gotstarstudio.com grand.gs habby.com help.supercellsupport.com hitappsgames.com hololive-dreams.com houseoffun.com huuugegames.com hystlerunn.com imposter-app.com jackpot-world.com jackpotparty.com jamcity.com jazzva-gamers.web.app join.wholiked.com joyinlightgames.com king.com konami.com krakio.io krillion.inowios.com lava.gs leapgames.mobi lessmore.games letsplayuno.com lionstudios.cc loadcomplete.com loomgames.com ludia.com magic.wizards.com maginteractive.com mattel163.com megahitpoker.com metacoregames.com microfun.com moonactive.com moonactive.zendesk.com moonee.io musicworldmedia.com ndemiccreations.com nytimes.com oakevergames.com peak.com peoplefun.com play569.com playrix.com playstudios.com playtika.com playwsop.com privacy.joynetgame.com productmadness.com puzztime.com quickhitslots.com rhythmhive.drimage.com rollicgames.com rovio.com say.games sciplay.com scopely.com slotomania.com smakapps.io smartronic.com.tr solitairegrandharvest.com songless.fm soundmap.gg spg.bangbangzombie.com spinxgames.com spotiguess.com sunday.gg superchargemobile.app superfree.com superplay.co support.monopolygo.com tech.pokergaga.net tipsyflamingo.co treeplla.com tripledotstudios.com triviascapes.mnogoteams.com uken.com unicostudio.co unirisedevgamse.com vitastudio.ai vividjoangame.com voodoo.io vysgames.com warnerbros.com wisewaveltd.com wooga.com ws-merge-res.blueultra.net wwesupercard.com xflowgames.com zenlifegames.com zeroogravitygames.com zynga.com"]
-          import concurrent.futures as cf, hashlib, json, re, subprocess, socket, ipaddress
-          from urllib.parse import urljoin,urlsplit
-          from html.parser import HTMLParser
-          class Page(HTMLParser):
-              def __init__(self):
-                  super().__init__()
-                  self.links=[]
-              def handle_starttag(self,tag,attrs):
-                  href=dict(attrs).get("href","")
-                  if tag=="a" and href:self.links.append(href)
-          
-          def read(url,domain,redirects=2):
-              u=urlsplit(url)
-              h=u.hostname
-              if u.scheme!='https' or not h or h.removeprefix('www.')!=domain or u.username or u.password or u.port not in (443,None) or re.search(r'[\s\\]',url):return None
-              addr=socket.gethostbyname(h)
-              if not ipaddress.ip_address(addr).is_global:return None
-              proc=subprocess.run(['curl','-q','-s','--proto','=https','--noproxy','*','--max-time','7','--max-filesize','3500000','--resolve',f'{h}:443:{addr}','-w','\n%{http_code}\n%{redirect_url}','--',url],capture_output=True,timeout=10)
-              if proc.returncode:return None
-              body,status,redirect=proc.stdout.rsplit(b'\n',2)
-              if status==b'200':return body
-              if redirects and redirect:return read(redirect.decode(),domain,redirects-1)
-          def check(domain):
-              result={'site':domain,'pages':0,'dal':[],'links':[]}
-              for prefix in ('','www.'):
-                  base='https://'+prefix+domain
+          SITES="centurygames.com g5.com goldfishslots.com governorofpoker.com hmerge.matchrella.com hungrystudio.com olleyo.com photoroulette.app playsimple.in socialpoint.es songpop2.com sporcle.com 111percent.net 21questions.app abigames.com.vn agave.games agaveplus.games amanotes.com appquantum.com assets.adxcorp.kr azurgames.com battle.net bbumgames.com bdon.biligames.com beatbittech.com bestfiends.com bigbluebubble.com bingoblitz.com bingosunday.com bitmango.com boxedupapp.com bravehk.com bubadu.com candivore.io candycrush.com candycrushsodasaga.com cedargamestudio.com cf50f90ae.app-ads-txt.com checkboxentertainment.com cheer.gs chess.com circle.gs clipwiregames.com codestellar.co colorfulstage.com combo-games.net cosmicode.games cyberjoygame.com d2n8cy1c51f360.cloudfront.net d2vlm5bdk7r0ew.cloudfront.net d39fs9zefqtgqw.cloudfront.net digimon-alysion.com discord.gg doubledowninteractive.com doubleucasino.com dreamgames.com en.d4dj-pj.com ensemblestars.com etermax.com ezekielflores.com falcongames.com.vn fanatee.com flarestar.fun forevernine.com fortunesultimateslots.com fugo.com.tr funcraft.com funtapx.com game.happibits.com gameberrylabs.com gameestudio.com gamincat.com gismart.com gloryway.games goodjobgames.com goodroid.co.jp gotstarstudio.com grand.gs habby.com help.supercellsupport.com hitappsgames.com hololive-dreams.com houseoffun.com huuugegames.com hystlerunn.com imposter-app.com jackpot-world.com jackpotparty.com jamcity.com jazzva-gamers.web.app join.wholiked.com joyinlightgames.com king.com konami.com krakio.io krillion.inowios.com lava.gs leapgames.mobi lessmore.games letsplayuno.com lionstudios.cc loadcomplete.com loomgames.com ludia.com magic.wizards.com maginteractive.com mattel163.com megahitpoker.com metacoregames.com microfun.com moonactive.com moonactive.zendesk.com moonee.io musicworldmedia.com ndemiccreations.com nytimes.com oakevergames.com peak.com peoplefun.com play569.com playrix.com playstudios.com playtika.com playwsop.com privacy.joynetgame.com productmadness.com puzztime.com quickhitslots.com rhythmhive.drimage.com rollicgames.com rovio.com say.games sciplay.com scopely.com slotomania.com smakapps.io smartronic.com.tr solitairegrandharvest.com songless.fm soundmap.gg spg.bangbangzombie.com spinxgames.com spotiguess.com sunday.gg superchargemobile.app superfree.com superplay.co support.monopolygo.com tech.pokergaga.net tipsyflamingo.co treeplla.com tripledotstudios.com triviascapes.mnogoteams.com uken.com unicostudio.co unirisedevgamse.com vitastudio.ai vividjoangame.com voodoo.io vysgames.com warnerbros.com wisewaveltd.com wooga.com ws-merge-res.blueultra.net wwesupercard.com xflowgames.com zenlifegames.com zeroogravitygames.com zynga.com www.nytimes.com www.cosmicode.games"
+          import re, json, concurrent.futures as cf, subprocess, hashlib
+          from urllib.parse import urlsplit,urljoin
+          def check(host):
+              data={'site':host,'codes':[],'targets':[],'extra':[]}
+              urls=['https://'+host+'/','https://www.'+host+'/']
+              if host=='chess.com':urls.insert(0,'https://www.chess.com/play/apps/android')
+              if host in ('www.nytimes.com','www.cosmicode.games','nytimes.com','cosmicode.games'):
+                  urls.append('https://'+host+'/.well-known/assetlinks.json')
+              for url in urls:
                   try:
-                      raw=read(base+'/.well-known/assetlinks.json',domain)
-                      if raw:
-                          for e in json.loads(raw):
-                              t=e.get('target',{})
-                              if t.get('namespace')!='android_app':continue
+                      p=subprocess.run(['curl','-q','--compressed','--silent','--max-time','10','--proto','=https','--max-filesize','10000000','-w','\n%{http_code}',url],timeout=13,capture_output=True)
+                      body,code=p.stdout.rsplit(b'\n',1)
+                      data['codes'].append(code.decode() if not p.returncode else 'error')
+                      if code!=b'200' or p.returncode:continue
+                      if url.endswith('assetlinks.json'):
+                          for rec in json.loads(body):
+                              t=rec.get('target',{})
+                              if t.get('namespace')!='android_app' or not any('handle_all_urls' in x for x in rec.get('relation',[])):continue
                               for digest in t.get('sha256_cert_fingerprints',[]):
                                   cert=digest.replace(':','').lower()
                                   if re.fullmatch('[a-f0-9]{64}',cert):
-                                      key=hashlib.sha256(t['package_name'].encode()).hexdigest()[:20]
-                                      result['dal'].append(key+'='+cert)
+                                      data['extra'].append(hashlib.sha256(t['package_name'].encode()).hexdigest()+'='+cert)
+                          continue
+                      for candidate in re.findall(r"""(?:https://|/)[a-zA-Z0-9/_.%-]{2,190}\.apk\b""",body.decode(errors='ignore').replace(r'\/','/'),re.I):
+                          link=urlsplit(urljoin(url,candidate))
+                          if link.hostname and re.fullmatch('[a-z0-9.-]+',link.hostname):
+                              data['targets'].append(link.hostname+'='+hashlib.sha256(candidate.encode()).hexdigest()[:16])
                   except Exception:pass
-              queue=['https://'+domain+'/','https://www.'+domain+'/']
-              if domain=='chess.com':queue.insert(0,'https://www.chess.com/play/apps/android')
-              seen=set()
-              while queue and len(seen)<5:
-                  url=queue.pop(0)
-                  if url in seen:continue
-                  seen.add(url)
-                  try:
-                      raw=read(url,domain)
-                      if not raw:continue
-                      result['pages']+=1
-                      doc=Page()
-                      doc.feed(raw.decode(errors='ignore'))
-                      for v in doc.links:
-                          link=urlsplit(urljoin(url,v))
-                          if link.scheme!='https' or (link.hostname or '').removeprefix('www.')!=domain:continue
-                          if link.path.lower().endswith('.apk'):
-                              if re.fullmatch('/[a-zA-Z0-9/_.-]{1,160}',link.path):
-                                  result['links'].append('https://'+link.hostname+link.path)
-                          elif re.search('android|download|/apps/',link.path,re.I) and not link.query:
-                              queue.append('https://'+link.hostname+link.path)
-                  except Exception:pass
-              for k in ('links','dal'):result[k]=sorted(set(result[k]))[:100]
-              return result
-          for sites in GROUPS:
-              with cf.ThreadPoolExecutor(12) as pool:
-                  for record in pool.map(check,sites.split()):
-                      print('QA_RESULT '+json.dumps(record,separators=(',',':')),flush=True)
+              data['targets']=sorted(set(data['targets']))[:25]
+              data['extra']=sorted(set(data['extra']))[:50]
+              return data
+          with cf.ThreadPoolExecutor(12) as pool:
+              for r in pool.map(check,sorted(set(SITES.split()))):
+                  print('QA_RESULT '+json.dumps(r,separators=(',',':')),flush=True)

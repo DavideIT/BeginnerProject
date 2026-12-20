@@ -1,0 +1,40 @@
+name: Stock Godot graphics reference
+on:
+  push:
+    branches: ['qa/graphics-lab-20261220']
+    paths: ['.github/workflows/graphics.yml', 'graphics-test/**']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      max-parallel: 3
+      fail-fast: false
+      matrix:
+        kind: [ui, cube, sphere]
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      LP_NUM_THREADS: '3'
+      SAMPLE: ${{ matrix.kind }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: graphics-test
+      - run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          bin=Godot_v4.8-stable_linux.x86_64
+          curl -fsSL --retry 2 -o engine.zip "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/$bin.zip"
+          unzip -q engine.zip
+          echo "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  $bin" | sha256sum -c -
+          chmod +x "$bin"
+          if ! command -v xvfb-run || ! command -v xauth; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install --no-install-recommends xvfb xauth >/dev/null
+          fi
+          xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' "./$bin" --path "$GITHUB_WORKSPACE/graphics-test" --rendering-method gl_compatibility --audio-driver Dummy --write-movie "$RUNNER_TEMP/ref.png" --fixed-fps 25 --quit-after 8 -- "$SAMPLE"
+          test "$(ls ref*.png|wc -l)" = 8
+          sha256sum ref*.png

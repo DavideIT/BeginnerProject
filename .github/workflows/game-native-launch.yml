@@ -1,0 +1,15 @@
+name: Game native
+on:
+  push:
+    branches: [qa/android-media-probe-20261220]
+    paths: [.github/workflows/game-native-launch.yml]
+permissions:
+  contents: write
+jobs:
+  verify:
+    uses: DavideIT/BeginnerProject/.github/workflows/game-native.yml@76b8c97282bcd19aac49de1b84cd4a29b585cd17
+    with:
+      jobs: '[{"id":"gogo","host":"ubuntu-24.04-arm","role":"native64"},{"id":"rings","host":"ubuntu-24.04-arm","role":"native32"}]'
+      toolkit: 76b8c97282bcd19aac49de1b84cd4a29b585cd17
+      sender: aa7a25f820183517fd1513a655826da26849888d517ba1ba2f9836ba7e65c84b
+# revision 1797792730931

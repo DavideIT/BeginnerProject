@@ -11,10 +11,12 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 50
     steps:
-      - name: Load public QA tools 7
+      - name: Load public QA tools 8
         shell: bash
         run: |
           set -eu
+          lscpu | grep 'Model name'
+          lscpu | grep -q 'Neoverse-N2' || { echo 'Requires the qualified ARM N2 host'; exit 1; }
           umask 077
           sudo apt-get update -qq
           sudo apt-get install -y -qq python3-nacl python3-pil adb ffmpeg >/dev/null

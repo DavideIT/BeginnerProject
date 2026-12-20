@@ -93,11 +93,63 @@ def check_and_install():
 def launch(component):
     assert component.startswith(pkg+"/")
     sh("am","start","-n",component,"-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-f","0x10200000")
+
+film=None
+events=[]
+def mark(kind,**fields):
+    if film is not None:events.append(dict(t=round(time.monotonic()-film[0],4),kind=kind,**fields))
+
+def start_film():
+    global film
+    def spawn(args):
+        return subprocess.Popen(args,env=safe,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    port=adb("forward","tcp:0","localabstract:scrcpy").decode().strip()
+    srv=spawn(["adb","shell","CLASSPATH=/data/local/tmp/scrcpy-server.jar","app_process","/","com.genymobile.scrcpy.Server","5.1","tunnel_forward=true","video=false","audio=true","audio_codec=raw","control=false","cleanup=false","raw_stream=true"])
+    time.sleep(2)
+    a=spawn(["ffmpeg","-v","error","-nostdin","-y","-f","s16le","-ar","48000","-ac","2","-i","tcp://127.0.0.1:"+port,"-ar","16000","-ac","1","game.wav"])
+    t=time.monotonic()
+    v=spawn(["adb","shell","screenrecord","--bit-rate","2200000","--time-limit","179","/sdcard/game.mp4"])
+    film=(t,v,srv,a,port)
+    time.sleep(1.2)
+    mark("prompt")
+
+def finish_film():
+    if film is None:return
+    t,v,srv,a,port=film
+    time.sleep(1)
+    mark("end")
+    sh("pkill","-INT","screenrecord",ok=False)
+    try:v.wait(9)
+    except subprocess.TimeoutExpired:v.terminate()
+    srv.terminate()
+    if a.poll() is None:a.terminate()
+    try:a.wait(6)
+    except subprocess.TimeoutExpired:a.kill()
+    adb("forward","--remove","tcp:"+port,ok=False)
+    adb("pull","/sdcard/game.mp4","raw.mp4")
+    duration=float(run("ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0","raw.mp4").strip())
+    try:pcm=audio("game.wav")
+    except Exception:pcm=None
+    sound=bool(pcm and pcm["peak"]>0)
+    args=["ffmpeg","-loglevel","error","-y","-i","raw.mp4"]
+    if sound:args+=["-i","game.wav","-c:a","aac","-b:a","56k"]
+    args+=["-vf","fps=15","-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-g","30","game.mp4"]
+    run(*args,timeout=150)
+    blob=Path("game.mp4").read_bytes()
+    chunks=0
+    for i in range(0,len(blob),3000000):
+        put("movie%02d"%chunks,blob[i:i+3000000])
+        chunks+=1
+    data=dict(timeline=events,seconds=duration,parts=chunks,audio=pcm,sha256=hashlib.sha256(blob).hexdigest())
+    put("times",json.dumps(data).encode())
+    metric("film",dict(seconds=duration,segments=chunks,events=len(events),bytes=len(blob),sound=sound))
+
 def input_moves(moves,spacing=.32):
     assert isinstance(moves,list) and len(moves)<=24
     for m in moves:
         assert len(m) in (2,4) and all(type(x)==int and 0<x<cfg["size"][j%2] for j,x in enumerate(m))
         if not foreground():raise ValueError("focus")
+        mark("move",at=m)
         if len(m)==2:sh("input","tap",*m)
         else:sh("input","swipe",*m,450)
         time.sleep(min(max(float(spacing),.25),3))
@@ -218,6 +270,7 @@ def interact():
             label=f"step{i:02}"
             step=None
             if i in replay:
+                mark("waiting",step=i)
                 rule=replay[i]
                 im,values=checkpoint(rule,refs[i].result(),im)
                 alt=rule.get('terminal_tutorial')
@@ -232,7 +285,12 @@ def interact():
                             metric('terminal_tutorial',dict(ssim=values))
                         else:
                             put('terminal',Path('terminal_view.png').read_bytes())
+                            if cfg.get("record_game"):
+                                mark('tutorial',level=rule['level'])
+                                metric('endpoint',dict(ocr=True,level=rule['level'],reference=False))
+                                return selected,victory
                             raise AssertionError('missing tutorial reference')
+                mark("checkpoint",step=i,level=rule.get('level',0))
                 metric('match',dict(index=i,ssim=values))
                 if min(values)>.95:
                     step=rule;auto+=1
@@ -327,6 +385,7 @@ def main():
     if check.get("active",0)<.97 or check.get("full",0)<.93:
         put("prompt",Path("prompt.png").read_bytes())
         raise ValueError("unexpected welcome")
+    if cfg.get("record_game"):start_film()
     input_moves([cfg["button"]])
     metric("welcome",dict(matched=check["active"],tapped=True))
     for _ in range(18):
@@ -339,7 +398,9 @@ def main():
     if not chosen or not transition:raise AssertionError("manual level verification incomplete")
 
 if __name__=="__main__":
-    try:main()
+    try:
+        try:main()
+        finally:finish_film()
     except Exception as e:
         import traceback
         metric("blocked",dict(reason=type(e).__name__,line=traceback.extract_tb(e.__traceback__)[-1].lineno))

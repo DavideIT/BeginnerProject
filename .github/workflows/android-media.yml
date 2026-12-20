@@ -16,7 +16,7 @@ jobs:
           sudo chown "$(id -un)" /dev/kvm
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" emulator platform-tools >/dev/null
           "$ANDROID_HOME/emulator/emulator" -accel-check
-          adb version
+          "$ANDROID_HOME/platform-tools/adb" version
       - name: Validate video and audio controls
         run: |
           set -euo pipefail
@@ -36,7 +36,7 @@ jobs:
       - name: Boot API 30 and exercise Settings
         run: |
           set -euo pipefail
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=probe rate=48000
           pactl set-default-sink probe

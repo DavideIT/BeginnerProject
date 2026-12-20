@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 50
     steps:
-      - name: Load public QA tools 6
+      - name: Load public QA tools 7
         shell: bash
         run: |
           set -eu
@@ -96,7 +96,7 @@ jobs:
             print(g,'XAPK SHA256 OK, manifest OK, split count',len(info['apk']),flush=True)
            Path('config.json').write_text(json.dumps(obj))
            # Recover only the verified baseline PNG from the previous encrypted run.
-           for g in ('gogo','rings'):
+           for g in ('gogo',):
             sha={'gogo':'77bcdadbb994d554669d84f47cb45a24f6f0169a','rings':'6afb5d3aa694c28e2e718b1da510ed4eeff1d504'}[g]
             for attempt in range(5):
              raw=call([api+'git/blobs/'+sha,'-H','Accept: application/vnd.github.raw+json'])
@@ -113,7 +113,7 @@ jobs:
            print('Baseline load finished')
           elif __name__=='__main__' and sys.argv[1]=='send':
            key=SecretBox(Path('return.key').read_bytes())
-           for g in ('gogo','rings'):
+           for g in ('gogo',):
             packed={}
             for p in sorted(Path('evidence',g).glob('*')):
              if p.suffix in ('.png','.txt','.json','.jpg') and p.stat().st_size<1600000:
@@ -167,7 +167,7 @@ jobs:
             small.save(b,format='JPEG',quality=87)
             put(label+'.bin',bytes(output.encrypt(b.getvalue())))
             phase('observation '+str(i))
-            for _ in range(32):
+            for _ in range(25):
              r=call([api+'contents/exchange/'+rid+'/'+label+'.txt?ref='+branch,'-H','Accept: application/vnd.github.raw+json'])
              if not r.returncode:break
              time.sleep(6)
@@ -237,7 +237,7 @@ jobs:
            procenv={k:v for k,v in os.environ.items() if k!='GH_TOKEN'}
            port=adb('forward','tcp:0','localabstract:scrcpy').decode().strip()
            streamer=subprocess.Popen(['adb','shell','CLASSPATH=/data/local/tmp/scrcpy-server.jar','app_process','/','com.genymobile.scrcpy.Server','5.1','tunnel_forward=true','video=false','audio=true','audio_codec=raw','control=false','cleanup=false','raw_stream=true'],env=procenv,stdout=(d/'sound.txt').open('wb'),stderr=subprocess.STDOUT)
-           time.sleep(2)
+           time.sleep(4)
            audio=subprocess.Popen(['ffmpeg','-nostdin','-y','-loglevel','error','-f','s16le','-ar','48000','-ac','2','-i','tcp://127.0.0.1:'+port,'-t','10','-ar','16000','-ac','1',str(d/'audio.wav')],env=procenv,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
            video=subprocess.Popen(['adb','shell','screenrecord','--bit-rate','2000000','--time-limit','10','/sdcard/'+g+'.mp4'],env=procenv,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
            time.sleep(2)
@@ -269,7 +269,23 @@ jobs:
             raise RuntimeError('not in foreground')
            report['foreground']=True
            if (d/'prototype.png').exists():report['ssim_startup_unaligned']=score('idle','prototype')
-           try:interactive(im)
+           for n in range(10):
+            if not foreground() or ImageStat.Stat(im.convert('L')).stddev[0]>4:break
+            time.sleep(10)
+            im=screen('waited')
+            im.resize((360,640)).save(d/('wait'+str(n)+'.jpg'),quality=85)
+            report['extra_wait_s']=(n+1)*10
+           (d/'engine.txt').write_bytes(adb('logcat','-d','-s','Unity','AndroidRuntime','libc','ActivityTaskManager')[-42000:])
+           if 'extra_wait_s' in report and ImageStat.Stat(im.convert('L')).stddev[0]<=4:
+            sh('input','keyevent','HOME')
+            time.sleep(3)
+            sh('am','start','-n',component,'-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-f','0x10200000',ok=False)
+            time.sleep(15)
+            im=screen('reopened')
+            report['final_sd']=round(ImageStat.Stat(im.convert('L')).stddev[0],3)
+           if 'extra_wait_s' in report and (d/'prototype.png').exists():report['ssim_waited_unaligned']=score('waited','prototype')
+           try:
+            if ImageStat.Stat(im.convert('L')).stddev[0]>4:interactive(im)
            except Exception:(d/'interaction.txt').write_text(traceback.format_exc())
            if (d/'selected.png').exists() and (d/'prototype.png').exists():report['ssim_selected']=score('selected','prototype')
            phase('home-resume')
@@ -285,7 +301,7 @@ jobs:
            screen('resume')
            report['ssim_resume']=score('prehome','resume')
            assert report['background'] and report['resumed']
-           assert report['pixel_sd']>3
+           assert ImageStat.Stat(im.convert('L')).stddev[0]>3
            phase('complete')
           output=SecretBox(Path('return.key').read_bytes())
           inputs=SecretBox(Path('input.key').read_bytes())

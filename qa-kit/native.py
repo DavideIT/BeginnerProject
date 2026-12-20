@@ -145,6 +145,18 @@ def button_check(im,spec):
     if spec.get('heading') and label(crop(spec['heading_area']))!=spec['heading']:return False
     return True
 
+def terminal_notice(im,spec):
+    # Terminal tutorial screens never authorize gestures. Check the level and exact notice twice.
+    for area,caption in spec['labels']:
+        x,y,w,h=area
+        piece=im.crop(tuple(round(d*1.6) for d in (x,y,x+w,y+h))).convert('L')
+        from PIL import ImageOps
+        piece=ImageOps.autocontrast(piece)
+        piece.resize((piece.width*2,piece.height*2)).save('terminal.png')
+        out=run('tesseract','terminal.png','stdout','--psm','7',timeout=5,ok=False).decode(errors='ignore')
+        if re.sub('[^a-z0-9]','',out.lower())!=caption:return False
+    return True
+
 def checkpoint(rule,ref,im):
     deadline=time.monotonic()+16
     optional=list(rule.get('intermediate',[]))
@@ -166,7 +178,15 @@ def checkpoint(rule,ref,im):
                 metric("advance_"+str(rule["index"])+"_"+str(len(optional)),dict(confirmed=True,inputs=1))
                 input_moves([move])
                 optional.remove(opt)
-                time.sleep(2.5)
+                if opt.get('observe'):
+                    # Check the first fully rendered frame before a timed overlay.
+                    for _ in range(8):
+                        if not foreground():raise ValueError('lost foreground')
+                        im=screen('arrival')
+                        im.resize((450,800)).save(compare)
+                        v=batch([(target,compare)],region)[0]
+                        if min(v)>.95:return im,v
+                else:time.sleep(2.5)
                 deadline=time.monotonic()+16
                 break
             guard=Path('guard.png')
@@ -200,6 +220,19 @@ def interact():
             if i in replay:
                 rule=replay[i]
                 im,values=checkpoint(rule,refs[i].result(),im)
+                alt=rule.get('terminal_tutorial')
+                if alt and not rule['moves'] and i==max(replay) and min(values)<=.95:
+                    metric('unobstructed',dict(index=i,ssim=values))
+                    if terminal_notice(im,alt) and foreground() and terminal_notice(screen('terminal_view'),alt):
+                        metric('terminal_level',dict(level=rule['level'],ocr=True))
+                        if 'reference' in alt and Path(alt['reference']).is_file():
+                            im.resize((450,800)).save('observed.png')
+                            Image.open(alt['reference']).convert('RGB').save('tutorial.png')
+                            values=batch([('tutorial.png','observed.png')],rule['region'])[0]
+                            metric('terminal_tutorial',dict(ssim=values))
+                        else:
+                            put('terminal',Path('terminal_view.png').read_bytes())
+                            raise AssertionError('missing tutorial reference')
                 metric('match',dict(index=i,ssim=values))
                 if min(values)>.95:
                     step=rule;auto+=1

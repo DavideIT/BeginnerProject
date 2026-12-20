@@ -1,0 +1,97 @@
+name: Private comparison and project checks
+on:
+  workflow_call:
+    inputs:
+      jobs:
+        required: true
+        type: string
+      sender:
+        required: true
+        type: string
+      toolkit:
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  replay:
+    name: ${{ matrix.job.id }}
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(inputs.jobs) }}
+    runs-on: ${{ matrix.job.host }}
+    timeout-minutes: 35
+    env:
+      QA_TASK: ${{ matrix.job.id }}
+      ROLE: ${{ matrix.job.role }}
+      QA_SENDER: ${{ inputs.sender }}
+    steps:
+      - name: Fetch immutable public tools
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: DavideIT/BeginnerProject
+          ref: ${{ inputs.toolkit }}
+          sparse-checkout: qa-kit
+          persist-credentials: false
+      - name: Qualify runner before moving inputs
+        run: |
+          set -eu
+          [[ "$ROLE" == comparison || "$ROLE" == projects ]]
+          [[ "$QA_TASK" =~ ^[a-z0-9_-]+$ ]]
+          test "$(uname -m)" = x86_64
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/qa-pip" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/qa-pip
+            ~/.npm/_cacache
+            ~/.cache/torch/hub/checkpoints
+          key: public-qa-v4-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('qa-kit/requirements.txt','qa-kit/tools.sh') }}
+      - name: Set up NaCl
+        run: python3 -m pip install --quiet pynacl==1.5.0
+      - name: Publish job public key
+        id: key
+        run: python3 qa-kit/receive.py announce
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-${{ env.QA_TASK }}-${{ steps.key.outputs.key }}
+          path: ${{ runner.temp }}/run-private/public.txt
+          retention-days: 1
+      - name: Load signed job manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 qa-kit/receive.py receive
+          python3 qa-kit/transfer.py fetch
+      - name: Prepare offline measurements
+        run: |
+          set -eu
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y ffmpeg poppler-utils fonts-dejavu-core xvfb >/dev/null
+          python3 -m pip install -q Pillow==11.3.0 numpy==2.2.6 reportlab==4.4.4
+          if [[ "$ROLE" == comparison ]]; then
+            npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0 >/dev/null
+          else
+            cd "$RUNNER_TEMP"
+            curl --fail --retry 3 -sSL 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o engine.zip
+            echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip' | sha256sum --check
+            unzip -q engine.zip
+            mv Godot_*_linux.x86_64 godot
+            chmod +x godot
+          fi
+      - name: Build and verify evidence
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/tools/node_modules"
+          export PYTHONPATH="$GITHUB_WORKSPACE/qa-kit"
+          cd "$RUNNER_TEMP/run-private"
+          mkdir -p output
+          python3 -u qa-r06/report.py
+      - name: Seal reports
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 qa-kit/transfer.py send
+      - name: Remove scratch files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/run-private"

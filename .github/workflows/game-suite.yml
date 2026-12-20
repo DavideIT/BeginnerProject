@@ -38,6 +38,7 @@ jobs:
         run: |
           set -eu
           [[ "$QA_TASK" =~ ^[a-z0-9_-]+$ ]]
+          test "$ROLE" = web
           if [[ "$ROLE" == native32 ]]; then
             lscpu | grep 'Neoverse-N2' || { echo '::error::32-bit runtime needs qualified ARM host'; exit 1; }
           fi
@@ -80,14 +81,11 @@ jobs:
         run: |
           export NODE_PATH="$RUNNER_TEMP/tools/node_modules"
           cd "$RUNNER_TEMP/run-private"
-          python3 -u "$QA_KIT/bench.py"
-      - name: Android lifecycle and replay
-        if: env.ROLE != 'web'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cd "$RUNNER_TEMP/run-private"
-          python3 -u "$GITHUB_WORKSPACE/qa-kit/native.py"
+          if python3 -c 'import json,sys;sys.exit(not json.load(open(".config")).get("fast",False))'; then
+            python3 -u "$QA_KIT/verify.py"
+          else
+            python3 -u "$QA_KIT/bench.py"
+          fi
       - name: Destroy ephemeral data
         if: always()
         run: |

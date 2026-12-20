@@ -1,0 +1,54 @@
+name: Android package availability 8
+on:
+  push:
+    branches: [qa/public-store-checks-20261220-8]
+    paths: [.github/workflows/packages.yml]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check public listings and package identity
+        shell: python
+        run: |
+          DOWNLOAD=False
+          PACKAGES="air.com.freshplanet.games.SongPop2 com.block.juggle com.g5e.hiddencity.android com.g5e.secretsociety com.gm11.bingocraze com.hollywood.merge com.nytimes.crossword com.olleyo.piggy.king.free com.photoroulette com.sporcle.geneva com.weplaydots.twodotsandroid com.williamsinteractive.goldfish com.youdagames.gop3multiplayer in.crossy.daily_crossword in.playsimple.tripcross in.playsimple.wordtrip pt.cosmicode.truthordare"
+          import concurrent.futures as cf,hashlib,subprocess,re,json,time,html
+          from urllib.parse import urlsplit
+          from collections import Counter
+          import threading
+          hosts={'up':'https://en.uptodown.com/android/search/{}','fab':'https://apkfab.com/{}/{}','sup':'https://apk.support/app/{}','apk':'https://apkcombo.com/{}/{}/','apkmonk':'https://www.apkmonk.com/app/{}/','play':'https://play.google.com/store/apps/details?id={}&gl=US&hl=en','apkfun':'https://apkfun.com/{}.html'}
+          hosts.pop('apk')
+          stop=set()
+          def check(k):
+              for p in PACKAGES.split():
+                  result={'id':hashlib.sha256(p.encode()).hexdigest()[:20],'store':k}
+                  if k in stop:result['code']='hold'
+                  else:
+                      url=hosts[k].format(p,p)
+                      try:
+                          cmd=['curl','-q','-sS','--proto','=https','--proto-redir','=https','-L','--max-redirs','4','--connect-timeout','5','--max-time','12','--max-filesize','4500000','-w','\n%{http_code}\n%{url_effective}',url]
+                          x=subprocess.run(cmd,capture_output=True,timeout=14)
+                          raw,status,end=x.stdout.rsplit(b'\n',2)
+                          code='curl'+str(x.returncode) if x.returncode else status.decode()
+                          result['code']=code
+                          if code=='429':stop.add(k)
+                          if code=='200':
+                              s=html.unescape(raw.decode(errors='ignore'))
+                              m=re.search(r'<title[^>]*>(.*?)</title>',s,re.S|re.I)
+                              title=re.sub(r'[^A-Za-z0-9 .:-]','',m[1])[:55] if m else ''
+                              result['title']=title
+                              result['matches']=len(re.findall(re.escape(p),s))
+                              result['links']=len(re.findall(r'''https://[a-zA-Z0-9_./%-]+\.apk\b''',s))
+                              result['detail']=bool(re.search(r'(?:Package Name|Package name|itemprop="softwareVersion"|App Version|androidApp|application/ld\+json)',s))
+                              if k=='play':
+                                  tag=re.search(r'<script[^>]+type="application/ld\+json"[^>]*>(.*?)</script>',s,re.S)
+                                  if tag:
+                                      meta=json.loads(tag[1])
+                                      result['exact']=meta.get('url','').split('id=')[-1].split('&')[0]==p
+                                      result['direct']=bool(meta.get('downloadUrl','').split('?')[0].endswith('.apk'))
+                      except Exception:result['code']='error'
+                      time.sleep(0.65)
+                  print('QA_RESULT '+json.dumps(result,separators=(',',':')),flush=True)
+          with cf.ThreadPoolExecutor(len(hosts)) as pool:list(pool.map(check,hosts))

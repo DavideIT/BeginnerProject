@@ -153,7 +153,7 @@ jobs:
           base=Path('sessions')
           base.mkdir()
           for group in 'CD':
-              replay('org.example.replaylab',[dict(op='observe',min_wait=12,timeout=45),dict(op='resume',min_wait=8)],base/group)
+              replay('org.example.replaylab',[dict(op='observe',min_wait=36,timeout=45),dict(op='resume',min_wait=8)],base/group)
           for i in range(2):
               a,b=[np.asarray(Image.open(base/g/f'{i:03}.png').convert('RGB')) for g in 'CD']
               assert a.shape==b.shape

@@ -8,9 +8,16 @@ permissions:
   actions: read
 jobs:
   verify:
-    uses: DavideIT/BeginnerProject/.github/workflows/game-native.yml@c13c05de8a4a0879eb66afc410430f8f19c44a6f
+    uses: DavideIT/BeginnerProject/.github/workflows/game-lab.yml@c13c05de8a4a0879eb66afc410430f8f19c44a6f
     with:
-      jobs: '[{"id":"rings","role":"native32","host":"ubuntu-24.04-arm"}]'
+      jobs: '[{"id":"pair","role":"comparison","host":"ubuntu-24.04"}]'
       toolkit: c13c05de8a4a0879eb66afc410430f8f19c44a6f
       sender: 4b983e8efddd67aeae90f2e2a788b6e18bf5b6a2fe3f3974492846537c2ad70d
-# 1797849697579
+# 1797852304906
+  tokens:
+    uses: DavideIT/BeginnerProject/.github/workflows/game-context.yml@c13c05de8a4a0879eb66afc410430f8f19c44a6f
+    permissions:
+      actions: read
+      contents: read
+    with:
+      jobs: '156710226122 156713032981'

@@ -1,116 +1,276 @@
-name: Public Android verification
+name: Offline mechanics regression
 on:
   push:
     branches: [qa/public-kvm-proof-21]
     paths: [.github/workflows/public-only.yml]
-permissions: {}
+permissions:
+  actions: read
+  contents: read
 jobs:
-  verify:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 14
+  tokens:
+    uses: DavideIT/BeginnerProject/.github/workflows/game-context.yml@c13c05de8a4a0879eb66afc410430f8f19c44a6f
+    permissions:
+      actions: read
+      contents: read
+    with:
+      jobs: '156881771268 156881772020 156883225532 156883226196'
+  logic:
     strategy:
-      fail-fast: false
       matrix:
-        pkg: [in.playsimple.wordsearch, com.grandgames.magicsort]
-    env:
-      PKG: ${{ matrix.pkg }}
+        check: [surface, arena-test, test-mechanics]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 3
     steps:
-      - name: Public source preflight
-        shell: bash
-        run: |
-          set -eu
-          python -m pip install -q msgpack UnityPy
-          python - <<'PY'
-          import hashlib,subprocess,os,zipfile,sys
-          p=os.environ['PKG']
-          code,hashes={"in.playsimple.wordsearch":["298",{"in.playsimple.wordsearch.apk":"5d6327ad03c9fef9c21d51fdf27f5c1946fec476605e95f283ae024c1f49bebf","config.en.apk":"7acc38f44c93e36271ece35c8c7930c6710bc7f8bf1b7e470b6a1c988140b401","config.armeabi_v7a.apk":"6214da5e8ebbb439f2269c6346952d31fce9f432770fc0fdbed2a997e6d166a9","config.xhdpi.apk":"d43635be4291d3bd3d706765edff82668fd8cb3765920b7ec6345b2d04fe10ed"}],"com.grandgames.magicsort":["3702",{"com.grandgames.magicsort.apk":"282636d37a3981da704de7d385aca32772f4a441cc5aead93fdf50d272595c84","config.armeabi_v7a.apk":"81750953267d7a3b57033453ef366877680bf4704925a38296aefd577c84e738"}]}[p]
-          for host in ['d.apkpure.net']:
-           for kind in ['XAPK','APK']:
-            url=f'https://{host}/b/{kind}/{p}?versionCode={code}'
-            r=subprocess.run(['curl','-sSL','--proto','=https','--retry','2','--max-time','80','--max-filesize','350000000','-o','public.zip','-w','%{http_code} %{size_download}',url],capture_output=True)
-            print(host,kind,r.stdout.decode(),flush=True)
-            if r.returncode or not zipfile.is_zipfile('public.zip'):continue
-            with zipfile.ZipFile('public.zip')as z:
-             if not hashes.keys()<=set(z.namelist()):continue
-             for name,digest in hashes.items():
-              if z.getinfo(name).file_size>310000000:break
-              data=z.read(name)
-              if hashlib.sha256(data).hexdigest()!=digest:break
-              open(name,'wb').write(data)
-             else:sys.exit(0)
-          sys.exit('No verified public release')
-          PY
-          python - <<'PY'
-          from zipfile import ZipFile
-          import os,re,collections
-          pkg=os.environ['PKG']
-          z=ZipFile(pkg+'.apk')
-          if 'wordsearch' in pkg:
-           import msgpack
-           for n in z.namelist():
-            if 'puzzles/en/' in n:
-             d=msgpack.unpackb(z.read(n),raw=False,strict_map_key=False)
-             print('METRIC',n.split('/')[-1],len(d[0]),collections.Counter((i['c'],i['r'])for i in d[0]).most_common(4))
-            if n.endswith('1_IT.webp') or n.endswith("lato/Lato-Bold.ttf"):
-             open(n.split('/')[-1],'wb').write(z.read(n))
-            if 'sounds/' in n and re.search('letter|select|word_|swipe|finish|win_',n):print('DIAG',n.split('/')[-1])
-          else:
-           import UnityPy
-           count=collections.Counter()
-           found=[]
-           paths=[n for n in z.namelist() if '/Data/' in n and '/' not in n.split('/Data/')[1] and not re.search(r'\.split[1-9]',n)]
-           print('DIAG',list(n.split('/')[-1] for n in paths if not re.search(r'[a-f0-9]{32}',n))[:36])
-           print('DIAG',collections.Counter(z.open(n).read(4).hex() for n in paths).most_common(6))
-           for n in paths:
-            if not (n.endswith('.split0') or n.endswith('.assets') or 'level' in n or n.endswith('globalgamemanagers')):continue
-            raw=z.read(n)
-            if n.endswith('.split0'):
-             i=1
-             while n[:-1]+str(i) in z.namelist():
-              raw+=z.read(n[:-1]+str(i));i+=1
-            try:
-             env=UnityPy.load(raw)
-             for obj in env.objects:
-              typ=obj.type.name;count[typ]+=1
-              if typ=='TextAsset':
-               t=obj.read();found.append((len(t.m_Script),t.m_Name))
-            except Exception:count['error']+=1
-           print('METRIC',count.most_common(14))
-           for row in sorted(found,reverse=True)[:12]:print('DIAG',row)
-          PY
-      - if: matrix.pkg == 'in.playsimple.wordsearch'
-        run: |
-          cat > qa.crt <<'CERT'
-          -----BEGIN CERTIFICATE-----
-          MIID+zCCAmOgAwIBAgIUehFR0kA+IYGCSG/8NX7tivUSmcowDQYJKoZIhvcNAQEL
-          BQAwDTELMAkGA1UEAwwCcWEwHhcNMjYxMjIxMTUxOTM4WhcNMjYxMjIyMTUxOTM4
-          WjANMQswCQYDVQQDDAJxYTCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGB
-          ALLC1oN+G6aR2H8H5lKV0YqqPrOVAnFL/LXxUfDs5u3rxP11BzIIcdMV/Halk1mJ
-          2d/YmLMgUzVH4jmLEtxXHFcS+3rlk63XLGMXmHG8G7gomdo95HThYFa3SRfvcqvH
-          qwRe8Hu/HTOX9CSkvvqozJfvuUcwnt5uDnuouTAuVTB1fv7ofgETNmGqEgLqxeNZ
-          UTHEd8gUPcbThAXXiTaY9snoVMg60Af036GtFKnLubQJ8f/4UGuPrTett18QYI7k
-          IukgFErmIQs8gUJB6lZRu1jfXdsgPu15uPgIpUldv6fvp8whBWh5bxtwBk7qcEr7
-          xJh5LdG8/Rc/LxtGVgDqiitbgP9hiBvOaM3jtPjxQiQH6bSkDK+rjJ11wP04m5pq
-          +1mVAcUjVjQcYpbL1BcBF4jh4tqYLa3dmoVi+VrdvLQPybZl0HL3L2EOGoPoZSoH
-          03A5t3AdsgQTM3kyj1LP6aHC+zpLMpuOlifTe82inPVHOHf+VL2aqRUW919Hb0IK
-          SwIDAQABo1MwUTAdBgNVHQ4EFgQUelAw/eSVS+HdmzuY0aToX4Yu4yAwHwYDVR0j
-          BBgwFoAUelAw/eSVS+HdmzuY0aToX4Yu4yAwDwYDVR0TAQH/BAUwAwEB/zANBgkq
-          hkiG9w0BAQsFAAOCAYEAl2JPjIwplMu/L0p61fEg0UZk5WZaZzyLJybtKd+gGAXR
-          6TtUJBHCltQMAFKmD/xBfhsq3/d1nj8ynOFFCSlSwvayli7kdQnuwcE8ZNSOJ0Cl
-          UUR7B4ANuuXeq2epvwNXv1frr0UZe/hiOBJMANCMWG0min3wTOtxnCDET0bzMuRn
-          pvInDHSP98MtThqkOmww5WqioqjeYw+h5pwSOYIoWxZ5/It3OQ2XC4xdTMOWCarV
-          dzQy6hlRpm8ap/+gn97tGh8jpc93f6PSjapFNM4nNyrAwvjzMzfCMUJRRzC4WP6M
-          LSpiEFDe5avApaMbUZtBq6zHsiidqoybYE29qaLiBApRiincUcVo7xpWE/OgkonR
-          +/Roiq+jP1pqsQP3QbS52gkCE2xZ/hr9yNRAydmqUU+3M+UGFqsWv0gcnebEnV/I
-          cdvZiuEoknh890tij3E4LExtYU6+GkYt8Nk9kOOSiWDsIGdW7p5QzVl6beuXIsHw
-          JOeILwFpr3NhN3JSh7H2
-          -----END CERTIFICATE-----
-          CERT
-          zip -q theme.zip 1_IT.webp Lato-Bold.ttf
-          openssl cms -encrypt -binary -aes-256-cbc -in theme.zip -outform DER -out theme.bin qa.crt
-      - uses: actions/upload-artifact@v4
-        if: matrix.pkg == 'in.playsimple.wordsearch'
-        with:
-          name: theme
-          path: theme.bin
-          retention-days: 1
+      - run: |
+          cat >tower.js <<'JS'
+          // Coordinates follow the same model data in the renderer and in contact tests.
+          function sectorAt(model,variant,degrees) {
+           for(const r of [1.2,1.35,1.05]){
+            const type=probeSurface(model,variant,degrees,r)
+            if(type!==null)return type
+           }
+           return null
+          }
+          function probeSurface(model,variant,degrees,r) {
+           const theta=degrees*Math.PI/180
+           const x=-r*Math.sin(theta),z=r*Math.cos(theta)
+           const cross=(a,b)=>(b[0]-a[0])*(z-a[2])-(b[2]-a[2])*(x-a[0])
+           let top=-Infinity,tag=null
+           for(const [key,hazard]of model.variants[variant][1]){
+            const [v,f]=model.shapes[key]
+            for(const [i,j,k]of f){
+             const a=v[i],b=v[j],c=v[k],u=cross(b,c),w=cross(c,a),h=cross(a,b),area=u+w+h
+             if(Math.abs(area)<1e-8||Math.min(u/area,w/area,h/area)<-1e-7)continue
+             const y=(a[1]*u+b[1]*w+c[1]*h)/area
+             if(y>top){top=y;tag=hazard}
+            }
+           }
+           return tag
+          }
+          function layout(level,rng=Math.random){
+           const family=Math.floor(rng()*5),tail=rng()>.75
+           const count=(level+(level>9?0:7))*2
+           return Array.from({length:count},(_,i)=>{
+            let v=i/2,turn=v>=level*.3&&v<=level*.6||v>=level*.8&&tail
+            let sub=level>=100?3:(level<=20?0:level<=50?1:2)+Math.floor(rng()*2)
+            return {variant:family*4+sub,offset:-4*i+(turn?180:0)}
+           })
+          }
+          function stackRound(level,rng=Math.random){
+           return {level,layers:layout(level,rng),spin:0,y:2.15,v:0,combo:0,fire:false,index:0,held:false,score:0,phase:'ready'}
+          }
+          function advanceStack(a,model,dt,emit){
+           if(a.phase!=='playing')return
+           a.spin=(a.spin+100*dt)%360
+           a.combo=Math.max(0,Math.min(1,a.combo+dt*(a.fire?-.35:a.held?.8:-.5)))
+           if(a.combo>=1)a.fire=true
+           if(a.combo===0)a.fire=false
+           const old=a.y
+           a.v=a.held?-14:a.v-9.81*dt
+           a.y+=a.v*dt
+           while(a.y<=.24-a.index*.5){
+            const level=a.layers[a.index]
+            if(!level){a.phase='won';emit('won');return}
+            const when=Math.max(0,Math.min(1,(old-(.24-a.index*.5))/(old-a.y)))
+            const tag=sectorAt(model,level.variant,level.offset+a.spin-100*dt*(1-when))
+            if(tag===null){emit('gap',a.index++);continue}
+            if(!a.held){a.y=.24-a.index*.5;a.v=5;emit('jump');return}
+            if(!a.fire&&tag){a.phase='lost';emit('lost');return}
+            a.score+=a.fire?1:2
+            emit('break',a.index++)
+           }
+          }
+          if(typeof module!=='undefined')module.exports={sectorAt,layout,stackRound,advanceStack}
+          JS
+          cat >arena.js <<'JS'
+          if(typeof module!=="undefined")var collect=require("./mechanics.js").collect
+          function duel(a,i,b,j,drops){
+           let x=a.values[i],y=b.values[j]
+           if(a===b||!x||!y||x===y&&(!i===!j))return false
+           if(y>x||x===y&&!j)return duel(b,j,a,i,drops)
+           for(let k=j+1;k<b.values.length;k++)drops.push({...b.points[k],n:b.values[k]})
+           b.points.length=b.values.length=j
+           collect(a.values,y)
+           trail(a,0,0)
+           return true
+          }
+          function trail(a,dt,speed){
+           let p=a.points[0]
+           p.x=Math.max(-1550,Math.min(1550,p.x+dt*speed*Math.cos(a.dir)))
+           p.y=Math.max(-1550,Math.min(1550,p.y+dt*speed*Math.sin(a.dir)))
+           while(a.points.length<a.values.length)a.points.push({...a.points.at(-1)})
+           a.points.length=a.values.length
+           for(let i=1;i<a.points.length;i++){
+            const q=a.points[i],d=Math.hypot(p.x-q.x,p.y-q.y),gap=(side(a.values[i-1])+side(a.values[i]))*.49
+            if(d>gap){q.x=p.x+(q.x-p.x)*gap/d;q.y=p.y+(q.y-p.y)*gap/d}
+            p=q
+           }
+          }
+          function side(n){return 32*Math.min(1.9,1+.08*Math.log2(n))}
+          function decide(a,players,food){
+           let p=a.points[0],best=Infinity,angle=a.dir
+           function target(q,score,avoid){
+            let x=q.x-p.x,y=q.y-p.y,d=x*x+y*y
+            if(avoid){if(d>265**2)return;d-=1e6}else d/=score
+            if(d<best){best=d;angle=Math.atan2(y,x)+(avoid?Math.PI:0)}
+           }
+           for(let b of players)if(a!==b&&b.values.length)target(b.points[0],a.values[0]>b.values[0]?2:.08,a.values[0]<b.values[0])
+           for(let q of food)if(q.n<=a.values[0])target(q,1,false)
+           if(Math.max(Math.abs(p.x),Math.abs(p.y))>1510)angle=Math.atan2(-p.y,-p.x)
+           a.dir=angle
+          }
+          if(typeof module!=='undefined')Object.assign(module.exports,{duel,decide,trail})
+          JS
+          cat >mechanics.js <<'JS'
+          // Stateless operations, with isolated state for simulations.
+          function pour(tubes,i,j){
+           const a=tubes[i],b=tubes[j]
+           if(i===j||!a?.length||!b||b.length>=4||b.length&&a.at(-1)!==b.at(-1))return null
+           const next=tubes.map(x=>x.slice()),col=a.at(-1)
+           while(next[i].at(-1)===col&&next[j].length<4)next[j].push(next[i].pop())
+           return next
+          }
+          const sortedTubes=t=>t.every(a=>a.length===0||a.length===4&&a.every(v=>v===a[0]))
+          function slide(level,cars,i,sign){
+           const car=cars[i],hor=car.dir==='h',axis=hor?'x':'y',cross=hor?'y':'x',size=hor?level.cols:level.rows
+           let dst=sign>0?size-car.len:0
+           for(const other of cars){
+            if(car===other)continue
+            const aligned=other.dir===car.dir
+            if(car[cross]<other[cross]||car[cross]>=other[cross]+(aligned?1:other.len))continue
+            if(other[axis]>car[axis]&&sign>0)dst=Math.min(dst,other[axis]-car.len)
+            if(other[axis]<car[axis]&&sign<0)dst=Math.max(dst,other[axis]+(aligned?other.len:1))
+           }
+           const side=level.exit.side
+           const out=level.exit.index===car[cross]&&((side===(hor?'right':'bottom')&&dst+car.len===size)||(side===(hor?'left':'top')&&dst===0))
+           return {x:hor?dst:car.x,y:hor?car.y:dst,out}
+          }
+          function route(l,cars,verify){
+           const key=a=>a.map(c=>c.dir==='h'?c.x:c.y).join(',')
+           let queue=[[cars,[]]],seen=new Set([key(cars)])
+           for(let q=0;q<queue.length&&q<50000;q++){
+            const [a,p]=queue[q]
+            for(let i=0;i<a.length;i++)for(let d of [-1,1]){
+             const c=a[i],r=slide(l,a,i,d)
+             if(verify)verify(a,i,d,r)
+             if(c.x===r.x&&c.y===r.y)continue
+             const path=p.concat([[i,d]])
+             if(c.target&&r.out)return path
+             const b=a.slice();b[i]={...c,x:r.x,y:r.y}
+             const k=key(b)
+             if(!seen.has(k)){seen.add(k);queue.push([b,path])}
+            }
+           }
+           return null
+          }
+          function tower(level,random=Math.random){
+           const depth=(level+(level>9?0:7))*2,tail=random()>.75
+           const rings=Array.from({length:depth},(_,j)=>{
+            let v=j/2,turn=v>=level*.3&&v<=level*.6||v>=level*.8&&tail
+            return {angle:-j*4+(turn?180:0),width:42+15*Math.min(3,Math.floor(random()*2)+(level>20?1:0)+(level>50?1:0))}
+           })
+           return {rings,level,spin:0,depth:0,y:-1.6,v:0,charge:0,fire:false,held:false,lost:false,won:false}
+          }
+          function hot(r,spin){
+           const t=((90-spin-r.angle)%360+360)%360
+           return t<r.width
+          }
+          function stepTower(a,dt){
+           if(a.won||a.lost)return
+           a.spin=(a.spin+100*dt)%360
+           a.charge=Math.max(0,Math.min(1,a.charge+dt*(a.fire?-.35:a.held?.8:-.5)))
+           if(a.charge===1)a.fire=true
+           if(a.charge===0)a.fire=false
+           a.v=a.held?14:Math.min(15,a.v+19.6*dt)
+           a.y+=a.v*dt
+           while(a.y>=a.depth*.5){
+            if(a.depth===a.rings.length){a.won=true;return}
+            if(!a.held){a.y=a.depth*.5;a.v=-5;return}
+            if(!a.fire&&hot(a.rings[a.depth],a.spin)){a.lost=true;return}
+            a.depth++
+           }
+          }
+          function collect(a,n){
+           if(n>a[0])return false
+           a.push(n);a.sort((x,y)=>y-x)
+           for(let i=a.length-1;i>0;i--)if(a[i]===a[i-1]){a[i-1]*=2;a.splice(i,1)}
+           return true
+          }
+          function steer(a,dt,speed){
+           let p=a.points[0]
+           p.x=Math.max(20,Math.min(620,p.x+dt*speed*Math.cos(a.dir)))
+           p.y=Math.max(235,Math.min(1140,p.y+dt*speed*Math.sin(a.dir)))
+           while(a.points.length<a.values.length)a.points.push({...a.points.at(-1)})
+           a.points.length=a.values.length
+           for(let i=1;i<a.points.length;i++){
+            const q=a.points[i],d=Math.hypot(p.x-q.x,p.y-q.y)
+            if(d>37){q.x=p.x+(q.x-p.x)*37/d;q.y=p.y+(q.y-p.y)*37/d}
+            p=q
+           }
+          }
+          if(typeof module!=='undefined')module.exports={pour,sortedTubes,slide,route,tower,hot,stepTower,collect,steer}
+          JS
+          cat >arena-test.cjs <<'JS'
+          const {duel,decide,trail}=require('./arena.js'),assert=require('node:assert/strict')
+          let make=(values,x)=>({values,points:values.map((_,i)=>({x:x-40*i,y:0})),dir:0})
+          let a=make([8],0),b=make([8,4,2],80),drop=[]
+          assert(!duel(a,0,b,0,drop))
+          assert(duel(a,0,b,1,drop));assert.deepEqual(a.values,[8,4]);assert.deepEqual(b.values,[8]);assert.equal(drop[0].n,2)
+          assert(duel(a,1,b,0,drop));assert.deepEqual(a.values,[8]);assert.deepEqual(b.values,[8,4])
+          let player=make([16],100)
+          decide(b,[b,player],[]);assert(Math.cos(b.dir)<0)
+          decide(player,[b,player],[]);assert(Math.cos(player.dir)<0)
+          assert(duel(b,0,player,0,drop));assert(!b.values.length);assert.equal(drop[1].n,4)
+          for(let i=0;i<3000;i++)trail(player,.01,180)
+          assert(Math.abs(player.points[0].x)<=1550)
+          console.log('METRIC tail cuts, head collisions, ties, flee, chase, bounds OK')
+          JS
+          cat >test-mechanics.cjs <<'JS'
+          const assert=require("node:assert/strict")
+          const {pour,sortedTubes,slide,route,tower,hot,stepTower,collect,steer}=require('./mechanics')
+          const suite=process.argv[2]||"all"
+          if(suite==='all'||suite==='pour'){
+           let t=[[1,1],[1,1,2,2],[2,2]]
+           assert(!pour(t,0,1));assert(!pour(t,0,0))
+           const u=pour(t,1,2);assert.deepEqual(u,[[1,1],[1,1],[2,2,2,2]])
+           assert(sortedTubes(pour(u,1,0)));assert(!sortedTubes(t));assert(!pour(u,0,2))
+           assert.deepEqual(pour([[3,3,3],[3,3]],0,1),[[3],[3,3,3,3]])
+           console.log('METRIC pour 2-stage, conservation, capacity, blocked')
+          }
+          if(suite==='all'||suite==='slide'){
+           let l={rows:4,cols:5,exit:{index:1,side:'right'}},a=[{id:0,x:0,y:1,dir:'h',len:2,target:true},{id:1,x:2,y:0,dir:'v',len:2}]
+           assert.deepEqual(route(l,a),[[1,1],[0,1]])
+           assert.equal(slide(l,a,0,1).x,0)
+           console.log('METRIC slide blocked and 2 moves')
+          }
+          if(suite==='all'||suite==='tower'){
+           for(let level=1;level<=125;level++){
+            let a=tower(level,()=>0);assert.equal(a.rings.length,2*(level+(level>9?0:7)));a.held=true;a.rings[0].angle=75
+            for(let i=0;i<20;i++)stepTower(a,.01)
+            assert(a.lost)
+            a=tower(level,()=>0);a.held=true;a.fire=true;a.charge=1
+            for(let r of a.rings)r.width=0
+            for(let i=0;i<1500&&!a.won;i++)stepTower(a,.01)
+            assert(a.won)
+           }
+           let a=tower(4);for(let i=0;i<600;i++)stepTower(a,.01);assert(!a.lost&&!a.depth)
+           console.log('METRIC tower 125 levels, hazards, bounce, descent')
+          }
+          if(suite==='all'||suite==='merge'){
+           let v=[8,4,2];assert(!collect(v,16));assert(collect(v,2));assert.deepEqual(v,[16])
+           let a={values:[8,4],points:[{x:10,y:30}],dir:0};steer(a,1,180)
+           assert.equal(a.points.length,2);assert(a.points[0].y===235)
+           console.log('METRIC merge cascade and boundary')
+          }
+          JS
+          cat >surface.cjs <<'JS'
+          const assert=require("node:assert/strict"),{sectorAt}=require('./tower.js')
+          let m={variants:[[0,[[0,false],[1,true]]]],shapes:[
+           [[[-3,0,-3],[3,0,-3],[3,0,3],[-3,0,3]],[[0,1,2],[0,2,3]]],
+           [[[-2,1,0],[2,1,0],[2,1,2],[-2,1,2]],[[0,1,2],[0,2,3]]]
+          ]}
+          for(let i=0;i<360;i++)assert.equal(sectorAt(m,0,i),i<=90||i>=270)
+          console.log("METRIC 360 synthetic surface samples OK")
+          JS
+          node ${{ matrix.check }}.cjs

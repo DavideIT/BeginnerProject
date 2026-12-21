@@ -1,7 +1,7 @@
 name: Android ABI lab
 on:
   push:
-    branches: ['qa/android-abi-lab-20261220']
+    branches: ['qa/arm64-api32plus-20261221']
 permissions: {}
 jobs:
   emulator:
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30]
+        api: [32, 34, 35]
     steps:
       - name: Boot and exercise Android
         shell: bash
@@ -57,13 +57,13 @@ jobs:
             __android_log_print(ANDROID_LOG_INFO,"AbiLab","native bits=%d",(int)sizeof(void*)*8);
           }
           EOF
-          for pair in arm64-v8a:aarch64 armeabi-v7a:armv7a; do
+          for pair in arm64-v8a:aarch64; do
             abi=${pair%:*}
             target=${pair#*:}
             pkg=lab.nativecheck.$target
             mkdir -p lib/$abi
             "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/${target}-linux-android$([ "$target" = armv7a ] && echo eabi)26-clang" -shared -fPIC test.c -llog -o lib/$abi/libprobe.so
-            echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\"><uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"33\"/><application android:hasCode=\"false\" android:extractNativeLibs=\"true\"><activity android:name=\"android.app.NativeActivity\" android:exported=\"true\"><meta-data android:name=\"android.app.lib_name\" android:value=\"probe\"/></activity></application></manifest>" > AndroidManifest.xml
+            echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\"><uses-sdk android:minSdkVersion=\"32\" android:targetSdkVersion=\"33\"/><application android:hasCode=\"false\" android:extractNativeLibs=\"true\"><activity android:name=\"android.app.NativeActivity\" android:exported=\"true\"><meta-data android:name=\"android.app.lib_name\" android:value=\"probe\"/></activity></application></manifest>" > AndroidManifest.xml
             "$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o "$abi.apk"
             echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\" split=\"config.native\"><application android:hasCode=\"false\"/></manifest>" > AndroidManifest.xml
             "$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o "$abi-split.apk"

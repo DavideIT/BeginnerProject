@@ -1,84 +1,34 @@
-name: Android ABI lab
+name: Ephemeral transport test
 on:
   push:
-    branches: ['qa/android-abi-lab-20261220']
-permissions: {}
+    branches: [qa/ephemeral-check-20261221]
+    paths: ['.github/workflows/android-abi-lab.yml']
+permissions:
+  contents: read
 jobs:
-  emulator:
+  test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 14
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [30]
+    timeout-minutes: 8
+    env:
+      QA_TASK: demo
+      QA_SENDER: 83fcfacc47034cb93b119488a9434afd5d41b848e3ecb1aa43b3232b33cc2123
     steps:
-      - name: Boot and exercise Android
-        shell: bash
-        env:
-          API: ${{ matrix.api }}
-        run: |
-          set -eu
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          test -c /dev/kvm
-          sudo setfacl -m u:"$USER":rw /dev/kvm
-          img="system-images;android-$API;google_apis;x86_64"
-          sdkmanager --install "$img" emulator | tail -c 320
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
-          test -f "$ANDROID_AVD_HOME/test.avd/config.ini"
-          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/test.avd" "$API" > "$ANDROID_AVD_HOME/test.ini"
-          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
-          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
-          emulator -list-avds | grep -w test
-          adb start-server
-          emulator -avd test -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
-          trap 'tail -20 /tmp/emu.log; adb emu kill || true' EXIT
-          emupid=$!
-          sleep 6
-          kill -0 "$emupid"
-          timeout 100 adb wait-for-device
-          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
-          adb shell input keyevent 82
-          adb shell wm size 720x1280
-          adb shell wm density 320
-          adb shell getprop ro.product.cpu.abilist
-          adb shell getprop ro.dalvik.vm.native.bridge
-          adb exec-out screencap -p > screen.png
-          file screen.png | grep PNG
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          jar=$(ls "$ANDROID_HOME"/platforms/android-[0-9][0-9]/android.jar | sort -V | tail -1)
-          ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
-          keytool -genkeypair -keystore test.jks -storepass testonly -keypass testonly -alias demo -keyalg RSA -validity 2 -dname CN=Test
-          cat > test.c <<'EOF'
-          #include <android/native_activity.h>
-          #include <android/log.h>
-          void ANativeActivity_onCreate(ANativeActivity *a,void *s,size_t n){
-            __android_log_print(ANDROID_LOG_INFO,"AbiLab","native bits=%d",(int)sizeof(void*)*8);
-          }
-          EOF
-          for pair in arm64-v8a:aarch64 armeabi-v7a:armv7a; do
-            abi=${pair%:*}
-            target=${pair#*:}
-            pkg=lab.nativecheck.$target
-            mkdir -p lib/$abi
-            "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/${target}-linux-android$([ "$target" = armv7a ] && echo eabi)26-clang" -shared -fPIC test.c -llog -o lib/$abi/libprobe.so
-            echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\"><uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"33\"/><application android:hasCode=\"false\" android:extractNativeLibs=\"true\"><activity android:name=\"android.app.NativeActivity\" android:exported=\"true\"><meta-data android:name=\"android.app.lib_name\" android:value=\"probe\"/></activity></application></manifest>" > AndroidManifest.xml
-            "$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o "$abi.apk"
-            echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\" split=\"config.native\"><application android:hasCode=\"false\"/></manifest>" > AndroidManifest.xml
-            "$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o "$abi-split.apk"
-            zip -q "$abi-split.apk" lib/$abi/libprobe.so
-            for part in "$abi.apk" "$abi-split.apk"; do
-              "$bt/apksigner" sign --ks test.jks --ks-pass pass:testonly "$part"
-            done
-            adb logcat -c
-            adb install-multiple "$abi.apk" "$abi-split.apk" | grep Success
-            adb shell am start -W -n "$pkg/android.app.NativeActivity" | grep 'Status: ok'
-            sleep 3
-            bits=32
-            if [[ "$abi" == arm64-v8a ]]; then bits=64; fi
-            adb logcat -d -s AbiLab:I | grep "native bits=$bits"
-            adb shell dumpsys activity activities | grep 'ResumedActivity' | grep -F "$pkg/"
-            adb exec-out screencap -p > screen.png
-            file screen.png | tee /dev/stderr | grep 'PNG image data, 720 x 1280'
-          done
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 245adfa2950b565160b8e7f0a95ab35ac9b9bc7a
+          sparse-checkout: qa-kit
+          persist-credentials: false
+      - run: python3 -m pip install --quiet pynacl==1.5.0
+      - id: key
+        run: python3 qa-kit/receive.py announce
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-demo-${{ steps.key.outputs.key }}
+          path: ${{ runner.temp }}/run-private/public.txt
+          retention-days: 1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 qa-kit/receive.py receive
+      - run: |
+          cd "$RUNNER_TEMP/run-private"
+          python3 -c 'from pathlib import Path; assert Path("parts/000.part").read_bytes()==bytes(range(256))*4096'

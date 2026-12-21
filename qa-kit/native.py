@@ -218,6 +218,10 @@ def checkpoint(rule,ref,im):
     Image.open(ref).convert('RGB').resize((450,800)).save(target)
     while True:
         im.resize((450,800)).save(compare)
+        if ImageStat.Stat(im.convert('L')).stddev[0]<3:
+            if time.monotonic()>deadline:raise ValueError('blank')
+            im=screen("settling")
+            continue
         q=batch([(target,compare)],region)[0]
         if min(q)>.95:return im,q
         if time.monotonic()>deadline:return im,q
@@ -236,6 +240,7 @@ def checkpoint(rule,ref,im):
                         if not foreground():raise ValueError('lost foreground')
                         im=screen('arrival')
                         im.resize((450,800)).save(compare)
+                        if ImageStat.Stat(im.convert('L')).stddev[0]<3:continue
                         v=batch([(target,compare)],region)[0]
                         if min(v)>.95:return im,v
                 else:time.sleep(2.5)

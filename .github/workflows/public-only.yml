@@ -19,6 +19,7 @@ jobs:
         shell: bash
         run: |
           set -eu
+          python -m pip install -q msgpack UnityPy
           python - <<'PY'
           import hashlib,subprocess,os,zipfile,sys
           p=os.environ['PKG']
@@ -41,12 +42,34 @@ jobs:
           PY
           python - <<'PY'
           from zipfile import ZipFile
-          from collections import Counter
-          import os,re
-          z=ZipFile(os.environ["PKG"]+".apk")
-          paths=[(x.file_size,x.filename.replace("assets/flutter_assets/assets/","").replace("assets/","")) for x in z.infolist() if x.filename.startswith("assets/")]
-          print("METRIC",len(paths),Counter(k.rsplit(".",1)[-1] for n,k in paths).most_common(10))
-          for n,k in sorted(paths,reverse=True)[:12]:print('FILE',n,k)
-          matches=[(n,k) for n,k in paths if re.search('level|grid|puzzle|boards|tutorial|campaign|wordlist|dict|\.db|\.sqlite|\.csv|\.txt|\.json',k,re.I) and not re.search(r'\.png|\.webp|\.wav|\.mp3',k)]
-          for n,k in sorted(matches,reverse=True)[:36]:print('MATCH',n,k)
+          import os,re,collections
+          pkg=os.environ['PKG']
+          z=ZipFile(pkg+'.apk')
+          if 'wordsearch' in pkg:
+           import msgpack
+           for n in z.namelist():
+            if 'puzzles/en/' not in n:continue
+            raw=z.read(n)
+            try:
+             d=msgpack.unpackb(raw,raw=False,strict_map_key=False)
+             print('METRIC',n.split('/')[-1],len(d),repr(d)[:255])
+            except Exception as e:print('DIAG',str(e)[:90],raw[:18])
+          else:
+           import UnityPy
+           count=collections.Counter()
+           found=[]
+           for n in z.namelist():
+            if not re.search(r'/Data/[a-f0-9]{32}$',n):continue
+            raw=z.read(n)
+            if raw[:7]!=b'UnityFS':continue
+            try:
+             env=UnityPy.load(raw)
+             for obj in env.objects:
+              typ=obj.type.name;count[typ]+=1
+              if typ=='TextAsset':
+               t=obj.read()
+               found.append((len(t.m_Script),t.m_Name,repr(t.m_Script[:56])))
+            except Exception:count['error']+=1
+           print('METRIC',count.most_common(12))
+           for row in sorted(found,reverse=True)[:12]:print('DIAG',row)
           PY

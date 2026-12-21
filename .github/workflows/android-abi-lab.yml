@@ -3,7 +3,7 @@ on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
-concurrency: android-replay-pilot
+concurrency: android-isolated-launch
 jobs:
   read-check:
     if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
@@ -87,7 +87,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 6, api: 30}
+          - {slot: 1, api: 35}
+          - {slot: 3, api: 35}
+          - {slot: 4, api: 35}
+          - {slot: 5, api: 30}
+          - {slot: 8, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
         env:

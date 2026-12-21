@@ -11,7 +11,9 @@ def require(cond,code):
     if not cond: raise RuntimeError(code)
 def adb(*args,raw=False):
     p=subprocess.run(['adb','-s','emulator-5554',*map(str,args)],capture_output=True,timeout=140)
-    require(not p.returncode,'ADB')
+    if p.returncode:
+        stage='_'.join(str(k).upper() for k in args[:3] if k in ('shell','pm','clear','am','start','dumpsys','logcat','input','cmd','exec-out','screencap')).replace('-','_')
+        raise RuntimeError('ADB_'+stage)
     return p.stdout if raw else p.stdout.decode(errors='replace').strip()
 def sh(*args):return adb('shell',*args)
 def focus(pkg):
@@ -83,7 +85,8 @@ def settle(pkg,seconds):
 def replay(pkg,tape,folder):
     folder.mkdir()
     require('Success' in sh('pm','clear',pkg),'CLEAR')
-    sh('logcat','-c')
+    emit('CLEARED')
+    sh('logcat','-b','crash','-c')
     launch(pkg)
     emit('RESUMED')
     log=[]

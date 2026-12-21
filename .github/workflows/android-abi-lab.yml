@@ -3,10 +3,10 @@ on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
-concurrency: android-lab-${{ contains(fromJSON('["Inspect archived art","Inspect first map textures"]'),github.event.head_commit.message) && 'assets' || startsWith(github.event.head_commit.message, 'Preview ') && 'preview' || github.event.head_commit.message == 'Verify two Android tutorials' && 'tutorials' || github.event.head_commit.message == 'Test Godot scenes' && 'functional' || contains(fromJSON('["Run native Android stability","Sample ARM tutorial"]'),github.event.head_commit.message) && 'native' || 'device' }}
+concurrency: android-lab-${{ contains(fromJSON('["Inspect archived art","Inspect first map textures"]'),github.event.head_commit.message) && 'assets' || startsWith(github.event.head_commit.message, 'Preview ') && 'preview' || github.event.head_commit.message == 'Verify first map' && 'map' || github.event.head_commit.message == 'Verify two Android tutorials' && 'tutorials' || github.event.head_commit.message == 'Test Godot scenes' && 'functional' || contains(fromJSON('["Run native Android stability","Sample ARM tutorial"]'),github.event.head_commit.message) && 'native' || 'device' }}
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Inspect first map textures' && github.event.head_commit.message != 'Inspect archived art' && github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Verify first map' && github.event.head_commit.message != 'Inspect first map textures' && github.event.head_commit.message != 'Inspect archived art' && github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -23,7 +23,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='f89da99f4d8e0cb0e44148ab60094a7d11c84029'
+          ref='f558bfe1c68cb58b4c15968855d49eef6a3b720e'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -102,7 +102,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='f89da99f4d8e0cb0e44148ab60094a7d11c84029'
+          ref='f558bfe1c68cb58b4c15968855d49eef6a3b720e'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -290,7 +290,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='f89da99f4d8e0cb0e44148ab60094a7d11c84029'
+          ref='f558bfe1c68cb58b4c15968855d49eef6a3b720e'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -459,7 +459,7 @@ jobs:
                   raw=path.read_bytes()
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'f89da99f4d8e0cb0e44148ab60094a7d11c84029','scope':'candidate repeatability only','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'f558bfe1c68cb58b4c15968855d49eef6a3b720e','scope':'candidate repeatability only','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
@@ -480,7 +480,7 @@ jobs:
 
           PY
   comparison:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && contains(fromJSON('["Assess five Android boards","Assess six Android boards","Check Block Android board","Verify Block comparison","Verify two Android tutorials","Compare centered tutorial"]'), github.event.head_commit.message)
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && contains(fromJSON('["Assess five Android boards","Assess six Android boards","Check Block Android board","Verify Block comparison","Verify first map","Verify two Android tutorials","Compare centered tutorial"]'), github.event.head_commit.message)
     environment: android-lab
     env:
       CENTER: ${{ github.event.head_commit.message == 'Compare centered tutorial' && '1' || '0' }}
@@ -490,7 +490,7 @@ jobs:
       max-parallel: 6
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event.head_commit.message == 'Compare centered tutorial' && '[{"slot":1,"api":34}]' || github.event.head_commit.message == 'Verify two Android tutorials' && '[{"slot":1,"api":35},{"slot":5,"api":30}]' || (github.event.head_commit.message == 'Check Block Android board' || github.event.head_commit.message == 'Verify Block comparison') && '[{"slot":1,"api":35}]' || github.event.head_commit.message == 'Assess five Android boards' && '[{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]' || '[{"slot":1,"api":35},{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]') }}
+        include: ${{ fromJSON(github.event.head_commit.message == 'Verify first map' && '[{"slot":4,"api":35}]' || github.event.head_commit.message == 'Compare centered tutorial' && '[{"slot":1,"api":34}]' || github.event.head_commit.message == 'Verify two Android tutorials' && '[{"slot":1,"api":35},{"slot":5,"api":30}]' || (github.event.head_commit.message == 'Check Block Android board' || github.event.head_commit.message == 'Verify Block comparison') && '[{"slot":1,"api":35}]' || github.event.head_commit.message == 'Assess five Android boards' && '[{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]' || '[{"slot":1,"api":35},{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]') }}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -505,7 +505,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='f89da99f4d8e0cb0e44148ab60094a7d11c84029'
+          ref='f558bfe1c68cb58b4c15968855d49eef6a3b720e'
           def get(path,ref=ref):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -739,7 +739,7 @@ jobs:
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
               check(files)
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'f89da99f4d8e0cb0e44148ab60094a7d11c84029','scope':'First center hold' if os.environ.get('CENTER')=='1' else 'Archived Android references vs new Godot','referenceRun':50851775007 if os.environ.get('CENTER')=='1' else None,'states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'f558bfe1c68cb58b4c15968855d49eef6a3b720e','scope':'First center hold' if os.environ.get('CENTER')=='1' else 'Archived Android references vs new Godot','referenceRun':50851775007 if os.environ.get('CENTER')=='1' else None,'states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
@@ -1041,7 +1041,7 @@ jobs:
           echo 'Two clean starts and two foreground resumes passed on native ARM64.' >> "$GITHUB_STEP_SUMMARY"
 
   preview:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && (contains(fromJSON('["Preview six Godot scenes","Preview Block tutorial","Preview Word tutorial","Verify Block comparison","Verify two Android tutorials"]'),github.event.head_commit.message))
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && (contains(fromJSON('["Preview six Godot scenes","Preview Block tutorial","Preview Word tutorial","Verify Block comparison","Verify first map","Verify two Android tutorials"]'),github.event.head_commit.message))
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 6
@@ -1049,7 +1049,7 @@ jobs:
       max-parallel: 6
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event.head_commit.message == 'Verify two Android tutorials' && '[{"slot":1,"api":35},{"slot":5,"api":30}]' || github.event.head_commit.message == 'Preview Block tutorial' && '[{"slot":1,"api":35}]' || github.event.head_commit.message == 'Preview Word tutorial' && '[{"slot":5,"api":30}]' || '[{"slot":1,"api":35},{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]') }}
+        include: ${{ fromJSON(github.event.head_commit.message == 'Verify first map' && '[{"slot":4,"api":35}]' || github.event.head_commit.message == 'Verify two Android tutorials' && '[{"slot":1,"api":35},{"slot":5,"api":30}]' || github.event.head_commit.message == 'Preview Block tutorial' && '[{"slot":1,"api":35}]' || github.event.head_commit.message == 'Preview Word tutorial' && '[{"slot":5,"api":30}]' || '[{"slot":1,"api":35},{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]') }}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -1064,7 +1064,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='f89da99f4d8e0cb0e44148ab60094a7d11c84029'
+          ref='f558bfe1c68cb58b4c15968855d49eef6a3b720e'
           def get(path,ref=ref):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -1219,7 +1219,7 @@ jobs:
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
               check(files)
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'f89da99f4d8e0cb0e44148ab60094a7d11c84029','scope':'Desktop preview only','states':['preview'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'f558bfe1c68cb58b4c15968855d49eef6a3b720e','scope':'Desktop preview only','states':['preview'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
@@ -1241,7 +1241,7 @@ jobs:
           PY
 
   regression:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && (github.event.head_commit.message == 'Verify two Android tutorials' || github.event.head_commit.message == 'Test Godot scenes' || github.event.head_commit.message == 'Assess six Android boards' || github.event.head_commit.message == 'Verify Block comparison')
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && (github.event.head_commit.message == 'Verify first map' || github.event.head_commit.message == 'Verify two Android tutorials' || github.event.head_commit.message == 'Test Godot scenes' || github.event.head_commit.message == 'Assess six Android boards' || github.event.head_commit.message == 'Verify Block comparison')
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 24
@@ -1270,7 +1270,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='f89da99f4d8e0cb0e44148ab60094a7d11c84029'
+          ref='f558bfe1c68cb58b4c15968855d49eef6a3b720e'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -1898,7 +1898,7 @@ jobs:
           exec >private.log 2>&1
           mkdir sessions
           python3 -m venv tools
-          tools/bin/python -m pip install --only-binary=:all: 'UnityPy>=1.20,<2' pillow
+          tools/bin/python -m pip install --only-binary=:all: 'UnityPy==1.25.2' pillow
           phase=TEXTURES
           tools/bin/python - <<'PY'
           import sys, re, json, zipfile, tempfile, hashlib, importlib.metadata

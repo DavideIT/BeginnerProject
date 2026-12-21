@@ -23,9 +23,16 @@ def health(pkg):
             for k,v in [('UnsatisfiedLinkError','LINK'),('signal ','NATIVE'),('NullPointerException','NULL'),('SecurityException','SECURITY'),('OutOfMemoryError','OOM'),('IllegalStateException','STATE')]:
                 if k in crash: raise RuntimeError('CRASH_'+v)
             raise RuntimeError('CRASH')
-        raise RuntimeError('FOCUS')
+        focus_dump=sh('dumpsys','activity','activities')
+        lines=' '.join(l for l in focus_dump.splitlines() if 'resumedactivity' in l.lower() or 'mresumed=' in l.lower())
+        for part,code in [('permissioncontroller','PERMISSION'),('launcher','HOME'),('vending','STORE'),('com.google.android.gms','SERVICES'),('resolver','RESOLVER'),('chrome','EXTERNAL')]:
+            if part in lines.lower():raise RuntimeError('FOCUS_'+code)
+        raise RuntimeError('FOCUS_UNKNOWN')
 def launch(pkg):
-    sh('am','start','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-f','0x10200000','-p',pkg)
+    activity=sh('cmd','package','resolve-activity','--brief','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER',pkg).splitlines()[-1]
+    require(re.fullmatch(re.escape(pkg)+r'/[\w.$]+',activity),'LAUNCHER')
+    output=sh('am','start','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-f','0x10200000','-n',activity)
+    require('Error' not in output,'LAUNCH_ERROR')
     for _ in range(25):
         if focus(pkg):return
         time.sleep(.6)
@@ -78,10 +85,20 @@ def replay(pkg,tape,folder):
     require('Success' in sh('pm','clear',pkg),'CLEAR')
     sh('logcat','-c')
     launch(pkg)
+    emit('RESUMED')
     log=[]
     for i,a in enumerate(tape):
         action(pkg,a)
-        time.sleep(a.get('min_wait',1))
+        wait=a.get('min_wait',1)
+        if i==0:
+            t0=time.monotonic()
+            for moment in (8,20):
+                if wait<moment:break
+                time.sleep(max(0,t0+moment-time.monotonic()))
+                health(pkg)
+                emit('ACTIVE_'+str(moment))
+            time.sleep(max(0,t0+wait-time.monotonic()))
+        else:time.sleep(wait)
         data,im,ms=settle(pkg,a.get('timeout',22))
         health(pkg)
         (folder/f'{i:03}.png').write_bytes(data)

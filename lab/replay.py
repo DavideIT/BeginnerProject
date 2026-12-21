@@ -33,7 +33,7 @@ def launch(pkg):
 def frame():
     data=adb('exec-out','screencap','-p',raw=True)
     im=Image.open(BytesIO(data))
-    require(im.size==(720,1280) and im.format=='PNG','SIZE')
+    require(im.size in ((720,1280),(1280,720)) and im.format=='PNG','SIZE')
     return data,np.asarray(im.convert('RGB'))
 def action(pkg,a):
     op=a['op']
@@ -63,7 +63,7 @@ def settle(pkg,seconds):
         health(pkg)
         data,im=frame()
         thumb=im[::6,::6].astype(float)
-        if prior is not None and thumb.std()>5 and abs(thumb-prior).mean()<1.2:
+        if prior is not None and prior.shape==thumb.shape and thumb.std()>5 and abs(thumb-prior).mean()<1.2:
             stable+=1
             if stable>=2:
                 return data,im,int((time.monotonic()-start)*1000)
@@ -104,10 +104,25 @@ def trial():
         paths=[base/x/f'{i:03}.png' for x in 'ABC']
         if not all(p.is_file() for p in paths[:2]):continue
         a,b=[np.asarray(Image.open(p).convert('RGB')) for p in paths[:2]]
+        if a.shape!=b.shape:
+            emit('REF_ROTATION')
+            continue
         score=ssim(a,b)
         emit('REPEAT_%d_%05d'%(i,max(0,int(10000*score))))
         if score>=.95 and paths[2].is_file():
             c=np.asarray(Image.open(paths[2]).convert('RGB'))
+            if c.shape!=a.shape:
+                emit('ORIENTATION')
+                continue
             emit('DIFFERENCE_%d_%d'%(i,int(abs(a.astype(float)-c).mean()*100)))
+    if (Path(__file__).parent/'pilot.py').is_file():
+        import pilot
+        try:pilot.play(other,base/'touch')
+        except RuntimeError as err:
+            emit('TOUCH_'+str(err))
+            raise
+        except Exception as err:
+            emit('TOUCH_ERROR')
+            raise
     require(all((base/t/'001.png').exists() for t in 'ABC'),'PARTIAL')
 if __name__=='__main__':trial()

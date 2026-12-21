@@ -35,13 +35,14 @@ export/android/debug_keystore_user = "androiddebugkey"
 export/android/debug_keystore_pass = "android"
 END
 cp -R "$src" project
+rm -f project/bundle/.gdignore
 cat > project/export_presets.cfg <<END
 [preset.0]
 name="Android"
 platform="Android"
 runnable=true
 export_filter="all_resources"
-include_filter="*.json,*.png,*.csv,*.txt,*.webp,*.jpg,*.bin,*.ogg,*.wav"
+include_filter="*.json,*.png,*.csv,*.txt,*.webp,*.jpg,*.bin,*.ogg,*.wav,*.mp3,*.ttf"
 exclude_filter="*.py,*.md"
 export_path="$out"
 
@@ -53,7 +54,7 @@ architectures/x86=false
 architectures/x86_64=true
 package/unique_name="org.example.replaylab"
 package/name="Replay Lab"
-package/signed=true
+package/signed=false
 screen/immersive_mode=true
 keystore/debug="$work/debug.keystore"
 keystore/debug_user="androiddebugkey"
@@ -62,14 +63,24 @@ END
 echo DIAG_IMPORT >&3
 ./godot --headless --path project --import >import.log 2>&1
 echo DIAG_EXPORT >&3
-if ! ./godot --headless --path project --export-debug Android "$out" >export.log 2>&1; then
-  for s in keystore template SDK 'Java' 'parse error' apksigner 'build-tools' 'missing'; do
-    if grep -qi "$s" export.log; then echo "DIAG_EXPORT_${s//[ -]/_}" | tr '[:lower:]' '[:upper:]' >&3; fi
-  done
-  exit 1
+if ./godot --headless --verbose --path project --export-debug Android "$work/unsigned.apk" >export.log 2>&1; then
+    echo DIAG_EXPORTED >&3
+else
+    echo "DIAG_EXIT_$?" >&3
+    for s in keystore template SDK 'Java' 'parse error' apksigner 'build-tools' 'missing' 'invalid' 'gradle' 'path' 'permission' 'no space' 'zip' 'preset' 'not found' 'arm64' 'signing' 'debug' 'identifier' 'library' 'failed' 'architecture' 'renderer' 'texture' 'compression'; do
+        if grep -iE 'error|fail|invalid|missing|cannot|must |could not|please|not found' export.log | grep -i "$s" >/dev/null; then echo "DIAG_EXPORT_${s//[ -]/_}" | tr '[:lower:]' '[:upper:]' >&3; fi
+    done
+    grep -oE '[a-z_]+\.cpp:[0-9]+' export.log |grep -E '^(export_plugin|editor_export_platform|editor_node|editor_export|editor_settings|export)\.cpp:' |sed -E 's/.*:/DIAG_CPP_/'|sort -u >&3 || true
+    exit 1
 fi
-test -s "$out"
+test -s unsigned.apk
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
+echo DIAG_ALIGN >&3
+"$tools/zipalign" -f -P 16 4 unsigned.apk aligned.apk
+echo DIAG_SIGN >&3
+"$tools/apksigner" sign --ks "$work/debug.keystore" --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out "$out" aligned.apk
+echo DIAG_VERIFY >&3
 "$tools/apksigner" verify "$out"
-unzip -Z1 "$out" | grep 'lib/x86_64/.*so$' >/dev/null
+echo DIAG_ABI >&3
+python3 -c 'import sys,zipfile;assert any(a.startswith("lib/x86_64/") and a.endswith(".so") for a in zipfile.ZipFile(sys.argv[1]).namelist())' "$out"
 echo DIAG_BUILT >&3

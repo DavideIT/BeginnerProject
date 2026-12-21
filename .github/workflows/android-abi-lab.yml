@@ -23,7 +23,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='d5bd800c07a3182671508a6532ec6fc6483bc4e2'
+          ref='cb01461c6524cca04505ea0621e2d568905d22ec'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -99,7 +99,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='d5bd800c07a3182671508a6532ec6fc6483bc4e2'
+          ref='cb01461c6524cca04505ea0621e2d568905d22ec'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -136,7 +136,7 @@ jobs:
                       if item['type']=='file' and not name.endswith(('.md','.py','.gitignore')):
                           (local/name).write_bytes(get(path+'/'+quote(name)))
               source(folder,dst/'project')
-              for file in ['gate.py','device/startup.gd','device/startup.py']:
+              for file in (['gate.py','device/pilot.py'] if slot==6 else ['gate.py']):
                   (dst/file.split('/')[-1]).write_bytes(get('android-qa/'+file))
               (dst/'target').write_text(package)
               def part(i):
@@ -222,3 +222,4 @@ jobs:
             exit 1
           }
           grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3
+

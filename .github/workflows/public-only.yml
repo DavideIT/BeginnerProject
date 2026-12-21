@@ -42,105 +42,18 @@ jobs:
              else:sys.exit(0)
           sys.exit('No verified public release')
           PY
-      - name: Capture Android
-        shell: bash
+      - name: Identify landscape assets
         run: |
-          set -eu
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          img="system-images;android-30;google_apis;x86_64"
-          sdkmanager --install emulator "$img" | tail -c 100
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
-          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
-          adb start-server
-          trap 'tail -20 /tmp/emu.log' EXIT
-          emulator -no-audio -memory 3072 -avd test -no-window -no-snapshot -gpu swiftshader  -no-boot-anim > /tmp/emu.log 2>&1 &
-          sleep 8
-          kill -0 $! || exit 1
-          timeout 70 adb wait-for-device
-          for i in {1..90};do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]];then break;fi;sleep 2;done
-          adb shell wm size 720x1280
-          adb shell svc wifi disable
-          adb shell svc data disable
-          adb install-multiple *.apk
-          mkdir evidence
-          sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq tesseract-ocr >/dev/null
           python -m pip install -q Pillow
-          adb logcat -c
-          adb shell getprop ro.product.cpu.abilist
-          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
           python - <<'PY'
-          import subprocess as sp,time,os,json
-          from pathlib import Path
-          from PIL import Image,ImageStat
-          def adb(*a):return sp.check_output(['adb',*map(str,a)])
-          def shot(name):
-           p=Path('evidence/'+name+'.png')
-           p.write_bytes(adb('exec-out','screencap','-p'))
-           im=Image.open(p).convert('RGB')
-           print('FRAME',name,im.size,round(ImageStat.Stat(im.convert('L')).mean[0],1),flush=True)
-           return im
-          def record(sec):return sp.Popen(['adb','shell','screenrecord','--bit-rate','3500000','--time-limit',str(sec),'/sdcard/play.mp4'])
-          def finish(p):
-           p.wait()
-           adb('pull','/sdcard/play.mp4','evidence/play.mp4')
-          def focus():return os.environ['PKG'] in next((l for l in adb('shell','dumpsys','window').decode(errors='ignore').splitlines() if 'mCurrentFocus=' in l),'')
-          import io, re
-          def has_button(im):
-           if im.height!=1280 or im.width not in (640,720):return False
-           im=im.resize((720,1280))
-           rgb=im.crop((224,748,496,800))
-           return sum(g>130 and g>r*1.35 and b<100 for r,g,b in rgb.getdata())>.58*rgb.width*rgb.height and all(min(im.getpixel((x,693)))>205 for x in [130,530])
-          def plain(im):
-           buf=io.BytesIO()
-           im.save(buf,'PNG')
-           return sp.run(['tesseract','stdin','stdout','--psm','6'],input=buf.getvalue(),capture_output=True).stdout.decode(errors='ignore').lower()
-          def stable():
-           for j in range(25):
-            time.sleep(3)
-            if not focus():continue
-            im=Image.open(io.BytesIO(adb('exec-out','screencap','-p'))).convert('RGB')
-            if has_button(im) and 'privacy' in plain(im.crop((65,524,im.width-65,712))):
-             time.sleep(.8)
-             if focus() and has_button(shot('consent')):return True
-           return False
-          if not stable():
-           shot('blocked')
-           raise RuntimeError('No verified consent prompt')
-          adb('shell','input','tap',320,776)
-          time.sleep(4)
-          def start():
-           global pid,t0,moves
-           pid=record(16)
-           t0=time.monotonic()
-           moves=[]
-           time.sleep(2)
-          def act(*coords):
-           if not focus():raise RuntimeError('background')
-           start=time.monotonic()-t0
-           adb('shell','input','tap' if len(coords)==2 else 'swipe',*coords)
-           moves.append([start,*coords])
-           print('ACT',moves[-1],flush=True)
-          def stop():
-           Path('evidence/moves.json').write_text(json.dumps(moves))
-           finish(pid)
-          im=shot('before')
-          if im.size!=(640,1280) or not all(min(im.getpixel((x,530)))>215 for x in [80,321,586]):
-           raise RuntimeError("no board")
-          start()
-          for i,action in enumerate([(129,862,510,862,720),(127,734,385,475,720),(512,606,512,862,720)]):
-           act(*action)
-           time.sleep(1.35)
-           shot('move'+str(i))
-          stop()
-          shot('end')
+          import zipfile,glob,io
+          from PIL import Image
+          for p in glob.glob('*.apk'):
+           z=zipfile.ZipFile(p)
+           for i in z.infolist():
+            if i.file_size<50000 or not i.filename.lower().endswith(('.jpg','.webp','.png','.jpeg')):continue
+            try:
+             img=Image.open(io.BytesIO(z.read(i)))
+             if max(img.size)>650:print('DIAG',i.filename,img.size)
+            except:pass
           PY
-          adb shell dumpsys window | grep -m 2 'mCurrentFocus' || true
-          adb logcat -d -v brief | grep -Ei 'fatal exception|fatal signal|linker.*error|UnsatisfiedLink|crash_dump|Unity.*(Exception|Error|renderer|Failed)|NoClassDefFound|FATAL EXCEPTION|AndroidRuntime.*Caused by' | cut -c1-160 | tail -18 || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: capture-android
-          path: evidence
-          retention-days: 1

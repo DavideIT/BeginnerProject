@@ -1,98 +1,147 @@
-name: Public Android verification
+name: Offline mechanics regression
 on:
   push:
     branches: [qa/public-kvm-proof-21]
     paths: [.github/workflows/public-only.yml]
-permissions:
-  actions: read
-  contents: read
+permissions: {}
 jobs:
-  report:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [slide, pour, tower, merge]
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 50825620906
-          pattern: comparison-*
-          merge-multiple: true
-          path: before
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 50826724099
-          name: comparison-Magic
-          path: after
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 50827109151
-          name: comparison-Word
-          path: after
-      - run: |
-          python -m pip install -q reportlab av
-          cat >report.py <<'PY'
-          import sys,csv,statistics as st, json
-          from pathlib import Path
-          from reportlab.pdfgen import canvas
-          from reportlab.lib.utils import ImageReader
-          import av
-          from reportlab.lib.colors import HexColor
-          Path('report').mkdir(exist_ok=True)
-          c=canvas.Canvas('report/R12-QA.pdf',pagesize=(595,842))
-          c.setTitle('R12   |   Word Search e Magic Sort')
-          navy='#10273E';slate='#486076';teal='#007567';red='#bd3749';gold='#966308'
-          def tx(x,y,s,n=11,col=navy,b=False):
-           c.setFont('Helvetica-Bold' if b else 'Helvetica',n);c.setFillColor(HexColor(col));c.drawString(x,842-y,s)
-          def rect(x,y,w,h,col):
-           c.setFillColor(HexColor(col));c.rect(x,842-y-h,w,h,stroke=0,fill=1)
-          def dot(x,y,col):
-           c.setFillColor(HexColor(col));c.circle(x,842-y,4,fill=1,stroke=0)
-          def num(x):return ('%.5f'%x).replace('.',',')
-          def load(p,g):return [{k:float(v)for k,v in r.items()} for r in csv.DictReader(open(p+'/'+g+'.csv'))]
-          def packet(p,g,i):
-           v=av.open(p+'/'+g+'-QA.mp4')
-           for j,f in enumerate(v.decode(video=0)):
-            if i==j:
-             im=f.to_image();v.close();return im
-           raise ValueError(i)
-          for page,(game,name,id,action,detail) in enumerate([
-          ('Magic','Magic Sort',50824600076,'Due tocchi hanno completato il travaso e sbloccato lo schema a tre bottiglie.','La rotazione, il liquido e gli effetti di fine schema restano approssimati.'),
-          ('Word','Word Search',50824059087,'Il trascinamento orizzontale ha selezionato PLAY su entrambi i lati.','WIN e JOY restano da verificare. Il tentativo con griglia oscurata è escluso.')],1):
-           a=load('before',game);b=load('after',game)
-           assert [r['seconds']for r in a]==[r['seconds']for r in b]
-           i=min(range(len(b)),key=lambda i:b[i]['full'])
-           rect(0,0,595,105,navy);tx(34,30,'ORBITA    /    R12      +      ANDROID QA                                      21 DIC 2026     /     0'+str(page),10,'#8fe0ce',True)
-           tx(34,72,name,28,'#ffffff',True);tx(370,69,f'{len(b)} frame    /    640 × 1280',12,'#ffffff')
-           dot(38,130,teal);tx(50,134,action,11,navy,True)
-           tx(34,153,detail,10,slate)
-           rect(34,171,527,24,'#e6f0f3')
-           for x,s in zip([44,184,275,367,467],['SSIM','Media A','Media B','Minimo B','B > 0,95']):tx(x,187,s,10,slate,True)
-           for j,(k,title) in enumerate([('full','Intero schermo'),('center','Centro 640 × 640'),('header','Fascia alta 20%')]):
-            y=213+23*j;ok=sum(r[k]>.95 for r in b)
-            dot(42,y-4,teal if ok==len(b)else gold if ok else red)
-            for x,s in zip([54,184,275,367,467],[title,num(st.mean(r[k]for r in a)),num(st.mean(r[k]for r in b)),num(min(r[k]for r in b)),str(ok)+' / '+str(len(b))]):tx(x,y,s,10,navy,True)
-           tx(34,289,'Frame con SSIM globale più basso nella versione B',14,navy,True)
-           tx(34,308,'Frame '+str(i)+'    /    '+num(b[i]['seconds'])+' s    /    stesso istante nelle tre immagini',10,slate)
-           base=packet('before',game,i);after=packet('after',game,i)
-           for j,(im,side,s) in enumerate([(after,0,'APK originale'),(base,1,'A   /   Prima'),(after,1,'B   /   Dopo')]):
-            x=34+179*j;tx(x,332,s,11,teal,True);im=im.crop((640*side,66,640*(side+1),1346))
-            c.drawImage(ImageReader(im),x,842-343-326,163,326)
-           gap=max(r['dt']for r in b)
-           dot(39,691,red if min(r['full']for r in b)<=.95 else teal);tx(50,695,'Obiettivo per fotogramma     /     '+str(sum(all(r[k]>.95 for k in ['full','center','header'])for r in b))+' superano tutte e tre le soglie.',11,navy,True)
-           tx(34,717,'Intervallo massimo fra frame registrati   '+num(gap)+' s. Nessun frame interpolato. Audio assente.',10,slate)
-           tx(34,735,'SSIM FFmpeg su YUV 4:4:4 prima della codifica. Replay Canvas con tempi dei comandi ADB.',10,slate)
-           tx(34,753,'Una sequenza di tutorial per titolo. La misura riguarda solo i fotogrammi effettivamente acquisiti.',10,slate)
-           rect(34,770,527,1,'#c7dce4')
-           tx(34,790,'GitHub Actions    /    APK '+str(id)+'    /    A 50825620906    /    B '+(sys.argv[1] if game=='Magic' else '50827109151'),9,slate,True)
-           tx(34,809,'RTK + Headroom     19.505 > 2.545 token sui due log Android     /     riduzione 86,95%',9,teal,True)
-           c.showPage()
-          c.save()
-          PY
-          python report.py 50826724099
-      - uses: actions/upload-artifact@v4
-        with:
-          name: report
-          path: report
-          retention-days: 1
+      - name: Check synthetic scenarios
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          cat >mechanics.js <<'JS'
+          // Stateless operations, with isolated state for simulations.
+          function pour(tubes,i,j){
+           const a=tubes[i],b=tubes[j]
+           if(i===j||!a?.length||!b||b.length>=4||b.length&&a.at(-1)!==b.at(-1))return null
+           const next=tubes.map(x=>x.slice()),col=a.at(-1)
+           while(next[i].at(-1)===col&&next[j].length<4)next[j].push(next[i].pop())
+           return next
+          }
+          const sortedTubes=t=>t.every(a=>a.length===0||a.length===4&&a.every(v=>v===a[0]))
+          function slide(level,cars,i,sign){
+           const car=cars[i],hor=car.dir==='h',axis=hor?'x':'y',cross=hor?'y':'x',size=hor?level.cols:level.rows
+           let dst=sign>0?size-car.len:0
+           for(const other of cars){
+            if(car===other)continue
+            const aligned=other.dir===car.dir
+            if(car[cross]<other[cross]||car[cross]>=other[cross]+(aligned?1:other.len))continue
+            if(other[axis]>car[axis]&&sign>0)dst=Math.min(dst,other[axis]-car.len)
+            if(other[axis]<car[axis]&&sign<0)dst=Math.max(dst,other[axis]+(aligned?other.len:1))
+           }
+           const side=level.exit.side
+           const out=level.exit.index===car[cross]&&((side===(hor?'right':'bottom')&&dst+car.len===size)||(side===(hor?'left':'top')&&dst===0))
+           return {x:hor?dst:car.x,y:hor?car.y:dst,out}
+          }
+          function route(l,cars,verify){
+           const key=a=>a.map(c=>c.dir==='h'?c.x:c.y).join(',')
+           let queue=[[cars,[]]],seen=new Set([key(cars)])
+           for(let q=0;q<queue.length&&q<50000;q++){
+            const [a,p]=queue[q]
+            for(let i=0;i<a.length;i++)for(let d of [-1,1]){
+             const c=a[i],r=slide(l,a,i,d)
+             if(verify)verify(a,i,d,r)
+             if(c.x===r.x&&c.y===r.y)continue
+             const path=p.concat([[i,d]])
+             if(c.target&&r.out)return path
+             const b=a.slice();b[i]={...c,x:r.x,y:r.y}
+             const k=key(b)
+             if(!seen.has(k)){seen.add(k);queue.push([b,path])}
+            }
+           }
+           return null
+          }
+          function tower(level,random=Math.random){
+           const depth=(level+(level>9?0:7))*2,tail=random()>.75
+           const rings=Array.from({length:depth},(_,j)=>{
+            let v=j/2,turn=v>=level*.3&&v<=level*.6||v>=level*.8&&tail
+            return {angle:-j*4+(turn?180:0),width:42+15*Math.min(3,Math.floor(random()*2)+(level>20?1:0)+(level>50?1:0))}
+           })
+           return {rings,level,spin:0,depth:0,y:-1.6,v:0,charge:0,fire:false,held:false,lost:false,won:false}
+          }
+          function hot(r,spin){
+           const t=((90-spin-r.angle)%360+360)%360
+           return t<r.width
+          }
+          function stepTower(a,dt){
+           if(a.won||a.lost)return
+           a.spin=(a.spin+100*dt)%360
+           a.charge=Math.max(0,Math.min(1,a.charge+dt*(a.fire?-.35:a.held?.8:-.5)))
+           if(a.charge===1)a.fire=true
+           if(a.charge===0)a.fire=false
+           a.v=a.held?14:Math.min(15,a.v+19.6*dt)
+           a.y+=a.v*dt
+           while(a.y>=a.depth*.5){
+            if(a.depth===a.rings.length){a.won=true;return}
+            if(!a.held){a.y=a.depth*.5;a.v=-5;return}
+            if(!a.fire&&hot(a.rings[a.depth],a.spin)){a.lost=true;return}
+            a.depth++
+           }
+          }
+          function collect(a,n){
+           if(n>a[0])return false
+           a.push(n);a.sort((x,y)=>y-x)
+           for(let i=a.length-1;i>0;i--)if(a[i]===a[i-1]){a[i-1]*=2;a.splice(i,1)}
+           return true
+          }
+          function steer(a,dt,speed){
+           let p=a.points[0]
+           p.x=Math.max(20,Math.min(620,p.x+dt*speed*Math.cos(a.dir)))
+           p.y=Math.max(235,Math.min(1140,p.y+dt*speed*Math.sin(a.dir)))
+           while(a.points.length<a.values.length)a.points.push({...a.points.at(-1)})
+           a.points.length=a.values.length
+           for(let i=1;i<a.points.length;i++){
+            const q=a.points[i],d=Math.hypot(p.x-q.x,p.y-q.y)
+            if(d>37){q.x=p.x+(q.x-p.x)*37/d;q.y=p.y+(q.y-p.y)*37/d}
+            p=q
+           }
+          }
+          if(typeof module!=='undefined')module.exports={pour,sortedTubes,slide,route,tower,hot,stepTower,collect,steer}
+          JS
+          cat >test-mechanics.cjs <<'JS'
+          const assert=require("node:assert/strict")
+          const {pour,sortedTubes,slide,route,tower,hot,stepTower,collect,steer}=require('./mechanics')
+          const suite=process.argv[2]||"all"
+          if(suite==='all'||suite==='pour'){
+           let t=[[1,1],[1,1,2,2],[2,2]]
+           assert(!pour(t,0,1));assert(!pour(t,0,0))
+           const u=pour(t,1,2);assert.deepEqual(u,[[1,1],[1,1],[2,2,2,2]])
+           assert(sortedTubes(pour(u,1,0)));assert(!sortedTubes(t));assert(!pour(u,0,2))
+           assert.deepEqual(pour([[3,3,3],[3,3]],0,1),[[3],[3,3,3,3]])
+           console.log('METRIC pour 2-stage, conservation, capacity, blocked')
+          }
+          if(suite==='all'||suite==='slide'){
+           let l={rows:4,cols:5,exit:{index:1,side:'right'}},a=[{id:0,x:0,y:1,dir:'h',len:2,target:true},{id:1,x:2,y:0,dir:'v',len:2}]
+           assert.deepEqual(route(l,a),[[1,1],[0,1]])
+           assert.equal(slide(l,a,0,1).x,0)
+           console.log('METRIC slide blocked and 2 moves')
+          }
+          if(suite==='all'||suite==='tower'){
+           for(let level=1;level<=125;level++){
+            let a=tower(level,()=>0);assert.equal(a.rings.length,2*(level+(level>9?0:7)));a.held=true;a.rings[0].angle=75
+            for(let i=0;i<20;i++)stepTower(a,.01)
+            assert(a.lost)
+            a=tower(level,()=>0);a.held=true;a.fire=true;a.charge=1
+            for(let r of a.rings)r.width=0
+            for(let i=0;i<1500&&!a.won;i++)stepTower(a,.01)
+            assert(a.won)
+           }
+           let a=tower(4);for(let i=0;i<600;i++)stepTower(a,.01);assert(!a.lost&&!a.depth)
+           console.log('METRIC tower 125 levels, hazards, bounce, descent')
+          }
+          if(suite==='all'||suite==='merge'){
+           let v=[8,4,2];assert(!collect(v,16));assert(collect(v,2));assert.deepEqual(v,[16])
+           let a={values:[8,4],points:[{x:10,y:30}],dir:0};steer(a,1,180)
+           assert.equal(a.points.length,2);assert(a.points[0].y===235)
+           console.log('METRIC merge cascade and boundary')
+          }
+          JS
+          node test-mechanics.cjs "$SUITE"

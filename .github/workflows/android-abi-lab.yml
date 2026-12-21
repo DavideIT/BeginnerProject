@@ -3,10 +3,10 @@ on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
-concurrency: android-lab-${{ github.event.head_commit.message == 'Verify corrected lane inputs' && 'lane' || github.event.head_commit.message == 'Verify active Android moves' && 'active' || github.event.head_commit.message == 'Verify native line clearing' && 'verifydrop' || github.event.head_commit.message == 'Calibrate native drop height' && 'height' || github.event.head_commit.message == 'Inspect active tutorial resources' && 'assets' || github.event.head_commit.message == 'Exercise five Android first moves' && 'five' || github.event.head_commit.message == 'Recheck five archived boards' && 'five' || contains(fromJSON('["Inspect archived art","Inspect first map textures"]'),github.event.head_commit.message) && 'assets' || startsWith(github.event.head_commit.message, 'Preview ') && 'preview' || github.event.head_commit.message == 'Verify first map' && 'map' || github.event.head_commit.message == 'Verify two Android tutorials' && 'tutorials' || github.event.head_commit.message == 'Test Godot scenes' && 'functional' || contains(fromJSON('["Run native Android stability","Sample ARM tutorial"]'),github.event.head_commit.message) && 'native' || 'device' }}
+concurrency: android-lab-${{ github.event.head_commit.message == 'Score active Android observations' && 'measure' || github.event.head_commit.message == 'Verify corrected lane inputs' && 'lane' || github.event.head_commit.message == 'Verify active Android moves' && 'active' || github.event.head_commit.message == 'Verify native line clearing' && 'verifydrop' || github.event.head_commit.message == 'Calibrate native drop height' && 'height' || github.event.head_commit.message == 'Inspect active tutorial resources' && 'assets' || github.event.head_commit.message == 'Exercise five Android first moves' && 'five' || github.event.head_commit.message == 'Recheck five archived boards' && 'five' || contains(fromJSON('["Inspect archived art","Inspect first map textures"]'),github.event.head_commit.message) && 'assets' || startsWith(github.event.head_commit.message, 'Preview ') && 'preview' || github.event.head_commit.message == 'Verify first map' && 'map' || github.event.head_commit.message == 'Verify two Android tutorials' && 'tutorials' || github.event.head_commit.message == 'Test Godot scenes' && 'functional' || contains(fromJSON('["Run native Android stability","Sample ARM tutorial"]'),github.event.head_commit.message) && 'native' || 'device' }}
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Verify corrected lane inputs' && github.event.head_commit.message != 'Verify active Android moves' && github.event.head_commit.message != 'Verify native line clearing' && github.event.head_commit.message != 'Calibrate native drop height' && github.event.head_commit.message != 'Inspect active tutorial resources' && github.event.head_commit.message != 'Exercise five Android first moves' && github.event.head_commit.message != 'Recheck five archived boards' && github.event.head_commit.message != 'Verify first map' && github.event.head_commit.message != 'Inspect first map textures' && github.event.head_commit.message != 'Inspect archived art' && github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Score active Android observations' && github.event.head_commit.message != 'Verify corrected lane inputs' && github.event.head_commit.message != 'Verify active Android moves' && github.event.head_commit.message != 'Verify native line clearing' && github.event.head_commit.message != 'Calibrate native drop height' && github.event.head_commit.message != 'Inspect active tutorial resources' && github.event.head_commit.message != 'Exercise five Android first moves' && github.event.head_commit.message != 'Recheck five archived boards' && github.event.head_commit.message != 'Verify first map' && github.event.head_commit.message != 'Inspect first map textures' && github.event.head_commit.message != 'Inspect archived art' && github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -4113,5 +4113,141 @@ jobs:
                   good=False
           sys.exit(int(not good))
           PY
+
+
+
+  measure-active:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Score active Android observations'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      max-parallel: 6
+      fail-fast: false
+      matrix:
+        include:
+          - {slot: 1}
+          - {slot: 3}
+          - {slot: 4}
+          - {slot: 5}
+          - {slot: 8}
+    steps:
+      - name: Verify immutable source and reference snapshots
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          set -eu
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >stage.log 2>&1
+          trap 'echo PROBE_$phase >&3' ERR
+          phase=READ
+          mkdir sessions
+          git init -q
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, subprocess as sp, json, urllib.request as request, base64, re
+          root='android-qa/device/active-five/'
+          token=os.environ.pop('READ_TOKEN')
+          for path in ['android-qa/gate.py']+[root+name for name in ('measure.py',)]:
+              url='https://api.github.com/repositories/1478052763/contents/'+path+'?ref=c5e2c14e33b66649ff2ee9ea37ea0debb546200d'
+              req=request.Request(url,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+token})
+              Path(path).parent.mkdir(exist_ok=True,parents=True)
+              with request.urlopen(req,timeout=60) as res: Path(path).write_bytes(res.read())
+          import time,urllib.error
+          slot=os.environ['SLOT']
+          ids={"1":{"fixed":"364ac3bec9623e807b363cbd966d1d33e9bd7544","original":"390b60b92c9326d5b61903c4c5addb80a55bd0e1","previous":"11bda332f4ae984d77db582966206d5f070d29f7"},"3":{"fixed":"95a5e05921c048fbeadcdb6941c827cc9197703d","original":"9153d0d8b9d8a631defee1ec1a0f30d395db1f87","previous":"9153d0d8b9d8a631defee1ec1a0f30d395db1f87"},"4":{"fixed":"30d7285c50d5a506093c9adf592f0a1921cda8c9","original":"a5f2e3414a2614add8cba6979a81651ca4b1d61f","previous":"a5f2e3414a2614add8cba6979a81651ca4b1d61f"},"5":{"fixed":"6145613882c282e6649777e206db1835282276ed","original":"3c4b4fca7976592c5453cd33a2f139f3a0f80391","previous":"3c4b4fca7976592c5453cd33a2f139f3a0f80391"},"8":{"fixed":"17d7fc39ce2491f27dec032d5019404f04ec088f","original":"4fa1bab47dff9a1b656c148b784165ef0ae19dbe","previous":"4fa1bab47dff9a1b656c148b784165ef0ae19dbe"}}[slot]
+          ref=f'qa/active-50886597363-1-{slot}'
+          url='https://api.github.com/repositories/1478052763/git/ref/heads/'+ref
+          req=request.Request(url,headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+token})
+          for i in range(31):
+              try:
+                  with request.urlopen(req,timeout=45) as res: candidate=json.load(res)['object']['sha']
+                  break
+              except urllib.error.HTTPError as e:
+                  if e.code!=404 or i==30:raise
+                  time.sleep(12)
+          names=['entry','move_600ms','move_2s','move_5s','resume','restart']
+          case=[dict(slot=int(slot),reference=ids['fixed'],candidate=candidate,tag='C',kind='fixed',states=['startup','resume']),dict(slot=int(slot),reference=ids['original'],candidate=candidate,tag='M',kind='after_resume',states=names),dict(slot=int(slot),reference=ids['original'],candidate=ids['previous'],tag='C',kind='prior_fresh',states=names)]
+          refs=sorted(set(list(ids.values())+[candidate]))
+          assert all(re.fullmatch('[a-f0-9]{40}',sha) for sha in refs)
+          auth=base64.b64encode(('x-access-token:'+token).encode()).decode()
+          env=dict(os.environ,GIT_CONFIG_COUNT='1',GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0='AUTHORIZATION: basic '+auth,GIT_TERMINAL_PROMPT='0')
+          sp.run(['git','fetch','--no-tags','--depth=1','https://github.com/DavideIT/reskin.git',*refs],env=env,check=True,timeout=120)
+          index=json.loads(sp.check_output(['git','show',candidate+':index.json']))
+          assert index['workflow']=='1871e1e89dae0247e543085d0481d7a3f9dc2400' and index['source']=='bb132b761bfdec10754cd3f12c1b92d7b1f3d56a'
+          Path('case.json').write_text(json.dumps(case))
+          PY
+          echo DIAG_INPUT_OK >&3
+      - name: Score both board captures and two first move sequences with all regions
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          exec 3>&1
+          exec >verify.log 2>&1
+          trap 'echo PROBE_$phase >&3' ERR
+          phase=TOOLS
+          if ! /usr/bin/python3 -c 'from scipy.ndimage import gaussian_filter;import PIL'; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y python3-scipy python3-pil
+          fi
+          phase=CHECK
+          /usr/bin/python3 android-qa/device/active-five/measure.py case.json sessions/inventory.json
+          echo DIAG_MEASURED_420 >&3
+      - name: Save and verify private QA evidence
+        if: github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,re,sys,json,base64,urllib.request as http,hashlib
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(ok):
+              if not ok: raise ValueError()
+          def main(token):
+              check(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT')
+              check(os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_EVENT_NAME']=='push')
+              label='-'.join(os.environ[k] for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','SLOT'))
+              check(re.fullmatch('[0-9]+-[0-9]+-[134568]',label))
+              root='https://api.github.com/repos/DavideIT/reskin'
+              opener=http.build_opener(NoRedirect)
+              def request(path='',payload=None):
+                  data=json.dumps(payload).encode() if payload is not None else None
+                  req=http.Request(root+path,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
+                  with opener.open(req,timeout=45) as r:return json.load(r)
+              def guard():
+                  d=request()
+                  check(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+                  return d['id']
+              repo=guard()
+              check(repo==1478052763)
+              base=Path(os.environ['RUNNER_TEMP'])/'sessions'
+              report=base/'inventory.json'
+              check(not base.is_symlink() and report.is_file() and not report.is_symlink() and 0<report.stat().st_size<900000)
+              files={'inventory.json':report.read_bytes()}
+              tree=[]
+              for path,b in files.items():
+                  sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
+                  tree.append(dict(path=path,mode='100644',type='blob',sha=sha))
+              check(guard()==repo)
+              tree=request('/git/trees',dict(tree=tree))['sha']
+              commit=request('/git/commits',dict(message='[skip ci] Isolated replay '+label,tree=tree,parents=[]))['sha']
+              ref='heads/qa/measure-'+label
+              request('/git/refs',dict(ref='refs/'+ref,sha=commit))
+              check(request('/git/ref/'+ref)['object']['sha']==commit)
+          if __name__=='__main__':
+              token=os.environ.pop('CAPTURE_WRITE','')
+              if not token:sys.exit('MISSING')
+              try:main(token)
+              except http.HTTPError as e:sys.exit('STORE_HTTP_'+str(e.code))
+              except Exception:sys.exit('PROBE_STORE_FAILED')
+              print('PROBE_PRIVATE_STORED')
+          
+          PY
+
 
 

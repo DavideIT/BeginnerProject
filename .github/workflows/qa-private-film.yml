@@ -10,14 +10,7 @@ jobs:
   verify:
     uses: DavideIT/BeginnerProject/.github/workflows/game-lab.yml@245adfa2950b565160b8e7f0a95ab35ac9b9bc7a
     with:
-      jobs: '[{"id":"pair","role":"comparison","host":"ubuntu-24.04"}]'
+      jobs: '[{"id":"sheet","role":"comparison","host":"ubuntu-24.04"}]'
       toolkit: 245adfa2950b565160b8e7f0a95ab35ac9b9bc7a
       sender: 4b983e8efddd67aeae90f2e2a788b6e18bf5b6a2fe3f3974492846537c2ad70d
-# 1797847960902
-  tokens:
-    uses: DavideIT/BeginnerProject/.github/workflows/game-context.yml@245adfa2950b565160b8e7f0a95ab35ac9b9bc7a
-    permissions:
-      actions: read
-      contents: read
-    with:
-      jobs: '156691862886 156694372533'
+# 1797848256381

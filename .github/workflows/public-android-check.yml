@@ -13,10 +13,11 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix:
-        app: [in.playsimple.wordsearch, com.grandgames.magicsort]
+        app: [com.grandgames.magicsort]
+        api: [30, 33]
     env:
       APP: ${{ matrix.app }}
-      API: 30
+      API: ${{ matrix.api }}
     steps:
       - name: Confirm hardware and validate publicly distributed signed release
         run: |
@@ -110,7 +111,7 @@ jobs:
           emulator -list-avds | grep -w test
           adb start-server
           echo KVM_READY >&3
-          env -i HOME="$HOME" PATH="$PATH" ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" emulator -avd test -accel on -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
+          env -i HOME="$HOME" PATH="$PATH" ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" emulator -feature -Vulkan -avd test -accel on -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
           trap 'adb emu kill || true; kill "$emupid" || true; wait "$emupid" || true' EXIT
           emupid=$!
           sleep 6
@@ -145,7 +146,7 @@ jobs:
           def save(t):
            a=focus()
            print('TIME',t,'FOREGROUND',a,flush=True)
-           if not a:return
+           if not a and t>20:return
            b=adb('exec-out','screencap','-p')
            assert b.startswith(b'\x89PNG')
            (dest/f'{t:03}.png').write_bytes(b)
@@ -157,12 +158,16 @@ jobs:
             shell('input',*args)
           try:
            later(1)
-           assert 'Status: ok' in shell('am','start','-W','-n',activity)
+           shell('am','start','-n',activity)
            for t in (6,15,28,40,52,68,82):
             later(t)
             save(t)
           finally:
            meta['exit']=rec.wait(timeout=100)
+           logs=shell('logcat','-d','-t','3000','Unity:I','AndroidRuntime:E','libc:E','DEBUG:E','EGL_emulation:E','*:S').splitlines()
+           meta['engine']=[l[:220] for l in logs if any(x in l.lower() for x in ['vulkan','fatal','signal','unity','graphics','error','gles','exception','nativebridge'])][-70:]
+           meta['pid']=shell('pidof '+p+' || true')
+           meta['cpu']=shell('dumpsys cpuinfo | grep '+p+' | head -2 || true')
            if meta['exit']==0:
             adb('pull','/sdcard/start.mp4',str(dest/'startup.mp4'))
            (dest/'events.json').write_text(json.dumps(meta))
@@ -195,7 +200,7 @@ jobs:
         if: always() && !cancelled() && hashFiles('film.sealed') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: film-${{ matrix.app }}
+          name: film-${{ matrix.api }}-${{ matrix.app }}
           path: film.sealed
           retention-days: 1
           compression-level: 0

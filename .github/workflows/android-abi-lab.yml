@@ -817,17 +817,41 @@ jobs:
           sudo apt-get -qq install -y adb
           phase=ANDROID
           export ANDROID_SERIAL=127.0.0.1:16555
-          docker run -d --cgroupns=host --name android --privileged -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true
           trap 'docker rm -f android || true' EXIT
+          phase=ADB
           adb start-server
-          for i in {1..45}; do
-            docker inspect --format '{{.State.Running}}' android | grep -q true
-            adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
-            if adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | grep -q 1; then break; fi
-            sleep 2
+          boot=0
+          for attempt in 1 2; do
+            phase=CONTAINER
+            if ! docker run -d --cgroupns=host --name android --privileged -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true; then
+              echo DIAG_CONTAINER_START_FAILED >&3
+            else
+              for i in {1..45}; do
+                if ! docker inspect --format '{{.State.Running}}' android | grep -q true; then
+                  echo DIAG_CONTAINER_STOPPED >&3
+                  break
+                fi
+                timeout 6 adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
+                if timeout 6 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1; then
+                  if timeout 6 adb -s "$ANDROID_SERIAL" shell cmd package path android | grep -q '^package:'; then
+                    boot=1
+                    break
+                  fi
+                fi
+                sleep 2
+              done
+            fi
+            if [ "$boot" = 1 ]; then break; fi
+            adb disconnect "$ANDROID_SERIAL" || true
+            docker rm -f android || true
+            echo DIAG_NATIVE_BOOT_FAILED >&3
+            sleep 3
           done
-          adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | grep -q 1
+          phase=BOOT_COMPLETED
+          test "$boot" = 1
+          phase=ABI
           adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | grep -qw arm64-v8a
+          phase=SDK
           test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = "$API"
           echo DIAG_NATIVE_BOOT >&3
           adb -s "$ANDROID_SERIAL" shell input keyevent 82
@@ -1378,17 +1402,42 @@ jobs:
           sudo apt-get -qq install -y adb python3-pil
           phase=ANDROID
           export ANDROID_SERIAL=127.0.0.1:16555
-          docker run -d --cgroupns=host --name android --privileged -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true
           trap 'docker rm -f android || true' EXIT
+          phase=ADB
           adb start-server
-          for i in {1..45}; do
-            docker inspect --format '{{.State.Running}}' android | grep -q true
-            adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
-            if adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | grep -q 1; then break; fi
-            sleep 2
+          boot=0
+          for attempt in 1 2; do
+            phase=CONTAINER
+            if ! docker run -d --cgroupns=host --name android --privileged -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true; then
+              echo DIAG_CONTAINER_START_FAILED >&3
+            else
+              for i in {1..45}; do
+                if ! docker inspect --format '{{.State.Running}}' android | grep -q true; then
+                  echo DIAG_CONTAINER_STOPPED >&3
+                  break
+                fi
+                timeout 6 adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
+                if timeout 6 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1; then
+                  if timeout 6 adb -s "$ANDROID_SERIAL" shell cmd package path android | grep -q '^package:'; then
+                    boot=1
+                    break
+                  fi
+                fi
+                sleep 2
+              done
+            fi
+            if [ "$boot" = 1 ]; then break; fi
+            adb disconnect "$ANDROID_SERIAL" || true
+            docker rm -f android || true
+            echo DIAG_NATIVE_BOOT_FAILED >&3
+            sleep 3
           done
-          adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | grep -q 1
+          phase=BOOT_COMPLETED
+          test "$boot" = 1
+          phase=ABI
           adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | grep -qw arm64-v8a
+          phase=SDK
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = "$API"
           echo DIAG_NATIVE_BOOT >&3
           adb -s "$ANDROID_SERIAL" shell input keyevent 82
           adb -s "$ANDROID_SERIAL" shell settings put secure immersive_mode_confirmations confirmed

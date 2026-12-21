@@ -6,7 +6,7 @@ permissions: {}
 concurrency: android-arm-replay
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Validate approved first board on ARM' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Check first board with notifications off' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -485,7 +485,7 @@ jobs:
 
           PY
   comparison:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Validate approved first board on ARM'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Check first board with notifications off'
     environment: android-lab
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 24
@@ -494,6 +494,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {slot: 1, api: 31}
           - {slot: 1, api: 34}
           - {slot: 1, api: 35}
     steps:
@@ -646,10 +647,12 @@ jobs:
               try:
                   shell('am','force-stop',pkg)
                   assert 'Success' in shell('pm','clear',pkg)
+                  if int(os.environ['API'])>=33:
+                      shell('pm','set-permission-flags',pkg,'android.permission.POST_NOTIFICATIONS','user-set','user-fixed')
                   shell('logcat','-b','crash','-c')
                   launch()
                   status['confirmed']=approved()
-                  for i,delay in enumerate((18,10)):
+                  for i,delay in enumerate((22,10)):
                       if i:
                           shell('input','keyevent','KEYCODE_HOME')
                           time.sleep(3)
@@ -666,7 +669,7 @@ jobs:
                           if not status['focus'] and pkg not in crash:
                               (folder/'002.png').write_bytes(adb('exec-out','screencap','-p',binary=True))
                           status['failure']='CRASH' if pkg in crash else 'FOCUS'
-                          status['trace']=[l[:450] for l in crash.splitlines() if re.search(r'Abort message|signal [0-9]|#[0-9][0-9] pc|Exception|Error:|Fatal signal|Cause:',l)][:40]
+                          status['trace']=[l[:250] for l in crash.splitlines() if re.search(r'Abort message|signal [0-9]|#[0-9][0-9] pc|Exception|Error:|Fatal signal|Cause:',l)][:10]
                           break
                       png=adb('exec-out','screencap','-p',binary=True)
                       assert focus()

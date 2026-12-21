@@ -1,0 +1,69 @@
+name: Public Android verification
+on:
+  push:
+    branches: [qa/public-kvm-proof-21]
+    paths: [.github/workflows/public-only.yml]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [in.playsimple.wordsearch, com.grandgames.magicsort]
+    env:
+      PKG: ${{ matrix.pkg }}
+    steps:
+      - name: Public source preflight
+        shell: bash
+        run: |
+          set -eu
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          python - <<'PY'
+          import hashlib,subprocess,os,zipfile,sys
+          p=os.environ['PKG']
+          code,hashes={"in.playsimple.wordsearch":["298",{"in.playsimple.wordsearch.apk":"5d6327ad03c9fef9c21d51fdf27f5c1946fec476605e95f283ae024c1f49bebf","config.en.apk":"7acc38f44c93e36271ece35c8c7930c6710bc7f8bf1b7e470b6a1c988140b401","config.armeabi_v7a.apk":"6214da5e8ebbb439f2269c6346952d31fce9f432770fc0fdbed2a997e6d166a9","config.xhdpi.apk":"d43635be4291d3bd3d706765edff82668fd8cb3765920b7ec6345b2d04fe10ed"}],"com.grandgames.magicsort":["3702",{"com.grandgames.magicsort.apk":"282636d37a3981da704de7d385aca32772f4a441cc5aead93fdf50d272595c84","config.armeabi_v7a.apk":"81750953267d7a3b57033453ef366877680bf4704925a38296aefd577c84e738"}]}[p]
+          for host in ['d.apkpure.com','d.apkpure.net']:
+           for kind in ['XAPK','APK']:
+            url=f'https://{host}/b/{kind}/{p}?versionCode={code}'
+            r=subprocess.run(['curl','-sSL','--proto','=https','--max-time','65','--max-filesize','350000000','-o','public.zip','-w','%{http_code} %{size_download}',url],capture_output=True)
+            print(host,kind,r.stdout.decode(),flush=True)
+            if r.returncode or not zipfile.is_zipfile('public.zip'):continue
+            with zipfile.ZipFile('public.zip')as z:
+             if not hashes.keys()<=set(z.namelist()):continue
+             for name,digest in hashes.items():
+              if z.getinfo(name).file_size>310000000:break
+              data=z.read(name)
+              if hashlib.sha256(data).hexdigest()!=digest:break
+              open(name,'wb').write(data)
+             else:sys.exit(0)
+          sys.exit('No verified public release')
+          PY
+      - name: Capture Android
+        shell: bash
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          img="system-images;android-30;google_apis;x86_64"
+          sdkmanager --install "$img" | tail -c 100
+          echo no | avdmanager create avd -n test -k "$img" -f
+          emulator -avd test -no-window -no-snapshot -gpu swiftshader_indirect -no-boot-anim > /tmp/emu.log 2>&1 &
+          timeout 160 adb wait-for-device
+          for i in {1..90};do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]];then break;fi;sleep 2;done
+          adb shell wm size 720x1280
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install-multiple *.apk
+          adb shell screenrecord --time-limit 45 /sdcard/video.mp4 &
+          pid=$!
+          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
+          wait "$pid"
+          adb pull /sdcard/video.mp4 launch.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launch-${{ matrix.pkg }}
+          path: launch.mp4
+          retention-days: 1

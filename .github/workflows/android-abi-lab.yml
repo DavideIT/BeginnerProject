@@ -3,10 +3,10 @@ on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
-concurrency: android-isolated-launch
+concurrency: android-offline-diagnostic
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Observe approved Android prompts 8d09accc' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Evaluate Android offline' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -240,6 +240,10 @@ jobs:
           info=shell('dumpsys','package',pkg)
           require('versionName='+index['version'] in info and 'versionCode='+str(index['code'])+' ' in info,'version')
           PY
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell settings get global airplane_mode_on | grep -qx 1
           phase=TEST
           /usr/bin/python3 -u "$src/replay.py" "$(cat "$src/target")" org.example.replaylab > diagnostics || {
             grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3 || true
@@ -481,19 +485,16 @@ jobs:
 
           PY
   comparison:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe approved Android prompts 8d09accc'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Evaluate Android offline'
     environment: android-lab
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 24
     strategy:
       max-parallel: 6
       fail-fast: false
       matrix:
         include:
-          - {slot: 4, api: 35}
-          - {slot: 5, api: 30}
-          - {slot: 6, api: 30}
-          - {slot: 8, api: 35}
+          - {slot: 1, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -508,8 +509,8 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='8d09accc4b73a230e372c0bdfd0e58766b018fe4'
-          def get(path,ref=ref):
+          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
+          def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
               with urllib.request.urlopen(req,timeout=80) as r: return r.read()
@@ -528,12 +529,6 @@ jobs:
               dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
               dst.mkdir(mode=0o700)
               (dst/package).mkdir()
-              (dst/'observed_prompt.py').write_bytes(get('android-qa/device/observed_prompt.py'))
-              key='B' if slot in (4,8) else 'A'
-              sample=get(key+'/000.png','qa/session-50836422872-1-'+str(slot))
-              hashes={"4":"d339ffe74f725617573b55415ba448a1283b972c8759e829874912402e334430","5":"0f694f6b39f7bc4ef0d9f42b51f480e5938c942517fe608fade4210d337309e0","6":"5e9ba67dda35bcd9562d4fc0ec5114c115d25ee52243a60c58c44ff58e274ad7","8":"43b0586ac26426d76a9fffc15f297ea3112a5f314b7240595e5d68cee23aad2a"}
-              if hashlib.sha256(sample).hexdigest()!=hashes[str(slot)]:raise ValueError()
-              (dst/'prompt.png').write_bytes(sample)
               (dst/name).write_bytes(raw)
               (dst/'probe.py').write_bytes(data)
               store=get('android-qa/device/store_evidence.py')
@@ -663,8 +658,22 @@ jobs:
           slot=int(os.environ['SLOT'])
           base=Path('sessions')
           base.mkdir()
-          from observed_prompt import play
-          play(pkg,slot,base)
+          tape=[dict(op='observe',min_wait=65 if slot==8 else 36,timeout=45),dict(op='resume',min_wait=30 if slot==8 else 8,timeout=35)]
+          def start(name):
+              if name==pkg and slot==3:
+                  sh('pm','set-permission-flags',name,'android.permission.POST_NOTIFICATIONS','user-set','user-fixed')
+              launch(name)
+          launch=r.launch
+          r.launch=start
+          for tag,name in [('A',pkg),('B',pkg),('C','org.example.replaylab')]:
+              try:r.replay(name,tape,base/tag)
+              except RuntimeError as err:
+                  emit(tag+'_'+str(err))
+                  log=sh('logcat','-b','crash','-d','-t','150')
+                  for signal in ('SIGSEGV','SIGABRT','SIGILL','SIGBUS','SIGFPE','libndk_translation','libc.so','libart.so','libGLES','libunity','libcocos','libhoudini','libvulkan','libEGL','libil2cpp','libwebview','UnsatisfiedLinkError'):
+                      if signal in log:emit(tag+'TYPE_'+signal.upper().replace('.','_'))
+              except Exception:emit(tag+'_ERROR')
+              finally:sh('am','force-stop',name)
           for i in range(2):
               for pair in ('AB','AC','BC'):
                   paths=[base/x/f'{i:03}.png' for x in pair]
@@ -726,7 +735,7 @@ jobs:
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
               check(files)
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'8d09accc4b73a230e372c0bdfd0e58766b018fe4','scope':'Post-prompt diagnostics','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'1676a1d60193f98ebc7485c5b5a701d935926a34','scope':'Android session diagnostics','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']

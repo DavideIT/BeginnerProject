@@ -6,7 +6,7 @@ permissions: {}
 concurrency: android-art-inspection
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Inspect private Android layouts' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Stage supplied Android resource' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -481,7 +481,7 @@ jobs:
 
           PY
   comparison:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Inspect private Android layouts'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Stage supplied Android resource'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 24
@@ -565,7 +565,20 @@ jobs:
           sudo apt-get -qq update
           sudo apt-get install -y python3-msgpack python3-pil
           cd "$RUNNER_TEMP"
-          /usr/bin/python3 input/inspect_word_art.py "$RUNNER_TEMP/input" >private.log 2>&1 || exit 1
+          /usr/bin/python3 - >private.log 2>&1 <<'PY'
+          import sys,json,tempfile,zipfile
+          from pathlib import Path
+          root=Path('input')
+          sys.path.insert(0,str(root))
+          from probe import extract
+          index=json.loads((root/((root/'target').read_text()+'.json')).read_text())
+          dest=Path('sessions')
+          dest.mkdir()
+          with tempfile.TemporaryDirectory() as d:
+              p=extract(index,root,Path(d))[0]
+              with zipfile.ZipFile(p) as z:
+                  (dest/'italy.webp').write_bytes(z.read('assets/flutter_assets/assets/llp/bgs/1_IT.webp'))
+          PY
       - name: Save and verify private QA evidence
         if: github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
         env:
@@ -600,7 +613,7 @@ jobs:
               base=Path(os.environ['RUNNER_TEMP'])/'sessions'
               check(not base.is_symlink() and not (base/'C').is_symlink())
               files={}
-              for name in ['sheet.png','assets.json']:
+              for name in ['italy.webp']:
                   p=base/name
                   check(not p.is_symlink() and p.is_file() and p.stat().st_size<=5242880)
                   files[name]=p.read_bytes()

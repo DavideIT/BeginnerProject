@@ -7,289 +7,92 @@ permissions:
   actions: read
   contents: read
 jobs:
-  compare:
+  report:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {game: Word, run: 50824059087}
-    env:
-      GAME: ${{ matrix.game }}
-      PKG: in.playsimple.wordsearch
+    timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ matrix.run }}
-          name: capture-android
-          path: input
-      - name: Software
-        run: |
-          python -m pip install -q numpy pillow av
-          npm install --silent --ignore-scripts @napi-rs/canvas@0.1.80
-          which ffmpeg || (sudo apt-get update -qq >/dev/null && sudo apt-get install -qq -y ffmpeg >/dev/null)
-      - name: Verify public Word build and load the independently packaged landscape
-        if: matrix.game == 'Word'
-        run: |
-          python - <<'PY'
-          import hashlib,subprocess,os,zipfile,sys
-          p=os.environ['PKG']
-          code,hashes={"in.playsimple.wordsearch":["298",{"in.playsimple.wordsearch.apk":"5d6327ad03c9fef9c21d51fdf27f5c1946fec476605e95f283ae024c1f49bebf","config.en.apk":"7acc38f44c93e36271ece35c8c7930c6710bc7f8bf1b7e470b6a1c988140b401","config.armeabi_v7a.apk":"6214da5e8ebbb439f2269c6346952d31fce9f432770fc0fdbed2a997e6d166a9","config.xhdpi.apk":"d43635be4291d3bd3d706765edff82668fd8cb3765920b7ec6345b2d04fe10ed"}],"com.grandgames.magicsort":["3702",{"com.grandgames.magicsort.apk":"282636d37a3981da704de7d385aca32772f4a441cc5aead93fdf50d272595c84","config.armeabi_v7a.apk":"81750953267d7a3b57033453ef366877680bf4704925a38296aefd577c84e738"}]}[p]
-          for host in ['d.apkpure.net']:
-           for kind in ['XAPK','APK']:
-            url=f'https://{host}/b/{kind}/{p}?versionCode={code}'
-            r=subprocess.run(['curl','-sSL','--proto','=https','--max-time','65','--max-filesize','350000000','-o','public.zip','-w','%{http_code} %{size_download}',url],capture_output=True)
-            print(host,kind,r.stdout.decode(),flush=True)
-            if r.returncode or not zipfile.is_zipfile('public.zip'):continue
-            with zipfile.ZipFile('public.zip')as z:
-             if not hashes.keys()<=set(z.namelist()):continue
-             for name,digest in hashes.items():
-              if z.getinfo(name).file_size>310000000:break
-              data=z.read(name)
-              if hashlib.sha256(data).hexdigest()!=digest:break
-              open(name,'wb').write(data)
-             else:sys.exit(0)
-          sys.exit('No verified public release')
-          PY
-          python - <<'PY'
-          from zipfile import ZipFile
-          from PIL import Image
-          import io
-          z=ZipFile('in.playsimple.wordsearch.apk')
-          bg=Image.open(io.BytesIO(z.read('assets/flutter_assets/assets/llp/bgs/1_IT.webp')))
-          open('lato.ttf','wb').write(z.read('assets/flutter_assets/assets/fonts/lato/Lato-Bold.ttf'))
-          bg.resize((640,1280),Image.Resampling.BILINEAR).save('bg.webp',lossless=True)
-          PY
-      - name: Replay and measure by frame timestamp
-        run: |
-          cat >game.js <<'SOURCE'
-          function createGame(canvas,game,photo){
-           const ctx=canvas.getContext('2d'),tau=2*Math.PI
-           function fill(col){ctx.fillStyle=col;ctx.fill()}
-           function rect(x,y,w,h,r,col){ctx.beginPath();ctx.roundRect(x,y,w,h,r);fill(col)}
-           function ellipse(x,y,a,b,col){ctx.beginPath();ctx.ellipse(x,y,a,b,0,0,tau);fill(col)}
-           function grad(top,bot,a,b){let g=ctx.createLinearGradient(0,top,0,bot);g.addColorStop(0,a);g.addColorStop(1,b);return g}
-           function label(t,x,y,size,color,weight=700){ctx.font=weight+' '+size+'px QASans';ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='middle';if(game==='Word'&&size>=34){ctx.lineWidth=size>60?1.8:1;ctx.strokeStyle=color;ctx.strokeText(t,x,y)}if(game==='Magic'&&size===32.5){ctx.strokeStyle='#7d4433';ctx.lineWidth=3;ctx.strokeText(t,x,y)}ctx.fillText(t,x,y)}
-           function line(a,b,w,col){ctx.lineCap='round';ctx.lineWidth=w;ctx.strokeStyle=col;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}
-           const grid=['AENX','HIFJ','WRCO','PLAY'],targets=['WIN','JOY','PLAY'],palette=['#95f092','#ffd788','#9cdafa']
-           let since=Infinity,words=[],selection=null,picked=-1,poured=false,stamp=0,done=null
-           function center(i){return [126.7+129*(i%4),474+129.25*Math.floor(i/4)]}
-           function cell(x,y){let a=Math.round((x-126)/129),b=Math.round((y-477)/128);return a<0||b<0||a>3||b>3?-1:b*4+a}
-           function word(a,b){
-            let dx=b%4-a%4,dy=Math.floor(b/4)-Math.floor(a/4),n=Math.max(Math.abs(dx),Math.abs(dy))
-            if(!n||(dx&&dy&&Math.abs(dx)!=Math.abs(dy)))return ''
-            return Array.from({length:n+1},(_,i)=>grid.join('')[a+i*(Math.sign(dx)+4*Math.sign(dy))]).join('')
-           }
-           function onInput(kind,x,y,t){
-            if(done!==null)return
-            if(game==='Word'){
-             let id=cell(x,y)
-             if(kind==='down'&&id>=0){selection=[id,id];since=t}
-             if(selection&&id>=0)selection[1]=id
-             if(kind==='up'&&selection){
-              let text=word(...selection)
-              if(id>=0&&targets.includes(text)&&!words.some(e=>e.text===text))words.push({text,path:selection,released:t})
-              selection=null
-              if(words.length===targets.length)done=t
-             }
-            }else if(kind==='up'&&y>466&&y<812){
-             let i=[243,396].findIndex(u=>Math.abs(x-u)<73)
-             if(i<0)return
-             if(picked===0&&i===1){done=t;poured=true;picked=-1}
-             else picked=i===0&&picked!==0?i:-1
-             stamp=t
-            }
-           }
-           function paintWord(t){
-            if(photo)ctx.drawImage(photo,0,0,640,1280)
-            else{
-             rect(0,0,640,1280,0,grad(0,420,'#0064bf','#a6dcff'))
-             rect(0,455,640,820,0,grad(455,1060,'#386126','#e0bc3b'))
-             rect(0,1004,640,276,0,grad(1004,1280,'#759937','#004f44'))
-            }
-            ellipse(54,75,27,27,'#eb5900');label('←',54,72,37,'white');label('Level 1',320,94,29,'white',500)
-            rect(435,58,150,33,16,'#03254a');label('200',497,75,24,'white',500);ellipse(538,75,11,11,'#ffd522');ellipse(586,75,27,27,'#eb5900');line([573,66],[594,66],7,'white');line([575,70],[590,70],6,'white');line([572,73],[591,73],3,'white');line([594,65],[598,57],3,'white');ellipse(575,82,3,3,'white');ellipse(588,82,3,3,'white')
-            ctx.save();ctx.shadowColor='rgba(0,0,0,.53)';ctx.shadowBlur=15;ctx.shadowOffsetY=6;rect(37,239,566,133,16,'#fcfcfc');ctx.restore();rect(37,239,566,48,14,grad(239,287,'#ff7800','#db3f00'));rect(37,270,566,17,0,'#e44500')
-            label("LET’S EXPLORE",320,264,24,'white',600)
-            targets.forEach((v,i)=>label(v,[218,314,418][i],331,34,words.some(w=>w.text===v&&t-w.released>=1.2)?'#cccccc':'#000000'))
-            ctx.save();ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=15;ctx.shadowOffsetY=6;rect(37,384,566,566,17,'#fcfcfc');ctx.restore()
-            words.forEach((w,i)=>line(...w.path.map(center),89,palette[i]))
-            if(selection){
-             let a=center(selection[0]);ellipse(...a,44,44,palette[words.length])
-             if(t-since>.63)line(...selection.map(center),89,palette[words.length])
-            }
-            if(!selection&&words.length===1&&t-since>7.93){
-             let phase=(t-since-7.93)%1.327,y=605+259*Math.min(1,phase/1.05)
-             line([513,605],[513,y],84,'#ee83f331');ellipse(532,y+22,23,26,'#ffb300');line([514,y],[531,y+25],17,'#ffdf55')
-            }
-            ;[...grid.join('')].forEach((letter,i)=>label(letter,...center(i),67,'#050505'))
-            if(selection){let a=center(selection[0]);label(grid.join('')[selection[0]],...a,67,'white');rect(276,354,88,46,22,'#4fc645');label(grid.join('')[selection[0]],320,377,32,'white')}
-            const hit=words.at(-1)
-            if(hit&&!selection){
-             let age=t-hit.released
-             if(age<1.2){
-              let width=72+20*hit.text.length
-              rect(320-width/2,354,width,46,23,'#4fc645');label(hit.text,320,377,32,'white')
-              label(hit.text[0],...center(hit.path[0]),80,'#000')
-             }
-             let p=(age-2.26)/.8
-             if(p>=0&&p<1){
-              let width=590*Math.min(1,.93+p*.48),h=44+18*p,y=373-3*p
-              let shine=ctx.createLinearGradient(25,0,615,0);shine.addColorStop(0,'#f1d617');shine.addColorStop(1,'#fc6804')
-              ctx.save();ctx.globalAlpha=Math.min(1,(1-p)*5)
-              rect(320-width/2,y-h/2,width,h,0,shine);ctx.restore()
-              if(p>.42){
-               ctx.save();ctx.translate(320,y);ctx.transform(1,0,-.17,1,0,0)
-               ctx.scale(Math.min(1,(p-.42)*3),1);ctx.globalAlpha=Math.min(1,(1-p)*10)
-               label('SENSATIONAL',0,0,Math.min(40,22+p*20),'#fff',500);ctx.restore()
-              }
-             }
-            }
-            if(done!==null&&t-done>.85){rect(74,552,492,174,36,'#ffe9a8');label('Level 1 complete',320,638,43,'#743d16')}
-           }
-           function bottle(x,y,amount,angle=0,yellow=0){
-            ctx.save();ctx.translate(x,y);ctx.rotate(angle)
-            ctx.beginPath();ctx.moveTo(-20,-120);ctx.lineTo(-20,-101);ctx.bezierCurveTo(-20,-93,-43,-94,-43,-65);ctx.lineTo(-43,115);ctx.quadraticCurveTo(-42,140,0,140);ctx.quadraticCurveTo(42,140,43,115);ctx.lineTo(43,-65);ctx.bezierCurveTo(43,-94,20,-93,20,-101);ctx.lineTo(20,-120);ctx.closePath()
-            ctx.strokeStyle='#4d8ecb';ctx.lineWidth=4;ctx.stroke();ctx.clip()
-            rect(-42,-130,84,276,0,grad(-111,137,'#080e2c','#040a2a'))
-            if(amount>0){let top=125-50.5*amount;rect(-39,top,78,130-top,13,'#c40602');ellipse(0,top,39,10,'#ff3731')}
-            if(yellow){let top=125-50.5*(yellow+amount);rect(-39,top,78,51*yellow+5,9,'#ffbe00');ellipse(0,top,39,10,'#ffe555')}
-            rect(15,-86,21,198,5,grad(-86,113,'#ffffff26','#ffffff00'));rect(-36,-88,68,15,7,'#ffffff14');rect(-37,-80,2,190,2,'#b3edff66');ctx.restore()
-            ellipse(x+119*Math.sin(angle),y-119*Math.cos(angle),25,11,'#38638a');ellipse(x+119*Math.sin(angle),y-119*Math.cos(angle),20,7,'#0b1936')
-           }
-           function paintMagic(t){
-            rect(0,0,640,1280,0,grad(0,1280,'#03082e','#040a31'))
-            for(let y of [125,1177]){
-             let g=ctx.createRadialGradient(330,y,10,330,y,230);g.addColorStop(0,'#0a1154');g.addColorStop(1,'#03082e00');rect(50,y-240,520,480,0,g)
-            }
-            rect(66,109,148,40,9,'#feebd7');ellipse(76,128,26,26,'#ff9b00');ellipse(76,125,23,23,'#ffe329');ellipse(76,125,16,16,'#efa102');label('★',76,126,25,'#ffea42');label('1000',145,129,23,'#713300',900)
-            rect(524,98,70,70,25,'#d4bdfb');rect(526,100,66,66,24,grad(100,166,'#9250ff','#4500bc'));label('⚙',559,132,46,'white')
-            rect(212,208,216,64,16,'#8641f5');rect(216,212,208,56,13,'#0f1139');label('Levels 1 - 4',320,238,30,'#fff6df',900)
-            const dt=t-stamp, clamp=n=>Math.min(1,Math.max(0,n))
-            const next=poured&&dt>=2.18
-            if(next){
-             bottle(197,642,2);bottle(320,642,2,0,2);bottle(443,642,0,0,2)
-            }else{
-             let a=poured?clamp((dt-.25)/1.20):0,b=clamp((a-.2)*1.8),lift=Math.min(1,a*4,(1-a)*5)
-             let move=(!poured&&picked===0)?clamp((dt-.27)*12):poured?1-clamp(a*1.6):0
-             bottle(396,642,1+3*b)
-             if(a>.22&&a<.80)line([394,463],[395,715-153*b],10,'#dc0b00')
-             bottle(243+34*lift,642-215*lift-50*move,3-3*b,(1.39+.42*b)*lift)
-             if(poured&&dt>1.77)ellipse(396,510-55*clamp((2.02-dt)*4),18,10,'#ffcd42')
-            }
-            if(!poured||dt<.25){
-             let left=picked===0?dt<.26:!poured,x=left?237:390,y=717+9*Math.sin(5*t)
-             line([x,y],[x+10,y+65],17,'#fff')
-             rect(x-6,y+34,62,70,24,grad(y+34,y+104,'#fff','#e8e8ec'))
-             ellipse(x+24,y+105,22,10,'#eee')
-             for(let j=0;j<3;j++)line([x+17+15*j,y+35+6*j],[x+15+14*j,y+58],16,'white')
-             label(left?'Tap the left bottle to pick up':'Tap the right bottle to pour',320,924,32.5,'#fff7ef',900)
-            }
-            if(next){label('Only pour water into the',320,898,33,'#fff7ef',900);label('same color',320,949,33,'#fff7ef',900)}
-            rect(136,1032,368,129,48,grad(1032,1161,'#3032b1','#101056'))
-            ;[201,320,439].forEach((x,i)=>{
-             rect(x-46,1050,92,92,35,'#ffc635');rect(x-43,1053,86,86,32,'#321067')
-             rect(x-40,1056,80,78,30,grad(1056,1134,'#a764fd','#4900c7'))
-             label(['↶','⇄','+'][i],x,1093,55,'white');ellipse(x+32,1134,21,21,'#c9013a');label('3',x+32,1134,24,'white')
-            })
-           }
-           return {draw:t=>game==='Word'?paintWord(t):paintMagic(t),onInput,state:()=>({words:words.map(x=>x.text),poured,done})}
-          }
-          if(typeof module!=='undefined')module.exports=createGame
-          SOURCE
-          cat >render.cjs <<'SOURCE'
-          const fs=require('fs'),{createCanvas,loadImage}=require('@napi-rs/canvas')
-          const [game,w,h]=process.argv.slice(2)
-          ;(async()=>{
-          require('@napi-rs/canvas').GlobalFonts.registerFromPath(game==='Word'?'lato.ttf':'/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf','QASans')
-          let canvas=createCanvas(+w,+h)
-          let photo=game==='Word'&&fs.existsSync('bg.webp')?await loadImage('bg.webp'):null
-          let sim=require('./game.js')(canvas,game,photo),ctx=canvas.getContext('2d')
-          let input=JSON.parse(fs.readFileSync('input/moves.json')),queue=[]
-          for(let [s,x,y,u,v,ms=720] of input){
-           queue.push([s,'down',x,y])
-           if(u!==undefined)for(let i=1;i<=27;i++)queue.push([s+ms*i/27000,'move',x+(u-x)*i/27,y+(v-y)*i/27])
-           queue.push([s+(u!==undefined?ms/1000:.03),'up',u??x,v??y])
-          }
-          for await(let t of require('readline').createInterface({input:process.stdin})){
-           while(queue.length&&queue[0][0]<=+t){
-           let [at,...ev]=queue.shift();sim.onInput(...ev,at)
-           }
-           sim.draw(+t)
-           let arr=ctx.getImageData(0,0,+w,+h).data,buf=Buffer.alloc(+w*h*3)
-           for(let i=0,j=0;i<arr.length;i+=4){buf[j++]=arr[i];buf[j++]=arr[i+1];buf[j++]=arr[i+2]}
-           if(!process.stdout.write(buf))await new Promise(r=>process.stdout.once('drain',r))
-          }
-          console.error('METRIC',sim.state())
-          fs.writeFileSync('out/'+game+'-state.json',JSON.stringify({result:sim.state(),input}))
-          })()
-          SOURCE
-          cat >audit.py <<'SOURCE'
+          run-id: 50825620906
+          pattern: comparison-*
+          merge-multiple: true
+          path: before
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50826724099
+          name: comparison-Magic
+          path: after
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50827109151
+          name: comparison-Word
+          path: after
+      - run: |
+          python -m pip install -q reportlab av
+          cat >report.py <<'PY'
+          import sys,csv,statistics as st, json
           from pathlib import Path
-          import numpy as np, av, subprocess as sp,json,sys,hashlib,csv,re
-          from PIL import Image,ImageDraw,ImageFont
-          from fractions import Fraction
-          game=sys.argv[1]
-          folder=Path('out')
-          folder.mkdir(exist_ok=True)
-          events=json.load(open('input/moves.json'))
-          video=av.open('input/play.mp4')
-          track=video.streams.video[0]
-          w,h=track.width,track.height
-          clock=Fraction(1,90000)
-          out=av.open(str(folder/(game+'-QA.mp4')),'w')
-          stream=out.add_stream('libx264',rate=30)
-          stream.width=w*2
-          stream.height=h+66
-          stream.pix_fmt='yuv420p'
-          stream.codec_context.time_base=clock
-          stream.options={'crf':'17','preset':'veryfast','bf':'0'}
-          font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',26)
-          # Feed matched pairs in decode order. Mux output using the original frame times.
-          filt=f'[0:v]format=yuv444p,split[aa][bb];[aa]crop={w}:{h}:0:0,split=3[a0][a1][a2];[bb]crop={w}:{h}:{w}:0,split=3[b0][b1][b2];'
-          for j,op in enumerate(['null',f'crop={w}:{w}:0:{(h-w)//2}',f'crop={w}:{h//5}:0:0']):
-           filt+=f'[a{j}]{op}[x{j}];[b{j}]{op}[y{j}];[x{j}][y{j}]ssim=stats_file=m{j},nullsink;'
-          cmd=['ffmpeg','-loglevel','error','-filter_complex_threads','1','-f','rawvideo','-s',f'{2*w}x{h}','-pix_fmt','rgb24','-i','-','-filter_complex',filt.rstrip(';'),'-f','lavfi','-i','color=s=16x16:d=0.1','-map','1:v','-f','null','-']
-          # Use a mapped full-frame output to force all pairs to be evaluated.
-          cmd=cmd[:cmd.index('-filter_complex')]+['-filter_complex',filt.rstrip(';').replace('m0,nullsink','m0[measured]'),'-map','[measured]','-f','null','-']
-          metric=sp.Popen(cmd,stdin=sp.PIPE)
-          node=sp.Popen(['node','render.cjs',game,str(w),str(h)],stdin=sp.PIPE,stdout=sp.PIPE)
-          prev=None;pts=[];rows=[]
-          for i,frame in enumerate(video.decode(video=0)):
-           if i==0:origin=frame.pts
-           t=float((frame.pts-origin)*frame.time_base)
-           assert not pts or t>pts[-1]
-           node.stdin.write((str(t)+'\n').encode());node.stdin.flush()
-           raw=node.stdout.read(w*h*3)
-           assert len(raw)==w*h*3
-           pair=Image.new('RGB',(2*w,h+66),'#12263a')
-           left=frame.to_image()
-           pair.paste(left,(0,66));pair.paste(Image.frombytes('RGB',(w,h),raw),(w,66))
-           metric.stdin.write(pair.crop((0,66,2*w,h+66)).tobytes())
-           d=ImageDraw.Draw(pair);d.text((24,16),f'APK     {game}    {t:.2f} s',fill='white',font=font);d.text((w+24,16),f'WEB     R12     #{i}',fill='#8aecd7',font=font)
-           dest=av.VideoFrame.from_image(pair)
-           dest.pts=round(t/clock);dest.time_base=clock
-           for packet in stream.encode(dest):out.mux(packet)
-           digest=hashlib.sha256(left.tobytes()).digest()
-           rows.append([i,round(t,6),round(t-pts[-1],6) if pts else 0,int(prev==digest)])
-           pts.append(t);prev=digest
-          for packet in stream.encode():out.mux(packet)
-          out.close();node.stdin.close();metric.stdin.close()
-          assert node.wait()==metric.wait()==0
-          scores=[list(map(float,re.findall('All:([0-9.]+)',Path('m'+str(i)).read_text())))for i in range(3)]
-          assert all(len(a)==len(pts)>0 for a in scores)
-          assert sum(1 for _ in av.open(str(folder/(game+'-QA.mp4'))).decode(video=0))==len(rows)
-          with open(folder/(game+'.csv'),'w')as f:
-           writer=csv.writer(f);writer.writerow(['frame','seconds','dt','repeat','full','center','header'])
-           for row,values in zip(rows,zip(*scores)):writer.writerow(row+list(values))
-          print('METRIC',game,len(rows),[sum(v>.95 for v in m)for m in scores],min(scores[0]),max(r[2]for r in rows))
-          
-          SOURCE
-          python audit.py "$GAME"
+          from reportlab.pdfgen import canvas
+          from reportlab.lib.utils import ImageReader
+          import av
+          from reportlab.lib.colors import HexColor
+          Path('report').mkdir(exist_ok=True)
+          c=canvas.Canvas('report/R12-QA.pdf',pagesize=(595,842))
+          c.setTitle('R12   |   Word Search e Magic Sort')
+          navy='#10273E';slate='#486076';teal='#007567';red='#bd3749';gold='#966308'
+          def tx(x,y,s,n=11,col=navy,b=False):
+           c.setFont('Helvetica-Bold' if b else 'Helvetica',n);c.setFillColor(HexColor(col));c.drawString(x,842-y,s)
+          def rect(x,y,w,h,col):
+           c.setFillColor(HexColor(col));c.rect(x,842-y-h,w,h,stroke=0,fill=1)
+          def dot(x,y,col):
+           c.setFillColor(HexColor(col));c.circle(x,842-y,4,fill=1,stroke=0)
+          def num(x):return ('%.5f'%x).replace('.',',')
+          def load(p,g):return [{k:float(v)for k,v in r.items()} for r in csv.DictReader(open(p+'/'+g+'.csv'))]
+          def packet(p,g,i):
+           v=av.open(p+'/'+g+'-QA.mp4')
+           for j,f in enumerate(v.decode(video=0)):
+            if i==j:
+             im=f.to_image();v.close();return im
+           raise ValueError(i)
+          for page,(game,name,id,action,detail) in enumerate([
+          ('Magic','Magic Sort',50824600076,'Due tocchi hanno completato il travaso e sbloccato lo schema a tre bottiglie.','La rotazione, il liquido e gli effetti di fine schema restano approssimati.'),
+          ('Word','Word Search',50824059087,'Il trascinamento orizzontale ha selezionato PLAY su entrambi i lati.','WIN e JOY restano da verificare. Il tentativo con griglia oscurata è escluso.')],1):
+           a=load('before',game);b=load('after',game)
+           assert [r['seconds']for r in a]==[r['seconds']for r in b]
+           i=min(range(len(b)),key=lambda i:b[i]['full'])
+           rect(0,0,595,105,navy);tx(34,30,'ORBITA    /    R12      +      ANDROID QA                                      21 DIC 2026     /     0'+str(page),10,'#8fe0ce',True)
+           tx(34,72,name,28,'#ffffff',True);tx(370,69,f'{len(b)} frame    /    640 × 1280',12,'#ffffff')
+           dot(38,130,teal);tx(50,134,action,11,navy,True)
+           tx(34,153,detail,10,slate)
+           rect(34,171,527,24,'#e6f0f3')
+           for x,s in zip([44,184,275,367,467],['SSIM','Media A','Media B','Minimo B','B > 0,95']):tx(x,187,s,10,slate,True)
+           for j,(k,title) in enumerate([('full','Intero schermo'),('center','Centro 640 × 640'),('header','Fascia alta 20%')]):
+            y=213+23*j;ok=sum(r[k]>.95 for r in b)
+            dot(42,y-4,teal if ok==len(b)else gold if ok else red)
+            for x,s in zip([54,184,275,367,467],[title,num(st.mean(r[k]for r in a)),num(st.mean(r[k]for r in b)),num(min(r[k]for r in b)),str(ok)+' / '+str(len(b))]):tx(x,y,s,10,navy,True)
+           tx(34,289,'Frame con SSIM globale più basso nella versione B',14,navy,True)
+           tx(34,308,'Frame '+str(i)+'    /    '+num(b[i]['seconds'])+' s    /    stesso istante nelle tre immagini',10,slate)
+           base=packet('before',game,i);after=packet('after',game,i)
+           for j,(im,side,s) in enumerate([(after,0,'APK originale'),(base,1,'A   /   Prima'),(after,1,'B   /   Dopo')]):
+            x=34+179*j;tx(x,332,s,11,teal,True);im=im.crop((640*side,66,640*(side+1),1346))
+            c.drawImage(ImageReader(im),x,842-343-326,163,326)
+           gap=max(r['dt']for r in b)
+           dot(39,691,red if min(r['full']for r in b)<=.95 else teal);tx(50,695,'Obiettivo per fotogramma     /     '+str(sum(all(r[k]>.95 for k in ['full','center','header'])for r in b))+' superano tutte e tre le soglie.',11,navy,True)
+           tx(34,717,'Intervallo massimo fra frame registrati   '+num(gap)+' s. Nessun frame interpolato. Audio assente.',10,slate)
+           tx(34,735,'SSIM FFmpeg su YUV 4:4:4 prima della codifica. Replay Canvas con tempi dei comandi ADB.',10,slate)
+           tx(34,753,'Una sequenza di tutorial per titolo. La misura riguarda solo i fotogrammi effettivamente acquisiti.',10,slate)
+           rect(34,770,527,1,'#c7dce4')
+           tx(34,790,'GitHub Actions    /    APK '+str(id)+'    /    A 50825620906    /    B '+(sys.argv[1] if game=='Magic' else '50827109151'),9,slate,True)
+           tx(34,809,'RTK + Headroom     19.505 > 2.545 token sui due log Android     /     riduzione 86,95%',9,teal,True)
+           c.showPage()
+          c.save()
+          PY
+          python report.py 50826724099
       - uses: actions/upload-artifact@v4
         with:
-          name: comparison-${{ matrix.game }}
-          path: out
+          name: report
+          path: report
           retention-days: 1

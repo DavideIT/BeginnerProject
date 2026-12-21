@@ -28,9 +28,11 @@ jobs:
           echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
           test -f "$ANDROID_AVD_HOME/test.avd/config.ini"
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/test.avd" "$API" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
           emulator -list-avds | grep -w test
           adb start-server
-          emulator -avd test -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
+          emulator -avd test -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
           trap 'tail -20 /tmp/emu.log; adb emu kill || true' EXIT
           emupid=$!
           sleep 6
@@ -78,5 +80,5 @@ jobs:
             adb logcat -d -s AbiLab:I | grep "native bits=$bits"
             adb shell dumpsys activity activities | grep 'ResumedActivity' | grep -F "$pkg/"
             adb exec-out screencap -p > screen.png
-            file screen.png | grep 'PNG image data, 720 x 1280'
+            file screen.png | tee /dev/stderr | grep 'PNG image data, 720 x 1280'
           done

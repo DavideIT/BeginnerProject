@@ -76,8 +76,6 @@ jobs:
           adb shell getprop ro.dalvik.vm.native.bridge
           adb shell svc wifi disable
           adb shell svc data disable
-          adb shell settings put global airplane_mode_on 1
-          adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null
           adb install-multiple "$PKG.apk" config.*.apk
           adb shell dumpsys package "$PKG" | grep 'versionName=' | head -1
           mkdir shots

@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: [in.playsimple.wordsearch, com.grandgames.magicsort]
+        pkg: [com.grandgames.magicsort]
     env:
       PKG: ${{ matrix.pkg }}
     steps:
@@ -55,7 +55,7 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
           adb start-server
           trap 'tail -20 /tmp/emu.log' EXIT
-          emulator -no-audio -memory 3072 -avd test -no-window -no-snapshot -gpu swiftshader -no-boot-anim > /tmp/emu.log 2>&1 &
+          emulator -no-audio -memory 3072 -avd test -no-window -no-snapshot -gpu swiftshader -feature -Vulkan -no-boot-anim > /tmp/emu.log 2>&1 &
           sleep 8
           kill -0 $! || exit 1
           timeout 70 adb wait-for-device
@@ -64,13 +64,43 @@ jobs:
           adb shell svc wifi disable
           adb shell svc data disable
           adb install-multiple *.apk
-          adb shell screenrecord --time-limit 45 /sdcard/video.mp4 &
-          pid=$!
+          mkdir evidence
+          python -m pip install -q Pillow
+          adb logcat -c
+          adb shell getprop ro.product.cpu.abilist
           adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-          wait "$pid"
-          adb pull /sdcard/video.mp4 launch.mp4
+          python - <<'PY'
+          import subprocess as sp,time,os,json
+          from pathlib import Path
+          from PIL import Image,ImageStat
+          def adb(*a):return sp.check_output(['adb',*map(str,a)])
+          def shot(name):
+           p=Path('evidence/'+name+'.png')
+           p.write_bytes(adb('exec-out','screencap','-p'))
+           im=Image.open(p).convert('RGB')
+           print('FRAME',name,im.size,round(ImageStat.Stat(im.convert('L')).mean[0],1),flush=True)
+           return im
+          def record(sec):return sp.Popen(['adb','shell','screenrecord','--bit-rate','3500000','--time-limit',str(sec),'/sdcard/play.mp4'])
+          def finish(p):
+           p.wait()
+           adb('pull','/sdcard/play.mp4','evidence/play.mp4')
+          def focus():return os.environ['PKG'] in next((l for l in adb('shell','dumpsys','window').decode(errors='ignore').splitlines() if 'mCurrentFocus=' in l),'')
+          time.sleep(10)
+          shot('a')
+          time.sleep(30)
+          shot('b')
+          p=record(70)
+          time.sleep(30)
+          shot('c')
+          time.sleep(35)
+          shot('d')
+          finish(p)
+          PY
+          adb shell dumpsys window | grep -m 2 'mCurrentFocus' || true
+          adb logcat -d -v brief | grep -Ei 'fatal exception|fatal signal|linker.*error|UnsatisfiedLink|crash_dump|Unity.*(Exception|Error|renderer|Failed)|NoClassDefFound|FATAL EXCEPTION|AndroidRuntime.*Caused by' | cut -c1-160 | tail -18 || true
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: launch-${{ matrix.pkg }}
-          path: launch.mp4
+          name: capture-{{ matrix.pkg }}
+          path: evidence
           retention-days: 1

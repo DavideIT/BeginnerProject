@@ -3,10 +3,10 @@ on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
-concurrency: android-offline-diagnostic
+concurrency: android-motion-diagnostic
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Evaluate Android offline' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Sample timed Android sessions' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -240,10 +240,6 @@ jobs:
           info=shell('dumpsys','package',pkg)
           require('versionName='+index['version'] in info and 'versionCode='+str(index['code'])+' ' in info,'version')
           PY
-          adb shell cmd connectivity airplane-mode enable
-          adb shell svc wifi disable
-          adb shell svc data disable
-          adb shell settings get global airplane_mode_on | grep -qx 1
           phase=TEST
           /usr/bin/python3 -u "$src/replay.py" "$(cat "$src/target")" org.example.replaylab > diagnostics || {
             grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3 || true
@@ -485,7 +481,7 @@ jobs:
 
           PY
   comparison:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Evaluate Android offline'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Sample timed Android sessions'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 24
@@ -494,7 +490,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 1, api: 35}
+          - {slot: 3, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -658,7 +654,17 @@ jobs:
           slot=int(os.environ['SLOT'])
           base=Path('sessions')
           base.mkdir()
-          tape=[dict(op='observe',min_wait=65 if slot==8 else 36,timeout=45),dict(op='resume',min_wait=30 if slot==8 else 8,timeout=35)]
+          import time
+          def timed(name,timeout):
+              r.health(name)
+              first,image=r.frame()
+              time.sleep(1)
+              r.health(name)
+              data,second=r.frame()
+              if image.shape==second.shape:emit('MOTION_'+str(int(np.abs(image.astype(float)-second).mean()*1000)))
+              return data,second,1000
+          r.settle=timed
+          tape=[dict(op='observe',min_wait=95),dict(op='resume',min_wait=12)]
           def start(name):
               if name==pkg and slot==3:
                   sh('pm','set-permission-flags',name,'android.permission.POST_NOTIFICATIONS','user-set','user-fixed')
@@ -667,11 +673,7 @@ jobs:
           r.launch=start
           for tag,name in [('A',pkg),('B',pkg),('C','org.example.replaylab')]:
               try:r.replay(name,tape,base/tag)
-              except RuntimeError as err:
-                  emit(tag+'_'+str(err))
-                  log=sh('logcat','-b','crash','-d','-t','150')
-                  for signal in ('SIGSEGV','SIGABRT','SIGILL','SIGBUS','SIGFPE','libndk_translation','libc.so','libart.so','libGLES','libunity','libcocos','libhoudini','libvulkan','libEGL','libil2cpp','libwebview','UnsatisfiedLinkError'):
-                      if signal in log:emit(tag+'TYPE_'+signal.upper().replace('.','_'))
+              except RuntimeError as err:emit(tag+'_'+str(err))
               except Exception:emit(tag+'_ERROR')
               finally:sh('am','force-stop',name)
           for i in range(2):
@@ -735,7 +737,7 @@ jobs:
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
               check(files)
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'1676a1d60193f98ebc7485c5b5a701d935926a34','scope':'Android session diagnostics','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'1676a1d60193f98ebc7485c5b5a701d935926a34','scope':'Fixed time motion, stability not assumed','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']

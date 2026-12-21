@@ -23,14 +23,14 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='cf3e7fabde7b7878a14ee79c0ac83035e9d0d763'
+          ref='1b9f4666a0787e231ae021b93f95c36ba08d532e'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
               with urllib.request.urlopen(req,timeout=80) as r: return r.read()
           def fetch():
               data=get('android-qa/device/android_lab.py')
-              if hashlib.sha256(data).hexdigest()!='0e94f6987d770924a0c745d5b081fab12cc2409e09ce1b25eb347f03af77e34b': raise ValueError()
+              if hashlib.sha256(data).hexdigest()!='005e4230ebbf732138025ee6acdee80927a6a5428e8f1a01026a3e4801321ebf': raise ValueError()
               slot=int(os.environ.get('SLOT','0'))
               if slot==0:return
               import csv
@@ -85,11 +85,9 @@ jobs:
       matrix:
         include:
           - {slot: 1, api: 35}
-          - {slot: 3, api: 35}
-          - {slot: 4, api: 35}
           - {slot: 5, api: 30}
-          - {slot: 6, api: 30}
-          - {slot: 8, api: 35}
+          - {slot: 1, api: 30}
+          - {slot: 5, api: 33}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -104,14 +102,14 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='cf3e7fabde7b7878a14ee79c0ac83035e9d0d763'
+          ref='1b9f4666a0787e231ae021b93f95c36ba08d532e'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
               with urllib.request.urlopen(req,timeout=80) as r: return r.read()
           def fetch():
               data=get('android-qa/device/android_lab.py')
-              if hashlib.sha256(data).hexdigest()!='0e94f6987d770924a0c745d5b081fab12cc2409e09ce1b25eb347f03af77e34b': raise ValueError()
+              if hashlib.sha256(data).hexdigest()!='005e4230ebbf732138025ee6acdee80927a6a5428e8f1a01026a3e4801321ebf': raise ValueError()
               slot=int(os.environ.get('SLOT','0'))
               if slot==0:return
               import csv

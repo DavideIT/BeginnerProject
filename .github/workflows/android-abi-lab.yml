@@ -3,10 +3,10 @@ on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
-concurrency: godot-previews
+concurrency: android-arm-replay
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Preview five Godot scenes' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Validate approved first board on ARM' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -23,7 +23,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='b7006b8108d8192afc753350163dde93540ec28d'
+          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -103,7 +103,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='b7006b8108d8192afc753350163dde93540ec28d'
+          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -240,6 +240,10 @@ jobs:
           info=shell('dumpsys','package',pkg)
           require('versionName='+index['version'] in info and 'versionCode='+str(index['code'])+' ' in info,'version')
           PY
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell settings get global airplane_mode_on | grep -qx 1
           phase=TEST
           /usr/bin/python3 -u "$src/replay.py" "$(cat "$src/target")" org.example.replaylab > diagnostics || {
             grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3 || true
@@ -291,7 +295,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='b7006b8108d8192afc753350163dde93540ec28d'
+          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -460,7 +464,7 @@ jobs:
                   raw=path.read_bytes()
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'b7006b8108d8192afc753350163dde93540ec28d','scope':'candidate repeatability only','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'1676a1d60193f98ebc7485c5b5a701d935926a34','scope':'candidate repeatability only','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
@@ -481,16 +485,17 @@ jobs:
 
           PY
   comparison:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Preview five Godot scenes'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Validate approved first board on ARM'
     environment: android-lab
-    runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 24
     strategy:
       max-parallel: 6
       fail-fast: false
       matrix:
         include:
-          - {slot: 8, api: 35}
+          - {slot: 1, api: 34}
+          - {slot: 1, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -505,7 +510,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='40b71e7a557107efe2249051f468095a6a167edc'
+          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
           def get(path,ref=ref):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -519,109 +524,169 @@ jobs:
               rows=list(csv.DictReader(get(root+'pipeline-251.csv').decode().splitlines()))
               package=next(x['package'] for x in rows if int(x['rank'])==slot and x['archive_status']=='ARCHIVED')
               if not re.fullmatch(r'[A-Za-z0-9_.]+',package):raise ValueError()
+              name=package+'.json'
+              raw=get(root+name)
+              index=json.loads(raw)
               dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
               dst.mkdir(mode=0o700)
-              from urllib.parse import quote
-              folder=rows[slot-1]['godot_project']
-              if not re.fullmatch('android-qa/[a-z]+',folder): raise ValueError()
-              def source(path,local):
-                  api='https://api.github.com/repositories/'+str(repository_id)+'/contents/'
-                  req=urllib.request.Request(api+path+'?ref='+ref,headers={'Authorization':'Bearer '+token})
-                  with urllib.request.urlopen(req,timeout=60) as response: items=json.load(response)
-                  local.mkdir(exist_ok=True)
-                  for item in items:
-                      name=item['name']
-                      if '/' in name or name in ('.','..'): raise ValueError()
-                      if item['type']=='dir' and name=='bundle':source(path+'/'+name,local/name)
-                      if item['type']=='file' and not name.endswith(('.md','.py','.gitignore')):
-                          (local/name).write_bytes(get(path+'/'+quote(name)))
-              source(folder,dst/'project')
-              (dst/'project'/'preview.gd').write_bytes(get('android-qa/device/preview.gd'))
-              run={3:50840550463,4:50838745119,5:50838745119,6:50838745119,8:50838745119}[slot]
-              image_ref=f'qa/session-{run}-1-{slot}'
-              base=dst.parent/'sessions'
-              base.mkdir()
-              manifest=json.loads(get('index.json',image_ref))
-              for tag in 'AB':
-                  (base/tag).mkdir()
-                  for i in range(1):
-                      name=f'{tag}/{i:03}.png'
-                      data=get(name,image_ref)
-                      if hashlib.sha256(data).hexdigest()!=manifest['sha256'][name]:raise ValueError()
-                      (base/name).write_bytes(data)
-              for file in ['gate.py']:
-                  (dst/file.split('/')[-1]).write_bytes(get('android-qa/'+file))
+              (dst/package).mkdir()
+              (dst/name).write_bytes(raw)
+              (dst/'probe.py').write_bytes(data)
+              prompt=get('A/000.png','qa/session-50847794957-1-1-34')
+              if hashlib.sha256(prompt).hexdigest()!='98fa26eb32cec4173bb733290e5c33b45880735e9c6b8ff49ae60bdefc4069ab':raise ValueError()
+              (dst/'prompt.png').write_bytes(prompt)
+              (dst/'target').write_text(package)
+              def part(i):
+                  path=package+'/%03d.part'%i
+                  content=get(root+path)
+                  if hashlib.sha256(content).hexdigest()!=index['parts'][i]['sha256']:raise ValueError()
+                  (dst/path).write_bytes(content)
+              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(len(index['parts']))))
           try:fetch()
           except urllib.error.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
           except Exception:sys.exit('PROBE_INTEGRITY')
           print('Read check passed')
           PY
-      - name: Render Godot desktop preview
+      - name: Boot, install and replay Android actions
+        shell: bash
         env:
           SLOT: ${{ matrix.slot }}
+          API: ${{ matrix.api }}
         run: |
           set -eu
           exec 3>&1
-          phase=TOOLS
+          phase=BOOT
           trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/private.log" 2>&1
+          src="$RUNNER_TEMP/input"
           cd "$RUNNER_TEMP"
-          exec >private.log 2>&1
-          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
-          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip"|sha256sum -c
-          unzip -qo engine.zip
-          mv Godot_v4.8-stable_linux.x86_64 godot
-          chmod +x godot
-          if ! /usr/bin/python3 -c 'from scipy.ndimage import gaussian_filter;import PIL' || ! command -v xvfb-run; then
-            sudo apt-get -qq update
-            sudo apt-get -qq install -y xvfb xauth python3-scipy python3-pil
-          fi
-          export HOME="$RUNNER_TEMP/preview-home" LIBGL_ALWAYS_SOFTWARE=1 LANG=en_US.UTF-8
-          mkdir -p "$HOME" sessions/C
-          res=720x1280
-          if [ "$SLOT" = 4 ]; then res=1280x720; fi
-          phase=RENDER
-          timeout 70 xvfb-run -a -s '-screen 0 1600x1440x24' ./godot --path input/project --resolution "$res" --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --script res://preview.gd -- "$SLOT" "$PWD/sessions/C/000.png" >godot.log 2>&1
-          if grep -q 'SCRIPT ERROR:' godot.log; then echo DIAG_SCRIPT_ERROR >&3; exit 1; fi
-          test -s sessions/C/000.png
-          phase=SCORE
-          /usr/bin/python3 - > diagnostics <<'PY'
-          import sys
+          phase=TOOLS
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get -qq update &
+          update=$!
+          case "$API" in
+            31) img=redroid/redroid@sha256:52332b2d74f337982d5ac281a8020ec297fb1ea05cbdcdaaa9c19a2065ae1adc ;;
+            34) img=redroid/redroid@sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c ;;
+            35) img=redroid/redroid@sha256:81889852444606824d33eb0232fa5813bce3f0993afe871785120af0d7c991ad ;;
+            *) exit 2 ;;
+          esac
+          docker pull "$img"
+          wait "$update"
+          sudo apt-get -qq install -y adb python3-pil
+          phase=ANDROID
+          export ANDROID_SERIAL=127.0.0.1:16555
+          docker run -d --cgroupns=host --name android --privileged -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true
+          trap 'docker rm -f android || true' EXIT
+          adb start-server
+          for i in {1..45}; do
+            docker inspect --format '{{.State.Running}}' android | grep -q true
+            adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
+            if adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | grep -q 1
+          adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | grep -qw arm64-v8a
+          echo DIAG_NATIVE_BOOT >&3
+          adb -s "$ANDROID_SERIAL" shell input keyevent 82
+          adb -s "$ANDROID_SERIAL" shell settings put secure immersive_mode_confirmations confirmed
+          sed -i 's/emulator-5554/127.0.0.1:16555/g' "$src/probe.py"
+          phase=INSTALL
+
+          /usr/bin/python3 - "$src" <<'PY'
+          import sys,json,tempfile
           from pathlib import Path
-          sys.path.insert(0,'input')
-          from gate import ssim,Image,np
-          base=Path('sessions')
-          def emit(s):print('DIAG_PREVIEW_'+s)
-          path=base/'C/000.png'
-          if __import__('os').environ['SLOT']=='8':
-              # Viewport capture excludes the Android 19 px pillarboxes on this 8:15 project.
-              with Image.open(path) as raw:
-                  if raw.size==(682,1280):
-                      canvas=Image.new('RGB',(720,1280))
-                      canvas.paste(raw,(19,0))
-                      canvas.save(path)
-                      emit('PILLARBOX_19')
-          for i in range(1):
-              for pair in ('AB','AC','BC'):
-                  paths=[base/x/f'{i:03}.png' for x in pair]
-                  key='SCORE_'+pair+'_'+str(i)+'_'
-                  if not all(p.is_file() for p in paths):
-                      emit(key+'MISSING')
-                      continue
-                  a,b=[np.asarray(Image.open(p).convert('RGB')) for p in paths]
-                  if a.shape!=b.shape:
-                      raise ValueError('Incompatible preview geometry')
-                  h,w=a.shape[:2]
-                  floor=min(ssim(a[y*h//3:(y+1)*h//3,x*w//3:(x+1)*w//3],b[y*h//3:(y+1)*h//3,x*w//3:(x+1)*w//3]) for y in range(3) for x in range(3))
-                  def fmt(x):return str(int(x*10000)).replace('-','N')
-                  emit(key+fmt(ssim(a,b))+'_'+fmt(floor))
+          root=Path(sys.argv[1])
+          sys.path.insert(0,str(root))
+          from probe import adb,extract,shell,require
+          pkg=(root/'target').read_text()
+          index=json.loads((root/(pkg+'.json')).read_text())
+          with tempfile.TemporaryDirectory() as d:
+              require('Success' in adb('install-multiple',*extract(index,root,Path(d))),'install')
+          info=shell('dumpsys','package',pkg)
+          require('versionName='+index['version'] in info and 'versionCode='+str(index['code'])+' ' in info,'version')
           PY
-          grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3
+          echo DIAG_INSTALLED >&3
+          phase=REPEAT
+          /usr/bin/python3 -u - "$src" > diagnostics <<'PY'
+          import sys,os,time,re,json
+          from pathlib import Path
+          sys.path.insert(0,sys.argv[1])
+          from probe import adb,shell
+          pkg=(Path(sys.argv[1])/'target').read_text()
+          base=Path('sessions')
+          base.mkdir()
+          target=shell('cmd','package','resolve-activity','--brief','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER',pkg).splitlines()[-1]
+          assert target.startswith(pkg+'/')
+          def focus():
+              return any(pkg+'/' in l and ('resumedactivity' in l.lower() or 'mresumed=' in l.lower()) for l in shell('dumpsys','activity','activities').splitlines())
+          def launch():
+              shell('am','start','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-f','0x10200000','-n',target)
+          from PIL import Image,ImageChops,ImageStat
+          import io
+          ref=Image.open(Path(sys.argv[1])/'prompt.png').convert('RGB')
+          def matches():
+              image=Image.open(io.BytesIO(adb('exec-out','screencap','-p',binary=True))).convert('RGB')
+              if image.size!=(720,1280):return False
+              dif=ImageChops.difference(image,ref)
+              return all(max(ImageStat.Stat(dif.crop(box)).mean)<4 for box in [(80,810,639,948),(46,550,673,730)])
+          def approved():
+              for check in range(35):
+                  time.sleep(1)
+                  if focus() and matches():
+                      time.sleep(0.6)
+                      if matches() and focus():
+                          shell('input','tap','360','870')
+                          return True
+              return False
+          result={}
+          for group in 'AB':
+              folder=base/group
+              folder.mkdir()
+              status=result[group]={'airplane':shell('settings','get','global','airplane_mode_on')}
+              try:
+                  shell('am','force-stop',pkg)
+                  assert 'Success' in shell('pm','clear',pkg)
+                  shell('logcat','-b','crash','-c')
+                  launch()
+                  status['confirmed']=approved()
+                  for i,delay in enumerate((18,10)):
+                      if i:
+                          shell('input','keyevent','KEYCODE_HOME')
+                          time.sleep(3)
+                          assert not focus()
+                          launch()
+                      for tick in range(delay):
+                          time.sleep(1)
+                          if tick in (9,19,29,39) and not focus():break
+                      crash=shell('logcat','-b','crash','-d','-t','300')
+                      status['focus']=focus()
+                      if pkg in crash or not status['focus']:
+                          status['failedStep']=i
+                          status['activity']=[l.strip()[:180] for l in shell('dumpsys','activity','activities').splitlines() if 'resumedactivity' in l.lower()][:2]
+                          if not status['focus'] and pkg not in crash:
+                              (folder/'002.png').write_bytes(adb('exec-out','screencap','-p',binary=True))
+                          status['failure']='CRASH' if pkg in crash else 'FOCUS'
+                          status['trace']=[l[:450] for l in crash.splitlines() if re.search(r'Abort message|signal [0-9]|#[0-9][0-9] pc|Exception|Error:|Fatal signal|Cause:',l)][:40]
+                          break
+                      png=adb('exec-out','screencap','-p',binary=True)
+                      assert focus()
+                      (folder/f'{i:03}.png').write_bytes(png)
+                      status['frames']=i+1
+                  if status.get('frames')==2:
+                      time.sleep(6)
+                      if not focus() or pkg in shell('logcat','-b','crash','-d','-t','300'):status['failure']='LATE'
+              except Exception as e:status['failure']=type(e).__name__.upper()
+              print('DIAG_'+group+'_'+status.get('failure','PASS')+'_'+str(status.get('frames',0)))
+          (base/'health.json').write_text(json.dumps(result))
+          PY
+          grep -E '^DIAG_[AB]_[A-Z]+_[0-2]$' diagnostics >&3
       - name: Save and verify private QA evidence
         if: github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
         env:
           CAPTURE_WRITE: ${{ secrets.APK_READ }}
           SLOT: ${{ matrix.slot }}
-          COUNT: '1'
+          COUNT: '3'
+          API: ${{ matrix.api }}
         run: |
           /usr/bin/python3 -I - <<'PY'
           import os,re,sys,json,base64,urllib.request as http,hashlib
@@ -635,6 +700,7 @@ jobs:
               check(os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_EVENT_NAME']=='push')
               label='-'.join(os.environ[k] for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','SLOT'))
               check(re.fullmatch('[0-9]+-[0-9]+-[134568]',label))
+              label+='-'+os.environ['API']
               root='https://api.github.com/repos/DavideIT/reskin'
               opener=http.build_opener(NoRedirect)
               def request(path='',payload=None):
@@ -650,7 +716,7 @@ jobs:
               base=Path(os.environ['RUNNER_TEMP'])/'sessions'
               check(not base.is_symlink() and not (base/'C').is_symlink())
               files={}
-              for group in 'C':
+              for group in 'ABC':
                 check(not (base/group).is_symlink())
                 for i in range(int(os.environ['COUNT'])):
                   path=base/group/f'{i:03}.png'
@@ -659,8 +725,10 @@ jobs:
                   raw=path.read_bytes()
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
-              check(files)
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'40b71e7a557107efe2249051f468095a6a167edc','scope':'Desktop preview only','states':['preview'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              report=base/'health.json'
+              check(report.is_file() and not report.is_symlink() and report.stat().st_size<65536)
+              files['health.json']=report.read_bytes()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'1676a1d60193f98ebc7485c5b5a701d935926a34','scope':'Native ARM64 first board','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']

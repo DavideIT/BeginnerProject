@@ -1,23 +1,127 @@
-name: Android ABI lab
+name: Android isolated launch
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
+concurrency: android-isolated-launch
 jobs:
-  emulator:
+  read-check:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    environment: android-lab
     runs-on: ubuntu-24.04
-    timeout-minutes: 14
+    timeout-minutes: 3
+    steps:
+      - name: Check protected read access
+        env:
+          SOURCE: ${{ vars.APK_SOURCE }}
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 - <<'PY'
+          import os, json, hashlib, urllib.request, re, pathlib, sys
+          from concurrent.futures import ThreadPoolExecutor
+          repo=os.environ['SOURCE']
+          token=os.environ['READ_TOKEN']
+          if not token or not re.fullmatch(r'DavideIT/[A-Za-z0-9._-]+',repo):
+              sys.exit('Set APK_SOURCE and APK_READ in the android-lab environment')
+          root='archive/android/2026-12-20/'
+          ref='af91434898961be420db95e5808d66ca0b658dd9'
+          def get(path):
+              req=urllib.request.Request('https://api.github.com/repos/'+repo+'/contents/'+path+'?ref='+ref,
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
+              with urllib.request.urlopen(req,timeout=80) as r: return r.read()
+          def fetch():
+              data=get('android-qa/device/android_lab.py')
+              if hashlib.sha256(data).hexdigest()!='88ab828cbabc1c9831d7068e073daf92b02217ce74b1d4797da6b654365e830e': raise ValueError()
+              slot=int(os.environ.get('SLOT','0'))
+              if slot==0:return
+              import csv
+              rows=list(csv.DictReader(get(root+'pipeline-251.csv').decode().splitlines()))
+              package=next(x['package'] for x in rows if int(x['rank'])==slot and x['archive_status']=='ARCHIVED')
+              if not re.fullmatch(r'[A-Za-z0-9_.]+',package):raise ValueError()
+              name=package+'.json'
+              raw=get(root+name)
+              index=json.loads(raw)
+              dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
+              dst.mkdir(mode=0o700)
+              (dst/package).mkdir()
+              (dst/name).write_bytes(raw)
+              (dst/'probe.py').write_bytes(data)
+              (dst/'target').write_text(package)
+              def part(i):
+                  path=package+'/%03d.part'%i
+                  content=get(root+path)
+                  if hashlib.sha256(content).hexdigest()!=index['parts'][i]['sha256']:raise ValueError()
+                  (dst/path).write_bytes(content)
+              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(len(index['parts']))))
+          try:fetch()
+          except Exception:sys.exit('Private input unavailable or integrity check failed')
+          print('Read check passed')
+          PY
+  launch:
+    needs: read-check
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
     strategy:
+      max-parallel: 6
       fail-fast: false
       matrix:
-        api: [30]
+        slot: [1, 3, 4, 5, 6, 8]
     steps:
-      - name: Boot and exercise Android
+      - name: Fetch and verify a single isolated input
+        env:
+          SLOT: ${{ matrix.slot }}
+          SOURCE: ${{ vars.APK_SOURCE }}
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 - <<'PY'
+          import os, json, hashlib, urllib.request, re, pathlib, sys
+          from concurrent.futures import ThreadPoolExecutor
+          repo=os.environ['SOURCE']
+          token=os.environ['READ_TOKEN']
+          if not token or not re.fullmatch(r'DavideIT/[A-Za-z0-9._-]+',repo):
+              sys.exit('Set APK_SOURCE and APK_READ in the android-lab environment')
+          root='archive/android/2026-12-20/'
+          ref='af91434898961be420db95e5808d66ca0b658dd9'
+          def get(path):
+              req=urllib.request.Request('https://api.github.com/repos/'+repo+'/contents/'+path+'?ref='+ref,
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
+              with urllib.request.urlopen(req,timeout=80) as r: return r.read()
+          def fetch():
+              data=get('android-qa/device/android_lab.py')
+              if hashlib.sha256(data).hexdigest()!='88ab828cbabc1c9831d7068e073daf92b02217ce74b1d4797da6b654365e830e': raise ValueError()
+              slot=int(os.environ.get('SLOT','0'))
+              if slot==0:return
+              import csv
+              rows=list(csv.DictReader(get(root+'pipeline-251.csv').decode().splitlines()))
+              package=next(x['package'] for x in rows if int(x['rank'])==slot and x['archive_status']=='ARCHIVED')
+              if not re.fullmatch(r'[A-Za-z0-9_.]+',package):raise ValueError()
+              name=package+'.json'
+              raw=get(root+name)
+              index=json.loads(raw)
+              dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
+              dst.mkdir(mode=0o700)
+              (dst/package).mkdir()
+              (dst/name).write_bytes(raw)
+              (dst/'probe.py').write_bytes(data)
+              (dst/'target').write_text(package)
+              def part(i):
+                  path=package+'/%03d.part'%i
+                  content=get(root+path)
+                  if hashlib.sha256(content).hexdigest()!=index['parts'][i]['sha256']:raise ValueError()
+                  (dst/path).write_bytes(content)
+              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(len(index['parts']))))
+          try:fetch()
+          except Exception:sys.exit('Private input unavailable or integrity check failed')
+          print('Read check passed')
+          PY
+      - name: Android 11 foreground and screenshots
         shell: bash
         env:
-          API: ${{ matrix.api }}
+          API: 30
         run: |
           set -eu
+          exec >"$RUNNER_TEMP/private.log" 2>&1
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           test -c /dev/kvm
           sudo setfacl -m u:"$USER":rw /dev/kvm
@@ -33,7 +137,7 @@ jobs:
           emulator -list-avds | grep -w test
           adb start-server
           emulator -avd test -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
-          trap 'tail -20 /tmp/emu.log; adb emu kill || true' EXIT
+          trap 'adb emu kill || true; rm -rf "$RUNNER_TEMP/input" "$RUNNER_TEMP/frames" "$RUNNER_TEMP/private.log"' EXIT
           emupid=$!
           sleep 6
           kill -0 "$emupid"
@@ -46,39 +150,6 @@ jobs:
           adb shell getprop ro.dalvik.vm.native.bridge
           adb exec-out screencap -p > screen.png
           file screen.png | grep PNG
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          jar=$(ls "$ANDROID_HOME"/platforms/android-[0-9][0-9]/android.jar | sort -V | tail -1)
-          ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
-          keytool -genkeypair -keystore test.jks -storepass testonly -keypass testonly -alias demo -keyalg RSA -validity 2 -dname CN=Test
-          cat > test.c <<'EOF'
-          #include <android/native_activity.h>
-          #include <android/log.h>
-          void ANativeActivity_onCreate(ANativeActivity *a,void *s,size_t n){
-            __android_log_print(ANDROID_LOG_INFO,"AbiLab","native bits=%d",(int)sizeof(void*)*8);
-          }
-          EOF
-          for pair in arm64-v8a:aarch64 armeabi-v7a:armv7a; do
-            abi=${pair%:*}
-            target=${pair#*:}
-            pkg=lab.nativecheck.$target
-            mkdir -p lib/$abi
-            "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/${target}-linux-android$([ "$target" = armv7a ] && echo eabi)26-clang" -shared -fPIC test.c -llog -o lib/$abi/libprobe.so
-            echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\"><uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"33\"/><application android:hasCode=\"false\" android:extractNativeLibs=\"true\"><activity android:name=\"android.app.NativeActivity\" android:exported=\"true\"><meta-data android:name=\"android.app.lib_name\" android:value=\"probe\"/></activity></application></manifest>" > AndroidManifest.xml
-            "$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o "$abi.apk"
-            echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\" split=\"config.native\"><application android:hasCode=\"false\"/></manifest>" > AndroidManifest.xml
-            "$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o "$abi-split.apk"
-            zip -q "$abi-split.apk" lib/$abi/libprobe.so
-            for part in "$abi.apk" "$abi-split.apk"; do
-              "$bt/apksigner" sign --ks test.jks --ks-pass pass:testonly "$part"
-            done
-            adb logcat -c
-            adb install-multiple "$abi.apk" "$abi-split.apk" | grep Success
-            adb shell am start -W -n "$pkg/android.app.NativeActivity" | grep 'Status: ok'
-            sleep 3
-            bits=32
-            if [[ "$abi" == arm64-v8a ]]; then bits=64; fi
-            adb logcat -d -s AbiLab:I | grep "native bits=$bits"
-            adb shell dumpsys activity activities | grep 'ResumedActivity' | grep -F "$pkg/"
-            adb exec-out screencap -p > screen.png
-            file screen.png | tee /dev/stderr | grep 'PNG image data, 720 x 1280'
-          done
+          src="$RUNNER_TEMP/input"
+          python3 "$src/probe.py" "$src" "$(cat "$src/target")" --capture "$RUNNER_TEMP/frames"
+          test "$(find "$RUNNER_TEMP/frames" -name '*.png' | wc -l)" = 4

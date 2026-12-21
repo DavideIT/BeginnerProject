@@ -23,7 +23,7 @@ jobs:
           set -eu
           test -c /dev/kvm
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          export PATH="$(dirname "$tools"):$PATH"
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$(dirname "$tools"):$PATH"
           python3 - <<'PY'
           import os,re,sys,hashlib,zipfile,subprocess,urllib.parse,shutil,pathlib
           from pathlib import Path
@@ -40,6 +40,9 @@ jobs:
            if out:args+=['-o',out]
            return call(*args,url)
           def verify():
+           with open('bundle','rb') as src: digest=hashlib.file_digest(src,'sha256').hexdigest()
+           print('PUBLIC_SHA256',digest,flush=True)
+           assert digest==('5a803b7b35ec497f3065a98d620f2937db2686f9d0e9ef8b822d08f5032c1151' if p.startswith('in.') else '85a723e790e4b7ee8748bdd21360972399e880d5fb1b8b907341023834d43e69')
            target=Path('parts')
            shutil.rmtree(target,ignore_errors=True)
            target.mkdir()
@@ -54,7 +57,9 @@ jobs:
              info=call('aapt','dump','badging',str(f)).decode(errors='replace').splitlines()[0]
              assert "name='"+p+"'" in info and ("versionCode='"+('298' if p.startswith('in.') else '3702')+"'") in info
              report=call('apksigner','verify','--min-sdk-version','30','--print-certs',str(f)).decode()
-             assert re.findall('Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]+)',report)==[cert]
+             if cert not in report.lower().replace(':',''):
+              print([x[:150] for x in report.splitlines() if 'SHA-256' in x],flush=True)
+              raise ValueError('signer')
             assert (target/(p+'.apk')).exists() or (target/'base.apk').exists()
            print('VERIFIED',v,len(names),flush=True)
           def urls():

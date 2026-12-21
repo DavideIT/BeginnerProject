@@ -23,7 +23,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='cb01461c6524cca04505ea0621e2d568905d22ec'
+          ref='6180739fc50ea30711ac97e2a99c235299cb3d61'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -99,7 +99,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='cb01461c6524cca04505ea0621e2d568905d22ec'
+          ref='6180739fc50ea30711ac97e2a99c235299cb3d61'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -164,6 +164,17 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           test -c /dev/kvm
           sudo setfacl -m u:"$USER":rw /dev/kvm
+          src="$RUNNER_TEMP/input"
+          phase=TOOLS
+          cd "$RUNNER_TEMP"
+          for name in export.sh replay.py; do
+            curl -fsSL --retry 4 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/lab/$name" -o "$src/$name"
+          done
+          sudo apt-get -qq update
+          sudo apt-get install -y python3-scipy python3-pil
+          phase=EXPORT
+          bash "$src/export.sh" "$src/project" "$PWD/test.apk"
+          phase=BOOT
           img="system-images;android-$API;google_apis;x86_64"
           sdkmanager --install "$img" emulator | tail -c 320
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
@@ -191,16 +202,6 @@ jobs:
           adb shell getprop ro.dalvik.vm.native.bridge
           adb exec-out screencap -p > screen.png
           file screen.png | grep PNG
-          src="$RUNNER_TEMP/input"
-          phase=TOOLS
-          cd "$RUNNER_TEMP"
-          for name in export.sh replay.py; do
-            curl -fsSL --retry 4 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/lab/$name" -o "$src/$name"
-          done
-          sudo apt-get -qq update
-          sudo apt-get install -y python3-scipy python3-pil
-          phase=EXPORT
-          bash "$src/export.sh" "$src/project" "$PWD/test.apk"
           phase=INSTALL
           adb install test.apk | grep Success
           /usr/bin/python3 - "$src" <<'PY'

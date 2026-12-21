@@ -23,7 +23,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='6f66564be1a39cb43ca0ea62491733444ee5b0c4'
+          ref='ea592008d48138fcd1eb03d37db2c920dfe17994'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -102,7 +102,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='6f66564be1a39cb43ca0ea62491733444ee5b0c4'
+          ref='ea592008d48138fcd1eb03d37db2c920dfe17994'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -290,7 +290,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='6f66564be1a39cb43ca0ea62491733444ee5b0c4'
+          ref='ea592008d48138fcd1eb03d37db2c920dfe17994'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -459,7 +459,7 @@ jobs:
                   raw=path.read_bytes()
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'6f66564be1a39cb43ca0ea62491733444ee5b0c4','scope':'candidate repeatability only','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'ea592008d48138fcd1eb03d37db2c920dfe17994','scope':'candidate repeatability only','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
@@ -503,7 +503,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='6f66564be1a39cb43ca0ea62491733444ee5b0c4'
+          ref='ea592008d48138fcd1eb03d37db2c920dfe17994'
           def get(path,ref=ref):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -708,7 +708,7 @@ jobs:
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
               check(files)
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'6f66564be1a39cb43ca0ea62491733444ee5b0c4','scope':'Archived Android references vs new Godot','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'ea592008d48138fcd1eb03d37db2c920dfe17994','scope':'Archived Android references vs new Godot','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
@@ -1015,7 +1015,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='6f66564be1a39cb43ca0ea62491733444ee5b0c4'
+          ref='ea592008d48138fcd1eb03d37db2c920dfe17994'
           def get(path,ref=ref):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -1170,7 +1170,7 @@ jobs:
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
               check(files)
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'6f66564be1a39cb43ca0ea62491733444ee5b0c4','scope':'Desktop preview only','states':['preview'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'ea592008d48138fcd1eb03d37db2c920dfe17994','scope':'Desktop preview only','states':['preview'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
@@ -1192,7 +1192,7 @@ jobs:
           PY
 
   regression:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Godot scenes'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && (github.event.head_commit.message == 'Test Godot scenes' || github.event.head_commit.message == 'Assess six Android boards' || github.event.head_commit.message == 'Verify Block comparison')
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 24
@@ -1221,7 +1221,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='6f66564be1a39cb43ca0ea62491733444ee5b0c4'
+          ref='ea592008d48138fcd1eb03d37db2c920dfe17994'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})

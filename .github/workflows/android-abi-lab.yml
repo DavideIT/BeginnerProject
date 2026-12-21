@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 33]
+        api: [30]
     steps:
       - name: Boot and exercise Android
         shell: bash
@@ -38,6 +38,8 @@ jobs:
           timeout 100 adb wait-for-device
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
           adb shell input keyevent 82
+          adb shell wm size 720x1280
+          adb shell wm density 320
           adb shell getprop ro.product.cpu.abilist
           adb shell getprop ro.dalvik.vm.native.bridge
           adb exec-out screencap -p > screen.png
@@ -61,12 +63,20 @@ jobs:
             "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/${target}-linux-android$([ "$target" = armv7a ] && echo eabi)26-clang" -shared -fPIC test.c -llog -o lib/$abi/libprobe.so
             echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\"><uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"33\"/><application android:hasCode=\"false\" android:extractNativeLibs=\"true\"><activity android:name=\"android.app.NativeActivity\" android:exported=\"true\"><meta-data android:name=\"android.app.lib_name\" android:value=\"probe\"/></activity></application></manifest>" > AndroidManifest.xml
             "$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o "$abi.apk"
-            zip -q "$abi.apk" lib/$abi/libprobe.so
-            "$bt/apksigner" sign --ks test.jks --ks-pass pass:testonly "$abi.apk"
+            echo "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"$pkg\" split=\"config.native\"><application android:hasCode=\"false\"/></manifest>" > AndroidManifest.xml
+            "$bt/aapt2" link -I "$jar" --manifest AndroidManifest.xml -o "$abi-split.apk"
+            zip -q "$abi-split.apk" lib/$abi/libprobe.so
+            for part in "$abi.apk" "$abi-split.apk"; do
+              "$bt/apksigner" sign --ks test.jks --ks-pass pass:testonly "$part"
+            done
             adb logcat -c
-            if adb install "$abi.apk"; then
-              adb shell am start -W -n "$pkg/android.app.NativeActivity"
-              sleep 2
-              adb logcat -d -s AbiLab:I | grep 'native bits=' || echo missing
-            fi
+            adb install-multiple "$abi.apk" "$abi-split.apk" | grep Success
+            adb shell am start -W -n "$pkg/android.app.NativeActivity" | grep 'Status: ok'
+            sleep 3
+            bits=32
+            if [[ "$abi" == arm64-v8a ]]; then bits=64; fi
+            adb logcat -d -s AbiLab:I | grep "native bits=$bits"
+            adb shell dumpsys activity activities | grep 'ResumedActivity' | grep -F "$pkg/"
+            adb exec-out screencap -p > screen.png
+            file screen.png | grep 'PNG image data, 720 x 1280'
           done

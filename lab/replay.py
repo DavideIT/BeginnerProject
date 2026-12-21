@@ -32,9 +32,29 @@ def health(pkg):
         lines=' '.join(l for l in focus_dump.splitlines() if 'resumedactivity' in l.lower() or 'mresumed=' in l.lower())
         if (os.environ.get('SLOT')=='3' and
             re.search(r'com\.(?:google\.)?android\.permissioncontroller/[^ ]*GrantPermissionsActivity',lines)):
-            # One Android BACK only on the system permissions activity. Never grant or tap.
-            emit('SYSTEM_PERMISSION_BACK')
-            sh('input','keyevent','KEYCODE_BACK')
+            # No permission grants. Act only on the unique Android system denial button.
+            import xml.etree.ElementTree as ET
+            def denial():
+                sh('uiautomator','dump','/data/local/tmp/lab.xml')
+                root=ET.fromstring(sh('cat','/data/local/tmp/lab.xml'))
+                matches=[]
+                for node in root.iter('node'):
+                    app=node.get('package','')
+                    if app not in ('com.android.permissioncontroller','com.google.android.permissioncontroller'):continue
+                    if node.get('resource-id')!=app+':id/permission_deny_button':continue
+                    if node.get('enabled')!='true' or node.get('clickable')!='true':continue
+                    coords=[int(v) for v in re.findall('[0-9]+',node.get('bounds',''))]
+                    if len(coords)==4:
+                        x0,y0,x1,y1=coords
+                        if 0<=x0<x1<=720 and 0<=y0<y1<=1280:matches.append(((x0+x1)//2,(y0+y1)//2))
+                require(len(matches)==1,'DENY_UNAVAILABLE')
+                return matches[0]
+            xy=denial()
+            require(denial()==xy,'DENY_MOVED')
+            active=sh('dumpsys','activity','activities')
+            require(any('resumedactivity' in l.lower() and 'permissioncontroller/' in l and 'GrantPermissionsActivity' in l for l in active.splitlines()),'DIALOG_MOVED')
+            sh('input','tap',*xy)
+            emit('SYSTEM_PERMISSION_DENIED')
             time.sleep(1.5)
             if focus(pkg):return
         for part,code in [('permissioncontroller','PERMISSION'),('launcher','HOME'),('vending','STORE'),('com.google.android.gms','SERVICES'),('resolver','RESOLVER'),('chrome','EXTERNAL')]:

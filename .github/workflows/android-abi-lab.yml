@@ -87,8 +87,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 1, api: 34}
-          - {slot: 3, api: 32}
+          - {slot: 1, api: 35}
+          - {slot: 3, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
         env:

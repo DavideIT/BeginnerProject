@@ -1,16 +1,52 @@
-name: Offline mechanics regression
+name: Public Android verification
 on:
   push:
     branches: [qa/public-kvm-proof-21]
     paths: [.github/workflows/public-only.yml]
-permissions:
-  actions: read
-  contents: read
+permissions: {}
 jobs:
-  tokens:
-    uses: DavideIT/BeginnerProject/.github/workflows/game-context.yml@c13c05de8a4a0879eb66afc410430f8f19c44a6f
-    permissions:
-      actions: read
-      contents: read
-    with:
-      jobs: '156874075934 156874076429 156874076436 156874076904'
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [in.playsimple.wordsearch, com.grandgames.magicsort]
+    env:
+      PKG: ${{ matrix.pkg }}
+    steps:
+      - name: Public source preflight
+        shell: bash
+        run: |
+          set -eu
+          python - <<'PY'
+          import hashlib,subprocess,os,zipfile,sys
+          p=os.environ['PKG']
+          code,hashes={"in.playsimple.wordsearch":["298",{"in.playsimple.wordsearch.apk":"5d6327ad03c9fef9c21d51fdf27f5c1946fec476605e95f283ae024c1f49bebf","config.en.apk":"7acc38f44c93e36271ece35c8c7930c6710bc7f8bf1b7e470b6a1c988140b401","config.armeabi_v7a.apk":"6214da5e8ebbb439f2269c6346952d31fce9f432770fc0fdbed2a997e6d166a9","config.xhdpi.apk":"d43635be4291d3bd3d706765edff82668fd8cb3765920b7ec6345b2d04fe10ed"}],"com.grandgames.magicsort":["3702",{"com.grandgames.magicsort.apk":"282636d37a3981da704de7d385aca32772f4a441cc5aead93fdf50d272595c84","config.armeabi_v7a.apk":"81750953267d7a3b57033453ef366877680bf4704925a38296aefd577c84e738"}]}[p]
+          for host in ['d.apkpure.net']:
+           for kind in ['XAPK','APK']:
+            url=f'https://{host}/b/{kind}/{p}?versionCode={code}'
+            r=subprocess.run(['curl','-sSL','--proto','=https','--retry','2','--max-time','80','--max-filesize','350000000','-o','public.zip','-w','%{http_code} %{size_download}',url],capture_output=True)
+            print(host,kind,r.stdout.decode(),flush=True)
+            if r.returncode or not zipfile.is_zipfile('public.zip'):continue
+            with zipfile.ZipFile('public.zip')as z:
+             if not hashes.keys()<=set(z.namelist()):continue
+             for name,digest in hashes.items():
+              if z.getinfo(name).file_size>310000000:break
+              data=z.read(name)
+              if hashlib.sha256(data).hexdigest()!=digest:break
+              open(name,'wb').write(data)
+             else:sys.exit(0)
+          sys.exit('No verified public release')
+          PY
+          python - <<'PY'
+          from zipfile import ZipFile
+          from collections import Counter
+          import os,re
+          z=ZipFile(os.environ["PKG"]+".apk")
+          paths=[(x.file_size,x.filename.replace("assets/flutter_assets/assets/","").replace("assets/","")) for x in z.infolist() if x.filename.startswith("assets/")]
+          print("METRIC",len(paths),Counter(k.rsplit(".",1)[-1] for n,k in paths).most_common(10))
+          for n,k in sorted(paths,reverse=True)[:12]:print('FILE',n,k)
+          matches=[(n,k) for n,k in paths if re.search('level|grid|puzzle|boards|tutorial|campaign|wordlist|dict|\.db|\.sqlite|\.csv|\.txt|\.json',k,re.I) and not re.search(r'\.png|\.webp|\.wav|\.mp3',k)]
+          for n,k in sorted(matches,reverse=True)[:36]:print('MATCH',n,k)
+          PY

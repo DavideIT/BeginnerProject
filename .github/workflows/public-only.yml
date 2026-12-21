@@ -21,7 +21,7 @@ jobs:
           set -eu
           test -c /dev/kvm
           sudo setfacl -m u:"$USER":rw /dev/kvm
-          "$ANDROID_HOME/emulator/emulator" -accel-check
+          python -c 'import fcntl; print("KVM API",fcntl.ioctl(open("/dev/kvm","rb"),0xae00))'
           python - <<'PY'
           import hashlib,subprocess,os,zipfile,sys
           p=os.environ['PKG']
@@ -48,7 +48,7 @@ jobs:
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           img="system-images;android-30;google_apis;x86_64"
-          sdkmanager --install "$img" | tail -c 100
+          sdkmanager --install emulator "$img" | tail -c 100
           echo no | avdmanager create avd -n test -k "$img" -f
           emulator -avd test -no-window -no-snapshot -gpu swiftshader_indirect -no-boot-anim > /tmp/emu.log 2>&1 &
           timeout 160 adb wait-for-device

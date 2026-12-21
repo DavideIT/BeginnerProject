@@ -1,11 +1,267 @@
-name: Candidate Android private QA
+name: Android replay integration
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
 concurrency: android-isolated-launch
 jobs:
+  read-check:
+    if: github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check protected read access
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 - <<'PY'
+          import os, json, hashlib, urllib.request, re, pathlib, sys
+          from concurrent.futures import ThreadPoolExecutor
+          repository_id=1478052763
+          token=os.environ['READ_TOKEN']
+          if not token:
+              sys.exit('Set APK_READ in the android-lab environment')
+          root='archive/android/2026-12-20/'
+          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
+          def get(path):
+              req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
+              with urllib.request.urlopen(req,timeout=80) as r: return r.read()
+          def fetch():
+              data=get('android-qa/device/android_lab.py')
+              if hashlib.sha256(data).hexdigest()!='a7256e2e72d8293ddb571b05de1908e57befae5604cfdd832a7817be33b2fd6e': raise ValueError()
+              slot=int(os.environ.get('SLOT','0'))
+              if slot==0:return
+              import csv
+              rows=list(csv.DictReader(get(root+'pipeline-251.csv').decode().splitlines()))
+              package=next(x['package'] for x in rows if int(x['rank'])==slot and x['archive_status']=='ARCHIVED')
+              if not re.fullmatch(r'[A-Za-z0-9_.]+',package):raise ValueError()
+              name=package+'.json'
+              raw=get(root+name)
+              index=json.loads(raw)
+              dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
+              dst.mkdir(mode=0o700)
+              (dst/package).mkdir()
+              (dst/name).write_bytes(raw)
+              (dst/'probe.py').write_bytes(data)
+              store=get('android-qa/device/store_evidence.py')
+              if hashlib.sha256(store).hexdigest()!='bb8f360aa70758187c3ab3b7862e19121ce2b322eb7822fa5aeb24555ef33906':raise ValueError()
+              (dst.parent/'archive.py').write_bytes(store)
+              from urllib.parse import quote
+              folder=rows[slot-1]['godot_project']
+              if not re.fullmatch('android-qa/[a-z]+',folder): raise ValueError()
+              def source(path,local):
+                  api='https://api.github.com/repositories/'+str(repository_id)+'/contents/'
+                  req=urllib.request.Request(api+path+'?ref='+ref,headers={'Authorization':'Bearer '+token})
+                  with urllib.request.urlopen(req,timeout=60) as response: items=json.load(response)
+                  local.mkdir(exist_ok=True)
+                  for item in items:
+                      name=item['name']
+                      if '/' in name or name in ('.','..'): raise ValueError()
+                      if item['type']=='dir' and name=='bundle':source(path+'/'+name,local/name)
+                      if item['type']=='file' and not name.endswith(('.md','.py','.gitignore')):
+                          (local/name).write_bytes(get(path+'/'+quote(name)))
+              source(folder,dst/'project')
+              for file in ['gate.py']:
+                  (dst/file.split('/')[-1]).write_bytes(get('android-qa/'+file))
+              (dst/'target').write_text(package)
+              def part(i):
+                  path=package+'/%03d.part'%i
+                  content=get(root+path)
+                  if hashlib.sha256(content).hexdigest()!=index['parts'][i]['sha256']:raise ValueError()
+                  (dst/path).write_bytes(content)
+              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(len(index['parts']))))
+          try:fetch()
+          except urllib.error.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_INTEGRITY')
+          print('Read check passed')
+          PY
   launch:
+    needs: read-check
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      max-parallel: 6
+      fail-fast: false
+      matrix:
+        include:
+          - {slot: 1, api: 35}
+          - {slot: 3, api: 35}
+    steps:
+      - name: Fetch and verify a single isolated input
+        env:
+          SLOT: ${{ matrix.slot }}
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 - <<'PY'
+          import os, json, hashlib, urllib.request, re, pathlib, sys
+          from concurrent.futures import ThreadPoolExecutor
+          repository_id=1478052763
+          token=os.environ['READ_TOKEN']
+          if not token:
+              sys.exit('Set APK_READ in the android-lab environment')
+          root='archive/android/2026-12-20/'
+          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
+          def get(path):
+              req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
+              with urllib.request.urlopen(req,timeout=80) as r: return r.read()
+          def fetch():
+              data=get('android-qa/device/android_lab.py')
+              if hashlib.sha256(data).hexdigest()!='a7256e2e72d8293ddb571b05de1908e57befae5604cfdd832a7817be33b2fd6e': raise ValueError()
+              slot=int(os.environ.get('SLOT','0'))
+              if slot==0:return
+              import csv
+              rows=list(csv.DictReader(get(root+'pipeline-251.csv').decode().splitlines()))
+              package=next(x['package'] for x in rows if int(x['rank'])==slot and x['archive_status']=='ARCHIVED')
+              if not re.fullmatch(r'[A-Za-z0-9_.]+',package):raise ValueError()
+              name=package+'.json'
+              raw=get(root+name)
+              index=json.loads(raw)
+              dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
+              dst.mkdir(mode=0o700)
+              (dst/package).mkdir()
+              (dst/name).write_bytes(raw)
+              (dst/'probe.py').write_bytes(data)
+              store=get('android-qa/device/store_evidence.py')
+              if hashlib.sha256(store).hexdigest()!='bb8f360aa70758187c3ab3b7862e19121ce2b322eb7822fa5aeb24555ef33906':raise ValueError()
+              (dst.parent/'archive.py').write_bytes(store)
+              from urllib.parse import quote
+              folder=rows[slot-1]['godot_project']
+              if not re.fullmatch('android-qa/[a-z]+',folder): raise ValueError()
+              def source(path,local):
+                  api='https://api.github.com/repositories/'+str(repository_id)+'/contents/'
+                  req=urllib.request.Request(api+path+'?ref='+ref,headers={'Authorization':'Bearer '+token})
+                  with urllib.request.urlopen(req,timeout=60) as response: items=json.load(response)
+                  local.mkdir(exist_ok=True)
+                  for item in items:
+                      name=item['name']
+                      if '/' in name or name in ('.','..'): raise ValueError()
+                      if item['type']=='dir' and name=='bundle':source(path+'/'+name,local/name)
+                      if item['type']=='file' and not name.endswith(('.md','.py','.gitignore')):
+                          (local/name).write_bytes(get(path+'/'+quote(name)))
+              source(folder,dst/'project')
+              for file in (['gate.py','device/pilot.py'] if slot==6 else ['gate.py']):
+                  (dst/file.split('/')[-1]).write_bytes(get('android-qa/'+file))
+              (dst/'target').write_text(package)
+              def part(i):
+                  path=package+'/%03d.part'%i
+                  content=get(root+path)
+                  if hashlib.sha256(content).hexdigest()!=index['parts'][i]['sha256']:raise ValueError()
+                  (dst/path).write_bytes(content)
+              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(len(index['parts']))))
+          try:fetch()
+          except urllib.error.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_INTEGRITY')
+          print('Read check passed')
+          PY
+      - name: Build, align and verify Android package
+        shell: bash
+        env:
+          SLOT: ${{ matrix.slot }}
+          API: ${{ matrix.api }}
+        run: |
+          set -eu
+          exec 3>&1
+          phase=BOOT
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/private.log" 2>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          src="$RUNNER_TEMP/input"
+          phase=TOOLS
+          cd "$RUNNER_TEMP"
+          for name in export.sh replay.py; do
+            curl -fsSL --retry 4 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/lab/$name" -o "$src/$name"
+          done
+          sudo apt-get -qq update
+          sudo apt-get install -y python3-scipy python3-pil
+          phase=EXPORT
+          bash "$src/export.sh" "$src/project" "$PWD/test.apk"
+      - name: Boot, install and replay Android actions
+        shell: bash
+        env:
+          SLOT: ${{ matrix.slot }}
+          API: ${{ matrix.api }}
+        run: |
+          set -eu
+          exec 3>&1
+          phase=BOOT
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/private.log" 2>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          src="$RUNNER_TEMP/input"
+          cd "$RUNNER_TEMP"
+          phase=BOOT
+          img="system-images;android-$API;google_apis;x86_64"
+          sdkmanager --install "$img" emulator | tail -c 320
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
+          test -f "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/test.avd" "$API" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          emulator -list-avds | grep -w test
+          adb start-server
+          flags=()
+          if [ "$SLOT" = 6 ] || [ "$SLOT" = 1 ]; then flags=(-feature -Vulkan); fi
+          emulator -avd test -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot "${flags[@]}" -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
+          trap 'adb emu kill || true; rm -rf "$RUNNER_TEMP/input" "$RUNNER_TEMP/frames" "$RUNNER_TEMP/private.log"' EXIT
+          emupid=$!
+          sleep 6
+          kill -0 "$emupid"
+          timeout 100 adb wait-for-device
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb shell getprop ro.product.cpu.abilist
+          adb shell getprop ro.dalvik.vm.native.bridge
+          adb exec-out screencap -p > screen.png
+          file screen.png | grep PNG
+          phase=INSTALL
+          adb install test.apk | grep Success
+          /usr/bin/python3 - "$src" <<'PY'
+          import sys,json,tempfile
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          sys.path.insert(0,str(root))
+          from probe import adb,extract,shell,require
+          pkg=(root/'target').read_text()
+          index=json.loads((root/(pkg+'.json')).read_text())
+          with tempfile.TemporaryDirectory() as d:
+              require('Success' in adb('install-multiple',*extract(index,root,Path(d))),'install')
+          info=shell('dumpsys','package',pkg)
+          require('versionName='+index['version'] in info and 'versionCode='+str(index['code'])+' ' in info,'version')
+          PY
+          phase=TEST
+          /usr/bin/python3 -u "$src/replay.py" "$(cat "$src/target")" org.example.replaylab > diagnostics || {
+            grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3 || true
+            exit 1
+          }
+          grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3
+
+
+      - name: Optional isolated private evidence
+        if: always() && github.actor == 'DavideIT' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220'
+        env:
+          CAPTURE_WRITE: ${{ secrets.QA_CAPTURE_WRITE }}
+          SLOT: ${{ matrix.slot }}
+        shell: bash
+        run: |
+          set -eu
+          if [ -z "$CAPTURE_WRITE" ]; then echo PROBE_ARCHIVE_UNCONFIGURED; exit 0; fi
+          if [ ! -d "$RUNNER_TEMP/sessions" ]; then exit 0; fi
+          echo "bb8f360aa70758187c3ab3b7862e19121ce2b322eb7822fa5aeb24555ef33906  $RUNNER_TEMP/archive.py" | sha256sum --status -c
+          /usr/bin/python3 -I "$RUNNER_TEMP/archive.py"
+
+  candidate-qa:
     if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Check six private Android candidates'
     environment: android-lab
     runs-on: ubuntu-24.04
@@ -222,5 +478,5 @@ jobs:
               except http.HTTPError as e:sys.exit('STORE_HTTP_'+str(e.code))
               except Exception:sys.exit('PROBE_STORE_FAILED')
               print('PROBE_PRIVATE_STORED')
-          
+
           PY

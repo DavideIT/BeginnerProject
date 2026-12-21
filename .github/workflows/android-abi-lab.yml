@@ -6,7 +6,7 @@ permissions: {}
 concurrency: android-lab-${{ startsWith(github.event.head_commit.message, 'Preview ') && 'preview' || github.event.head_commit.message == 'Verify two Android tutorials' && 'tutorials' || github.event.head_commit.message == 'Test Godot scenes' && 'functional' || contains(fromJSON('["Run native Android stability","Sample ARM tutorial"]'),github.event.head_commit.message) && 'native' || 'device' }}
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -480,15 +480,17 @@ jobs:
 
           PY
   comparison:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && contains(fromJSON('["Assess five Android boards","Assess six Android boards","Check Block Android board","Verify Block comparison","Verify two Android tutorials"]'), github.event.head_commit.message)
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && contains(fromJSON('["Assess five Android boards","Assess six Android boards","Check Block Android board","Verify Block comparison","Verify two Android tutorials","Compare centered tutorial"]'), github.event.head_commit.message)
     environment: android-lab
+    env:
+      CENTER: ${{ github.event.head_commit.message == 'Compare centered tutorial' && '1' || '0' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     strategy:
       max-parallel: 6
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event.head_commit.message == 'Verify two Android tutorials' && '[{"slot":1,"api":35},{"slot":5,"api":30}]' || (github.event.head_commit.message == 'Check Block Android board' || github.event.head_commit.message == 'Verify Block comparison') && '[{"slot":1,"api":35}]' || github.event.head_commit.message == 'Assess five Android boards' && '[{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]' || '[{"slot":1,"api":35},{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]') }}
+        include: ${{ fromJSON(github.event.head_commit.message == 'Compare centered tutorial' && '[{"slot":1,"api":34}]' || github.event.head_commit.message == 'Verify two Android tutorials' && '[{"slot":1,"api":35},{"slot":5,"api":30}]' || (github.event.head_commit.message == 'Check Block Android board' || github.event.head_commit.message == 'Verify Block comparison') && '[{"slot":1,"api":35}]' || github.event.head_commit.message == 'Assess five Android boards' && '[{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]' || '[{"slot":1,"api":35},{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]') }}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -535,10 +537,20 @@ jobs:
                           (local/name).write_bytes(get(path+'/'+quote(name)))
               source(folder,dst/'project')
               run={1:50849145865,3:50840550463,4:50838745119,5:50838745119,6:50838745119,8:50838745119}[slot]
+              if os.environ.get('CENTER')=='1':
+                  if slot!=1: raise ValueError()
+                  run=50851775007
               image_ref=f'qa/session-{run}-1-{slot}' + ('-34' if slot==1 else '')
               base=dst.parent/'sessions'
               base.mkdir()
               manifest=json.loads(get('index.json',image_ref))
+              if slot==1:
+                  raw_health=get('health.json',image_ref)
+                  if hashlib.sha256(raw_health).hexdigest()!=manifest['sha256']['health.json']:raise ValueError()
+                  health=json.loads(raw_health)
+                  for tag in 'AB':
+                      h=health[tag]
+                      if h.get('failure') or not (h.get('confirmed') and h.get('focus') and h['frames']==2):raise ValueError()
               for tag in 'AB':
                   (base/tag).mkdir()
                   for i in range(2):
@@ -644,17 +656,36 @@ jobs:
           if slot==4:
               time.sleep(2)
               sh('input','tap',1070,635)
+          def center_hold():
+              # The same gesture phase as the native reference, before scoring.
+              deadline=time.monotonic()+15
+              while time.monotonic()<deadline:
+                  raw,rgb=r.frame()
+                  def pixel(x,y):
+                      return rgb[y-4:y+4,x-4:x+4].mean(axis=(0,1))
+                  def blue(x,y):
+                      red,g,b=pixel(x,y)
+                      return b>109 and b-g>45 and b-red>55
+                  def red(x,y):
+                      a,g,b=pixel(x,y)
+                      return a>115 and a-g>60 and a-b>60
+                  if (blue(312,486) and blue(405,490) and blue(312,590)
+                          and blue(340,1031) and red(320,270) and red(83,508)
+                          and min(pixel(436,604))>147):
+                      r.health(name)
+                      return raw
+                  time.sleep(0.08)
+              raise TimeoutError()
           for i in range(2):
               if i:r.action(name,dict(op='resume'))
               time.sleep(12)
               r.health(name)
-              (base/'C'/f'{i:03}.png').write_bytes(r.frame()[0])
+              (base/'C'/f'{i:03}.png').write_bytes(center_hold() if os.environ.get('CENTER')=='1' else r.frame()[0])
               for pair in ('AB','AC','BC'):
                   paths=[base/x/f'{i:03}.png' for x in pair]
                   key='SCORE_'+pair+'_'+str(i)+'_'
                   if not all(p.is_file() for p in paths):
-                      emit(key+'MISSING')
-                      continue
+                      raise ValueError('Missing reference')
                   a,b=[np.asarray(Image.open(p).convert('RGB')) for p in paths]
                   if a.shape!=b.shape:
                       raise ValueError('Incompatible geometry')
@@ -708,7 +739,7 @@ jobs:
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
               check(files)
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'f89da99f4d8e0cb0e44148ab60094a7d11c84029','scope':'Archived Android references vs new Godot','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'f89da99f4d8e0cb0e44148ab60094a7d11c84029','scope':'First center hold' if os.environ.get('CENTER')=='1' else 'Archived Android references vs new Godot','referenceRun':50851775007 if os.environ.get('CENTER')=='1' else None,'states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']

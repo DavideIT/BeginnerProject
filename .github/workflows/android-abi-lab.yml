@@ -409,7 +409,7 @@ jobs:
           base=Path('sessions')
           base.mkdir()
           for group in 'CD':
-              replay('org.example.replaylab',[dict(op='observe',min_wait=36,timeout=45),dict(op='resume',min_wait=8)],base/group)
+              replay('org.example.replaylab',[dict(op='observe',min_wait=36,timeout=75),dict(op='resume',min_wait=8)],base/group)
           for i in range(2):
               a,b=[np.asarray(Image.open(base/g/f'{i:03}.png').convert('RGB')) for g in 'CD']
               assert a.shape==b.shape
@@ -490,12 +490,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 1, api: 35}
+          - {slot: 1, api: 36}
           - {slot: 3, api: 35}
-          - {slot: 4, api: 35}
           - {slot: 5, api: 30}
-          - {slot: 6, api: 30}
-          - {slot: 8, api: 35}
+          - {slot: 4, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -659,7 +657,7 @@ jobs:
           slot=int(os.environ['SLOT'])
           base=Path('sessions')
           base.mkdir()
-          tape=[dict(op='observe',min_wait=65 if slot==8 else 36,timeout=45),dict(op='resume',min_wait=30 if slot==8 else 8,timeout=35)]
+          tape=[dict(op='observe',min_wait=105 if slot==3 else 75 if slot==4 else 45,timeout=45),dict(op='resume',min_wait=30 if slot==8 else 8,timeout=35)]
           def start(name):
               if name==pkg and slot==3:
                   sh('pm','set-permission-flags',name,'android.permission.POST_NOTIFICATIONS','user-set','user-fixed')

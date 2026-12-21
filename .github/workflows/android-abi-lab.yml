@@ -3,10 +3,10 @@ on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
-concurrency: android-lab-${{ github.event.head_commit.message == 'Exercise five Android first moves' && 'five' || github.event.head_commit.message == 'Recheck five archived boards' && 'five' || contains(fromJSON('["Inspect archived art","Inspect first map textures"]'),github.event.head_commit.message) && 'assets' || startsWith(github.event.head_commit.message, 'Preview ') && 'preview' || github.event.head_commit.message == 'Verify first map' && 'map' || github.event.head_commit.message == 'Verify two Android tutorials' && 'tutorials' || github.event.head_commit.message == 'Test Godot scenes' && 'functional' || contains(fromJSON('["Run native Android stability","Sample ARM tutorial"]'),github.event.head_commit.message) && 'native' || 'device' }}
+concurrency: android-lab-${{ github.event.head_commit.message == 'Inspect active tutorial resources' && 'assets' || github.event.head_commit.message == 'Exercise five Android first moves' && 'five' || github.event.head_commit.message == 'Recheck five archived boards' && 'five' || contains(fromJSON('["Inspect archived art","Inspect first map textures"]'),github.event.head_commit.message) && 'assets' || startsWith(github.event.head_commit.message, 'Preview ') && 'preview' || github.event.head_commit.message == 'Verify first map' && 'map' || github.event.head_commit.message == 'Verify two Android tutorials' && 'tutorials' || github.event.head_commit.message == 'Test Godot scenes' && 'functional' || contains(fromJSON('["Run native Android stability","Sample ARM tutorial"]'),github.event.head_commit.message) && 'native' || 'device' }}
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Exercise five Android first moves' && github.event.head_commit.message != 'Recheck five archived boards' && github.event.head_commit.message != 'Verify first map' && github.event.head_commit.message != 'Inspect first map textures' && github.event.head_commit.message != 'Inspect archived art' && github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Inspect active tutorial resources' && github.event.head_commit.message != 'Exercise five Android first moves' && github.event.head_commit.message != 'Recheck five archived boards' && github.event.head_commit.message != 'Verify first map' && github.event.head_commit.message != 'Inspect first map textures' && github.event.head_commit.message != 'Inspect archived art' && github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -2713,4 +2713,233 @@ jobs:
             done
           done
           echo 'Two clean starts and two foreground resumes passed on native ARM64.' >> "$GITHUB_STEP_SUMMARY"
+
+
+  first-art:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Inspect active tutorial resources'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      max-parallel: 6
+      fail-fast: false
+      matrix:
+        include:
+          - {slot: 3}
+          - {slot: 4}
+          - {slot: 8}
+    steps:
+      - name: Fetch and verify a single isolated input
+        env:
+          SLOT: ${{ matrix.slot }}
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 - <<'PY'
+          import os, json, hashlib, urllib.request, re, pathlib, sys
+          from concurrent.futures import ThreadPoolExecutor
+          repository_id=1478052763
+          token=os.environ['READ_TOKEN']
+          if not token:
+              sys.exit('Set APK_READ in the android-lab environment')
+          root='archive/android/2026-12-20/'
+          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
+          def get(path):
+              req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
+              with urllib.request.urlopen(req,timeout=80) as r: return r.read()
+          def fetch():
+              data=get('android-qa/device/android_lab.py')
+              if hashlib.sha256(data).hexdigest()!='a7256e2e72d8293ddb571b05de1908e57befae5604cfdd832a7817be33b2fd6e': raise ValueError()
+              slot=int(os.environ.get('SLOT','0'))
+              if slot==0:return
+              import csv
+              rows=list(csv.DictReader(get(root+'pipeline-251.csv').decode().splitlines()))
+              package=next(x['package'] for x in rows if int(x['rank'])==slot and x['archive_status']=='ARCHIVED')
+              if not re.fullmatch(r'[A-Za-z0-9_.]+',package):raise ValueError()
+              name=package+'.json'
+              raw=get(root+name)
+              index=json.loads(raw)
+              dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
+              dst.mkdir(mode=0o700)
+              (dst/package).mkdir()
+              (dst/name).write_bytes(raw)
+              (dst/'probe.py').write_bytes(data)
+              (dst/'target').write_text(package)
+              def part(i):
+                  path=package+'/%03d.part'%i
+                  content=get(root+path)
+                  if hashlib.sha256(content).hexdigest()!=index['parts'][i]['sha256']:raise ValueError()
+                  (dst/path).write_bytes(content)
+              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(len(index['parts']))))
+          try:fetch()
+          except urllib.error.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_INTEGRITY')
+          print('Read check passed')
+          PY
+      - name: Read graphics and fonts for the active tutorials
+        env:
+          SLOT: ${{ matrix.slot }}
+        run: |
+          set -eu
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          phase=TOOLS
+          trap 'echo PROBE_$phase >&3' ERR
+          exec >private.log 2>&1
+          mkdir sessions
+          python3 -m venv tools
+          tools/bin/python -m pip install --only-binary=:all: 'UnityPy==1.25.2' pillow
+          phase=TEXTURES
+          tools/bin/python - <<'PY'
+          import sys, re, json, zipfile, tempfile, hashlib, importlib.metadata
+          from pathlib import Path
+          import UnityPy
+          sys.path.insert(0,'input')
+          from probe import extract
+          src=Path('input')
+          info=json.loads((src/((src/'target').read_text()+'.json')).read_bytes())
+          import os,io
+          from PIL import Image,ImageDraw
+          slot=int(os.environ['SLOT'])
+          select={3:r'duplicateasset|defaultlocal|newui|^common|font|^atlases|^data[.]unity3d',4:r'^playfieldfeature|^commondata|^ftueredesign|^map1ftue|^font|^data[.]unity3d',8:r'^data[.]unity3d|^shared_ui'}[slot]
+          wanted={3:r'card|suit|snow|winter|leaf|light|crown|branch|leaf|christmas|holly|garland|ice|ribbon',4:r'card|suit|spade|club|heart|diamond|stock|tutorial|arrow|star|gear|panel|coin|rank|joker',8:r'pig|finger|hand|conveyor|tutor|slot|belt|level|board|coin|pause|rail|reserve|tray'}[slot]
+          atlas=Image.new('RGBA',(2048,2048))
+          fonts=[]
+          info_list=[]
+          records=[]
+          x=1
+          y=1
+          line=0
+          found=set()
+          env=UnityPy.Environment()
+          with tempfile.TemporaryDirectory() as d:
+              for apk in extract(info,src,Path(d)):
+                  with zipfile.ZipFile(apk) as z:
+                      for name in sorted(z.namelist()):
+                          if not name.startswith('assets/') or not re.search(select,Path(name).name,re.I):continue
+                          with z.open(name) as stream:
+                              if stream.read(7)!=b'UnityFS':continue
+                          env.load_file(z.read(name),name=Path(name).name)
+          items=[]
+          for obj in env.objects:
+              kind=obj.type.name
+              if kind not in ['Texture2D','Sprite','Font']:continue
+              try:
+                  label=str(obj.peek_name() or '')[:125]
+                  if kind=='Font':
+                      data=obj.read()
+                      raw=bytes(data.m_FontData or [])
+                      if len(raw)<8000 or len(raw)>2500000 or raw[:4] not in (b'OTTO',b'\0\1\0\0') or len(fonts)>=10:continue
+                      path=Path('sessions')/(str(len(fonts))+'.ttf')
+                      path.write_bytes(raw)
+                      fonts.append([label,hashlib.sha256(raw).hexdigest()])
+                  else:
+                      info_list.append([kind,label])
+                      if re.search(wanted,label,re.I):
+                          items.append((0 if kind=='Sprite' else 1,label,obj))
+              except Exception:continue
+          for _,label,obj in sorted(items,key=lambda q:(q[0],q[1])):
+              if label in found or len(records)>440:continue
+              try:
+                  t=obj.read().image.convert('RGBA')
+                  if min(t.size)<7 or max(t.size)>1024:continue
+                  if max(t.size)>300:t.thumbnail((300,300),Image.Resampling.LANCZOS)
+                  w,h=t.size
+                  if x+w+1>2048:
+                      x=1
+                      y+=line+2
+                      line=0
+                  if y+h+1>2048:continue
+                  atlas.paste(t,(x,y))
+                  records.append([label,x,y,w,h])
+                  found.add(label)
+                  line=max(line,h)
+                  x+=w+2
+              except Exception:continue
+          atlas.save('sessions/0.webp',lossless=True)
+          preview=Image.new('RGB',(960,100*((min(96,len(records))+9)//10 or 1)),(62,67,81))
+          draw=ImageDraw.Draw(preview)
+          for n,(_,x,y,w,h) in enumerate(records[:96]):
+              thumb=atlas.crop((x,y,x+w,y+h))
+              thumb.thumbnail((90,78))
+              px,py=(n%10)*96,(n//10)*100
+              preview.paste(thumb,(px,py),thumb)
+              draw.text((px,py+79),str(n),fill='white')
+          preview.save('sessions/1.webp',quality=86)
+          out={'source':info['sha256'],'unitypy':importlib.metadata.version('UnityPy'),'fonts':fonts,'sprites':records,'names':info_list[:4800],'atlas':hashlib.sha256(Path('sessions/0.webp').read_bytes()).hexdigest()}
+          Path('sessions/inventory.json').write_text(json.dumps(out))
+          PY
+          test -s sessions/inventory.json
+          echo DIAG_INVENTORY_COMPLETE >&3
+      - name: Save and verify private QA evidence
+        if: github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,re,sys,json,base64,urllib.request as http,hashlib
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(ok):
+              if not ok: raise ValueError()
+          def main(token):
+              check(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT')
+              check(os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_EVENT_NAME']=='push')
+              label='-'.join(os.environ[k] for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','SLOT'))
+              check(re.fullmatch('[0-9]+-[0-9]+-[134568]',label))
+              root='https://api.github.com/repos/DavideIT/reskin'
+              opener=http.build_opener(NoRedirect)
+              def request(path='',payload=None):
+                  data=json.dumps(payload).encode() if payload is not None else None
+                  req=http.Request(root+path,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
+                  with opener.open(req,timeout=45) as r:return json.load(r)
+              def guard():
+                  d=request()
+                  check(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+                  return d['id']
+              repo=guard()
+              check(repo==1478052763)
+              base=Path(os.environ['RUNNER_TEMP'])/'sessions'
+              report=base/'inventory.json'
+              check(not base.is_symlink() and report.is_file() and not report.is_symlink() and 0<report.stat().st_size<900000)
+              files={'inventory.json':report.read_bytes()}
+              for i in range(12):
+                  path=base/(str(i)+'.webp')
+                  if not path.exists():break
+                  check(path.is_file() and not path.is_symlink() and 0<path.stat().st_size<=5000000)
+                  raw=path.read_bytes()
+                  check(raw[:4]==b'RIFF' and raw[8:12]==b'WEBP')
+                  files[path.name]=raw
+              for i in range(10):
+                  path=base/(str(i)+'.ttf')
+                  if not path.exists():break
+                  check(path.is_file() and not path.is_symlink() and 8000<=path.stat().st_size<=2500000)
+                  raw=path.read_bytes()
+                  check(raw[:4] in (b'OTTO',b'\0\1\0\0'))
+                  files[path.name]=raw
+              tree=[]
+              for path,b in files.items():
+                  sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
+                  tree.append(dict(path=path,mode='100644',type='blob',sha=sha))
+              check(guard()==repo)
+              tree=request('/git/trees',dict(tree=tree))['sha']
+              commit=request('/git/commits',dict(message='[skip ci] Isolated replay '+label,tree=tree,parents=[]))['sha']
+              ref='heads/qa/art-'+label
+              request('/git/refs',dict(ref='refs/'+ref,sha=commit))
+              check(request('/git/ref/'+ref)['object']['sha']==commit)
+          if __name__=='__main__':
+              token=os.environ.pop('CAPTURE_WRITE','')
+              if not token:sys.exit('MISSING')
+              try:main(token)
+              except http.HTTPError as e:sys.exit('STORE_HTTP_'+str(e.code))
+              except Exception:sys.exit('PROBE_STORE_FAILED')
+              print('PROBE_PRIVATE_STORED')
+          
+          PY
+
+
+      - name: Require readable packaged graphics
+        run: test -s "$RUNNER_TEMP/sessions/0.webp"
 

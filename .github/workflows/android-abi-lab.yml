@@ -607,49 +607,131 @@ jobs:
           info=shell('dumpsys','package',pkg)
           require('versionName='+index['version'] in info and 'versionCode='+str(index['code'])+' ' in info,'version')
           PY
-          phase=TEST
+          phase=REPEAT
+          if [ "$API" = 35 ]; then
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb shell settings get global airplane_mode_on | grep -qx 1
+          fi
           /usr/bin/python3 -u - "$src" > diagnostics <<'PY'
-          import sys,os
+          import sys,os,time,re,json
+          from pathlib import Path
           sys.path.insert(0,sys.argv[1])
-          import replay as r
-          from replay import emit,Path,Image,np,ssim,sh
+          from probe import adb,shell
           pkg=(Path(sys.argv[1])/'target').read_text()
-          slot=int(os.environ['SLOT'])
           base=Path('sessions')
           base.mkdir()
-          tape=[dict(op='observe',min_wait=65 if slot==8 else 36,timeout=45),dict(op='resume',min_wait=30 if slot==8 else 8,timeout=35)]
-          def start(name):
-              if name==pkg and slot==3:
-                  sh('pm','set-permission-flags',name,'android.permission.POST_NOTIFICATIONS','user-set','user-fixed')
-              launch(name)
-          launch=r.launch
-          r.launch=start
-          for tag,name in [('A',pkg),('B',pkg),('C','org.example.replaylab')]:
-              try:r.replay(name,tape,base/tag)
-              except RuntimeError as err:
-                  emit(tag+'_'+str(err))
-                  log=sh('logcat','-b','crash','-d','-t','150')
-                  for signal in ('SIGSEGV','SIGABRT','SIGILL','SIGBUS','SIGFPE','libndk_translation','libc.so','libart.so','libGLES','libunity','libcocos','libhoudini','libvulkan','libEGL','libil2cpp','libwebview','UnsatisfiedLinkError'):
-                      if signal in log:emit(tag+'TYPE_'+signal.upper().replace('.','_'))
-              except Exception:emit(tag+'_ERROR')
-              finally:sh('am','force-stop',name)
-          for i in range(2):
-              for pair in ('AB','AC','BC'):
-                  paths=[base/x/f'{i:03}.png' for x in pair]
-                  key='SCORE_'+pair+'_'+str(i)+'_'
-                  if not all(p.is_file() for p in paths):
-                      emit(key+'MISSING')
-                      continue
-                  a,b=[np.asarray(Image.open(p).convert('RGB')) for p in paths]
-                  if a.shape!=b.shape:
-                      emit(key+'ROTATION')
-                      continue
-                  h,w=a.shape[:2]
-                  floor=min(ssim(a[y*h//3:(y+1)*h//3,x*w//3:(x+1)*w//3],b[y*h//3:(y+1)*h//3,x*w//3:(x+1)*w//3]) for y in range(3) for x in range(3))
-                  def fmt(x):return str(int(x*10000)).replace('-','N')
-                  emit(key+fmt(ssim(a,b))+'_'+fmt(floor))
+          target=shell('cmd','package','resolve-activity','--brief','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER',pkg).splitlines()[-1]
+          assert target.startswith(pkg+'/')
+          def focus():
+              return any(pkg+'/' in l and ('resumedactivity' in l.lower() or 'mresumed=' in l.lower()) for l in shell('dumpsys','activity','activities').splitlines())
+          def launch():
+              shell('am','start','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-f','0x10200000','-n',target)
+          result={}
+          for group in 'AB':
+              folder=base/group
+              folder.mkdir()
+              status=result[group]={'airplane':shell('settings','get','global','airplane_mode_on')}
+              try:
+                  shell('am','force-stop',pkg)
+                  assert 'Success' in shell('pm','clear',pkg)
+                  shell('logcat','-b','crash','-c')
+                  launch()
+                  for i,delay in enumerate((55,20)):
+                      if i:
+                          shell('input','keyevent','KEYCODE_HOME')
+                          time.sleep(3)
+                          assert not focus()
+                          launch()
+                      time.sleep(delay)
+                      crash=shell('logcat','-b','crash','-d','-t','300')
+                      status['focus']=focus()
+                      if pkg in crash or not status['focus']:
+                          status['failedStep']=i
+                          status['failure']='CRASH' if pkg in crash else 'FOCUS'
+                          status['trace']=[l[:450] for l in crash.splitlines() if re.search(r'Abort message|signal [0-9]|#[0-9][0-9] pc|Exception|Error:|Fatal signal|Cause:',l)][:40]
+                          break
+                      png=adb('exec-out','screencap','-p',binary=True)
+                      assert focus()
+                      (folder/f'{i:03}.png').write_bytes(png)
+                      status['frames']=i+1
+                  if status.get('frames')==2:
+                      time.sleep(15)
+                      if not focus() or pkg in shell('logcat','-b','crash','-d','-t','300'):status['failure']='LATE'
+              except Exception as e:status['failure']=type(e).__name__.upper()
+              print('DIAG_'+group+'_'+status.get('failure','PASS')+'_'+str(status.get('frames',0)))
+          (base/'health.json').write_text(json.dumps(result))
           PY
-          grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3
+          grep -E '^DIAG_[AB]_[A-Z]+_[0-2] and verify private QA evidence
+        if: github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          SLOT: ${{ matrix.slot }}
+          COUNT: '2'
+          API: ${{ matrix.api }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,re,sys,json,base64,urllib.request as http,hashlib
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(ok):
+              if not ok: raise ValueError()
+          def main(token):
+              check(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT')
+              check(os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_EVENT_NAME']=='push')
+              label='-'.join(os.environ[k] for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','SLOT'))
+              check(re.fullmatch('[0-9]+-[0-9]+-[134568]',label))
+              label+='-'+os.environ['API']
+              root='https://api.github.com/repos/DavideIT/reskin'
+              opener=http.build_opener(NoRedirect)
+              def request(path='',payload=None):
+                  data=json.dumps(payload).encode() if payload is not None else None
+                  req=http.Request(root+path,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
+                  with opener.open(req,timeout=45) as r:return json.load(r)
+              def guard():
+                  d=request()
+                  check(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+                  return d['id']
+              repo=guard()
+              check(repo==1478052763)
+              base=Path(os.environ['RUNNER_TEMP'])/'sessions'
+              check(not base.is_symlink() and not (base/'C').is_symlink())
+              files={}
+              for group in 'ABC':
+                check(not (base/group).is_symlink())
+                for i in range(int(os.environ['COUNT'])):
+                  path=base/group/f'{i:03}.png'
+                  if not path.exists():continue
+                  check(not path.is_symlink() and path.is_file() and path.stat().st_size<=5242880)
+                  raw=path.read_bytes()
+                  check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
+                  files[group+'/'+path.name]=raw
+              report=base/'health.json'
+              check(report.is_file() and not report.is_symlink() and report.stat().st_size<65536)
+              files['health.json']=report.read_bytes()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'1676a1d60193f98ebc7485c5b5a701d935926a34','scope':'Android session diagnostics','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              tree=[]
+              for path,b in files.items():
+                  sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
+                  tree.append(dict(path=path,mode='100644',type='blob',sha=sha))
+              check(guard()==repo)
+              tree=request('/git/trees',dict(tree=tree))['sha']
+              commit=request('/git/commits',dict(message='[skip ci] Isolated replay '+label,tree=tree,parents=[]))['sha']
+              ref='heads/qa/session-'+label
+              request('/git/refs',dict(ref='refs/'+ref,sha=commit))
+              check(request('/git/ref/'+ref)['object']['sha']==commit)
+          if __name__=='__main__':
+              token=os.environ.pop('CAPTURE_WRITE','')
+              if not token:sys.exit('MISSING')
+              try:main(token)
+              except http.HTTPError as e:sys.exit('STORE_HTTP_'+str(e.code))
+              except Exception:sys.exit('PROBE_STORE_FAILED')
+              print('PROBE_PRIVATE_STORED')
+          
+          PY
+ diagnostics >&3
       - name: Save and verify private QA evidence
         if: github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
         env:

@@ -273,7 +273,7 @@ def extra(rule,tutorial=False):
         screen('selected')
         put('selected',Path('selected.png').read_bytes())
         if not foreground():raise ValueError('background')
-        if ImageStat.Stat(Image.open('selected.png').convert('L').crop((80,170,630,940))).mean<180:
+        if ImageStat.Stat(Image.open('selected.png').convert('L').crop((80,170,630,940))).mean[0]<180:
             input_moves([plan['target']],1.1)
     screen('entry')
     put('entry',Path('entry.png').read_bytes())
@@ -281,7 +281,7 @@ def extra(rule,tutorial=False):
     for move in plan['moves']:
         if any(not (40<=x<=680 and 150<=y<=950) for x,y in zip(move[::2],move[1::2])):raise ValueError('outside board')
         im=screen('playing')
-        if not foreground() or ImageStat.Stat(im.convert('L').crop((80,170,630,940))).mean<170:break
+        if not foreground() or ImageStat.Stat(im.convert('L').crop((80,170,630,940))).mean[0]<170:break
         input_moves([move],plan['interval'])
     time.sleep(1.3)
     screen('result')

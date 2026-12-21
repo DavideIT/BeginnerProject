@@ -23,14 +23,14 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='af91434898961be420db95e5808d66ca0b658dd9'
+          ref='cf3e7fabde7b7878a14ee79c0ac83035e9d0d763'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
               with urllib.request.urlopen(req,timeout=80) as r: return r.read()
           def fetch():
               data=get('android-qa/device/android_lab.py')
-              if hashlib.sha256(data).hexdigest()!='88ab828cbabc1c9831d7068e073daf92b02217ce74b1d4797da6b654365e830e': raise ValueError()
+              if hashlib.sha256(data).hexdigest()!='0e94f6987d770924a0c745d5b081fab12cc2409e09ce1b25eb347f03af77e34b': raise ValueError()
               slot=int(os.environ.get('SLOT','0'))
               if slot==0:return
               import csv
@@ -45,6 +45,23 @@ jobs:
               (dst/package).mkdir()
               (dst/name).write_bytes(raw)
               (dst/'probe.py').write_bytes(data)
+              from urllib.parse import quote
+              folder=rows[slot-1]['godot_project']
+              if not re.fullmatch('android-qa/[a-z]+',folder): raise ValueError()
+              def source(path,local):
+                  api='https://api.github.com/repositories/'+str(repository_id)+'/contents/'
+                  req=urllib.request.Request(api+path+'?ref='+ref,headers={'Authorization':'Bearer '+token})
+                  with urllib.request.urlopen(req,timeout=60) as response: items=json.load(response)
+                  local.mkdir(exist_ok=True)
+                  for item in items:
+                      name=item['name']
+                      if '/' in name or name in ('.','..'): raise ValueError()
+                      if item['type']=='dir' and name=='bundle':source(path+'/'+name,local/name)
+                      if item['type']=='file' and not name.endswith(('.md','.py','.gitignore')):
+                          (local/name).write_bytes(get(path+'/'+quote(name)))
+              source(folder,dst/'project')
+              for file in ['gate.py','device/startup.gd','device/startup.py']:
+                  (dst/file.split('/')[-1]).write_bytes(get('android-qa/'+file))
               (dst/'target').write_text(package)
               def part(i):
                   path=package+'/%03d.part'%i
@@ -87,14 +104,14 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='af91434898961be420db95e5808d66ca0b658dd9'
+          ref='cf3e7fabde7b7878a14ee79c0ac83035e9d0d763'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
               with urllib.request.urlopen(req,timeout=80) as r: return r.read()
           def fetch():
               data=get('android-qa/device/android_lab.py')
-              if hashlib.sha256(data).hexdigest()!='88ab828cbabc1c9831d7068e073daf92b02217ce74b1d4797da6b654365e830e': raise ValueError()
+              if hashlib.sha256(data).hexdigest()!='0e94f6987d770924a0c745d5b081fab12cc2409e09ce1b25eb347f03af77e34b': raise ValueError()
               slot=int(os.environ.get('SLOT','0'))
               if slot==0:return
               import csv
@@ -109,6 +126,23 @@ jobs:
               (dst/package).mkdir()
               (dst/name).write_bytes(raw)
               (dst/'probe.py').write_bytes(data)
+              from urllib.parse import quote
+              folder=rows[slot-1]['godot_project']
+              if not re.fullmatch('android-qa/[a-z]+',folder): raise ValueError()
+              def source(path,local):
+                  api='https://api.github.com/repositories/'+str(repository_id)+'/contents/'
+                  req=urllib.request.Request(api+path+'?ref='+ref,headers={'Authorization':'Bearer '+token})
+                  with urllib.request.urlopen(req,timeout=60) as response: items=json.load(response)
+                  local.mkdir(exist_ok=True)
+                  for item in items:
+                      name=item['name']
+                      if '/' in name or name in ('.','..'): raise ValueError()
+                      if item['type']=='dir' and name=='bundle':source(path+'/'+name,local/name)
+                      if item['type']=='file' and not name.endswith(('.md','.py','.gitignore')):
+                          (local/name).write_bytes(get(path+'/'+quote(name)))
+              source(folder,dst/'project')
+              for file in ['gate.py','device/startup.gd','device/startup.py']:
+                  (dst/file.split('/')[-1]).write_bytes(get('android-qa/'+file))
               (dst/'target').write_text(package)
               def part(i):
                   path=package+'/%03d.part'%i
@@ -161,6 +195,23 @@ jobs:
           file screen.png | grep PNG
           src="$RUNNER_TEMP/input"
           phase=INSTALL
-          python3 "$src/probe.py" "$src" "$(cat "$src/target")" --capture "$RUNNER_TEMP/frames"
+          if ! python3 "$src/probe.py" "$src" "$(cat "$src/target")" --capture "$RUNNER_TEMP/frames" > "$RUNNER_TEMP/state" 2>&1; then
+            grep -E '^DIAG_[A-Z_]+$' "$RUNNER_TEMP/state" >&3 || true
+            exit 1
+          fi
           phase=CAPTURE
           test "$(find "$RUNNER_TEMP/frames" -name '*.png' | wc -l)" = 4
+
+          adb emu kill || true
+          phase=TOOLS
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 -o godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip" | sha256sum -c
+          unzip -q godot.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          sudo apt-get -qq update
+          sudo apt-get install -y xvfb xauth python3-scipy python3-pil
+          phase=RENDER
+          /usr/bin/python3 "$src/startup.py" >measure
+          grep -E '^QA_[0-3]_([0-9.-]+|BLANK|ROTATION)$' measure >&3

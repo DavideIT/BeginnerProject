@@ -1,0 +1,199 @@
+name: Public Android release check
+on:
+  push:
+    branches: ['qa/android-kvm-pair-20261221']
+    paths: ['.github/workflows/public-android-check.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'DavideIT/BeginnerProject' && !github.event.repository.private && github.actor == 'DavideIT' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        app: [in.playsimple.wordsearch, com.grandgames.magicsort]
+    env:
+      APP: ${{ matrix.app }}
+      API: 30
+    steps:
+      - name: Confirm hardware and validate publicly distributed signed release
+        run: |
+          set -eu
+          test -c /dev/kvm
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          export PATH="$(dirname "$tools"):$PATH"
+          python3 - <<'PY'
+          import os,re,sys,hashlib,zipfile,subprocess,urllib.parse,shutil,pathlib
+          from pathlib import Path
+          p=os.environ['APP']
+          v,cert={
+           'in.playsimple.wordsearch':('1.298.0','543dd370f6bc25b709dd70e44398e39533f139b3e5ba573ef0cbd6f36f3f6fe0'),
+           'com.grandgames.magicsort':('0.0.3702','5208b391ac089e107fe5c595d5f1ad1b1df54b5e1c6503db7a7425f2288e8f94')
+          }[p]
+          def call(*args):
+           return subprocess.check_output(args,stderr=subprocess.DEVNULL)
+          def read(url,*headers,out=None):
+           args=['curl','-q','-fsSL','--max-redirs','4','--proto','=https','--proto-redir','=https','--max-time','125','--max-filesize','450000000']
+           for h in headers:args+=['-H',h]
+           if out:args+=['-o',out]
+           return call(*args,url)
+          def verify():
+           target=Path('parts')
+           shutil.rmtree(target,ignore_errors=True)
+           target.mkdir()
+           with zipfile.ZipFile('bundle') as z:
+            names=[n for n in z.namelist() if n.endswith('.apk')]
+            assert 0<len(names)<100 and sum(z.getinfo(n).file_size for n in names)<650000000
+            if 'AndroidManifest.xml' in z.namelist():raise ValueError()
+            for i,name in enumerate(names):
+             assert re.fullmatch(r'[a-zA-Z0-9._-]+\.apk',name)
+             f=target/name
+             with z.open(name) as a, f.open('wb') as b:shutil.copyfileobj(a,b)
+             info=call('aapt','dump','badging',str(f)).decode(errors='replace').splitlines()[0]
+             assert "name='"+p+"'" in info and ("versionCode='"+('298' if p.startswith('in.') else '3702')+"'") in info
+             report=call('apksigner','verify','--min-sdk-version','30','--print-certs',str(f)).decode()
+             assert re.findall('Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]+)',report)==[cert]
+            assert (target/(p+'.apk')).exists() or (target/'base.apk').exists()
+           print('VERIFIED',v,len(names),flush=True)
+          def urls():
+           for abi in ('armeabi-v7a','arm64-v8a,armeabi-v7a,armeabi,x86,x86_64'):
+            try:
+             data=read('https://api.pureapk.com/m/v3/cms/app_version?hl=en-US&package_name='+p,'x-cv: 3172501','x-sv: 29','x-abis: '+abi,'x-gp: 1')
+             print('CATALOG',len(data),flush=True)
+             m=re.search(rb'[^0-9]'+re.escape(v.encode())+rb':.*?X?APKJ..(https://[-a-zA-Z0-9()@:%_+.~#?&//=]+)',data,re.S)
+             if not m:m=re.search(rb'X?APKJ..(https://[-a-zA-Z0-9()@:%_+.~#?&//=]+)',data,re.S)
+             if m:
+              link=m[1].decode()
+              if (urllib.parse.urlsplit(link).hostname or '').endswith(('.apkpure.com','.apkpure.net','.pureapk.com','.winudf.com','.apkpure.org')):yield link
+            except subprocess.CalledProcessError as e:print('CATALOG_ERROR',e.returncode,flush=True)
+           yield 'https://d.apkpure.com/b/XAPK/'+p+'?versionCode='+('298' if p.startswith('in.') else '3702')
+           yield 'https://d.apkpure.com/b/XAPK/'+p+'?version=latest'
+          if __name__=='__main__':
+           seen=set()
+           for link in urls():
+            if link in seen:continue
+            seen.add(link)
+            try:
+             read(link,out='bundle')
+             print('BYTES',Path('bundle').stat().st_size,flush=True)
+             verify()
+             break
+            except subprocess.CalledProcessError as e:print('SOURCE_FAILURE',e.returncode,flush=True)
+            except Exception as e:print('REJECTED',type(e).__name__,sys.exc_info()[-1].tb_next.tb_lineno,flush=True)
+           else:sys.exit('NO_VERIFIED_PUBLIC_INPUT')
+          PY
+      - name: Observe application on fresh accelerated device
+        run: |
+          set -euo pipefail
+          exec 3>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          img="system-images;android-$API;google_apis;x86_64"
+          sdkmanager --install "$img" emulator | tail -c 320
+          emulator -accel-check
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
+          test -f "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/test.avd" "$API" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          emulator -list-avds | grep -w test
+          adb start-server
+          echo KVM_READY >&3
+          env -i HOME="$HOME" PATH="$PATH" ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" emulator -avd test -accel on -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
+          trap 'adb emu kill || true; kill "$emupid" || true; wait "$emupid" || true' EXIT
+          emupid=$!
+          sleep 6
+          kill -0 "$emupid"
+          timeout 100 adb wait-for-device
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb shell getprop ro.product.cpu.abilist
+          adb shell getprop ro.dalvik.vm.native.bridge
+          python3 -u - <<'PY'
+          import os,subprocess,time,json,re,pathlib,hashlib
+          from pathlib import Path
+          p=os.environ['APP']
+          def adb(*args,timeout=60):
+           return subprocess.check_output(['adb','-s','emulator-5554',*map(str,args)],timeout=timeout,stderr=subprocess.STDOUT)
+          def shell(*args):return adb('shell',*args).decode(errors='replace').strip()
+          assert shell('getprop','ro.kernel.qemu')=='1' and not shell('pm','list','packages','-3')
+          print('INSTALLING',flush=True)
+          files=sorted(Path('parts').glob('*.apk'),key=lambda f:f.name not in ['base.apk',p+'.apk'])
+          assert b'Success' in adb('install-multiple',*files,timeout=180)
+          assert 'versionName='+('1.298.0' if p.startswith('in.') else '0.0.3702') in shell('dumpsys','package',p)
+          activity=shell('cmd','package','resolve-activity','--brief','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER',p).splitlines()[-1]
+          assert re.fullmatch(re.escape(p)+r'/[\w.$]+',activity)
+          dest=Path('shots');dest.mkdir()
+          meta={'package':p,'events':[],'capture':'public Android app, fresh profile, no account'}
+          rec=subprocess.Popen(['adb','-s','emulator-5554','shell','screenrecord','--bit-rate','1800000','--time-limit','85','/sdcard/start.mp4'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          start=time.monotonic()
+          def later(t):time.sleep(max(0,start+t-time.monotonic()))
+          def focus():return any(p+'/' in l for l in shell('dumpsys','activity','activities').splitlines() if 'ResumedActivity' in l)
+          def save(t):
+           a=focus()
+           print('TIME',t,'FOREGROUND',a,flush=True)
+           if not a:return
+           b=adb('exec-out','screencap','-p')
+           assert b.startswith(b'\x89PNG')
+           (dest/f'{t:03}.png').write_bytes(b)
+           meta['events'].append(dict(t=time.monotonic()-start,frame=t,sha=hashlib.sha256(b).hexdigest()))
+          def act(t,*args):
+           later(t)
+           if focus():
+            meta['events'].append(dict(t=time.monotonic()-start,input=args))
+            shell('input',*args)
+          try:
+           later(1)
+           assert 'Status: ok' in shell('am','start','-W','-n',activity)
+           for t in (6,15,28,40,52,68,82):
+            later(t)
+            save(t)
+          finally:
+           meta['exit']=rec.wait(timeout=100)
+           if meta['exit']==0:
+            adb('pull','/sdcard/start.mp4',str(dest/'startup.mp4'))
+           (dest/'events.json').write_text(json.dumps(meta))
+          assert (dest/'startup.mp4').stat().st_size>10000
+          print('FIRST_CAPTURE_READY')
+          PY
+      - name: Encrypt test recordings with recipient public key
+        if: always() && !cancelled()
+        run: |
+          test -d shots || exit 0
+          /usr/bin/python3 - <<'PY'
+          from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey,X25519PublicKey
+          from cryptography.hazmat.primitives import serialization as s,hashes
+          from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          import os,zipfile,io,pathlib
+          b=io.BytesIO()
+          with zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED) as z:
+           for f in sorted(pathlib.Path('shots').iterdir()):
+            if f.suffix in ('.png','.mp4','.json') and f.is_file() and not f.is_symlink():z.write(f,f.name)
+          assert len(b.getvalue())>256
+          pub=X25519PublicKey.from_public_bytes(bytes.fromhex('ddd00cc6224a9cf5fa6a1f282f76c009900259038d43c9687d35fd67f1ac0c5d'))
+          e=X25519PrivateKey.generate()
+          h=e.public_key().public_bytes(s.Encoding.Raw,s.PublicFormat.Raw)
+          k=HKDF(algorithm=hashes.SHA256(),length=32,salt=None,info=b'qa-film-v1').derive(e.exchange(pub))
+          nonce=os.urandom(12)
+          open('film.sealed','wb').write(h+nonce+AESGCM(k).encrypt(nonce,b.getvalue(),h))
+          PY
+      - name: Transfer only encrypted recording
+        if: always() && !cancelled() && hashFiles('film.sealed') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: film-${{ matrix.app }}
+          path: film.sealed
+          retention-days: 1
+          compression-level: 0
+      - name: Remove temporary downloads and device
+        if: always()
+        run: rm -rf bundle parts shots film.sealed "$RUNNER_TEMP/avd" /tmp/emu.log

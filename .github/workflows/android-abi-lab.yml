@@ -3,10 +3,10 @@ on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
-concurrency: android-lab-${{ github.event.head_commit.message == 'Preview six Godot scenes' && 'preview' || 'device' }}
+concurrency: android-lab-${{ startsWith(github.event.head_commit.message, 'Preview ') && 'preview' || github.event.head_commit.message == 'Test Godot scenes' && 'functional' || github.event.head_commit.message == 'Run native Android stability' && 'native' || 'device' }}
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -986,7 +986,7 @@ jobs:
           echo 'Two clean starts and two foreground resumes passed on native ARM64.' >> "$GITHUB_STEP_SUMMARY"
 
   preview:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && (github.event.head_commit.message == 'Preview six Godot scenes' || github.event.head_commit.message == 'Verify Block comparison')
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && (contains(fromJSON('["Preview six Godot scenes","Preview Block tutorial","Preview Word tutorial","Verify Block comparison"]'),github.event.head_commit.message))
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 6
@@ -994,13 +994,7 @@ jobs:
       max-parallel: 6
       fail-fast: false
       matrix:
-        include:
-          - {slot: 1, api: 35}
-          - {slot: 3, api: 35}
-          - {slot: 4, api: 35}
-          - {slot: 5, api: 30}
-          - {slot: 6, api: 30}
-          - {slot: 8, api: 35}
+        include: ${{ fromJSON(github.event.head_commit.message == 'Preview Block tutorial' && '[{"slot":1,"api":35}]' || github.event.head_commit.message == 'Preview Word tutorial' && '[{"slot":5,"api":30}]' || '[{"slot":1,"api":35},{"slot":3,"api":35},{"slot":4,"api":35},{"slot":5,"api":30},{"slot":6,"api":30},{"slot":8,"api":35}]') }}
     steps:
       - name: Fetch and verify a single isolated input
         env:

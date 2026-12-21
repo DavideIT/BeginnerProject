@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: [com.grandgames.magicsort]
+        pkg: [in.playsimple.wordsearch]
     env:
       PKG: ${{ matrix.pkg }}
     steps:
@@ -55,7 +55,7 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
           adb start-server
           trap 'tail -20 /tmp/emu.log' EXIT
-          emulator -no-audio -memory 3072 -avd test -no-window -no-snapshot -gpu swiftshader -feature -Vulkan -no-boot-anim > /tmp/emu.log 2>&1 &
+          emulator -no-audio -memory 3072 -avd test -no-window -no-snapshot -gpu swiftshader  -no-boot-anim > /tmp/emu.log 2>&1 &
           sleep 8
           kill -0 $! || exit 1
           timeout 70 adb wait-for-device
@@ -65,6 +65,7 @@ jobs:
           adb shell svc data disable
           adb install-multiple *.apk
           mkdir evidence
+          sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq tesseract-ocr >/dev/null
           python -m pip install -q Pillow
           adb logcat -c
           adb shell getprop ro.product.cpu.abilist
@@ -85,15 +86,42 @@ jobs:
            p.wait()
            adb('pull','/sdcard/play.mp4','evidence/play.mp4')
           def focus():return os.environ['PKG'] in next((l for l in adb('shell','dumpsys','window').decode(errors='ignore').splitlines() if 'mCurrentFocus=' in l),'')
-          time.sleep(10)
-          shot('a')
-          time.sleep(30)
-          shot('b')
-          p=record(70)
-          time.sleep(30)
-          shot('c')
-          time.sleep(35)
-          shot('d')
+          import io, re
+          def has_button(im):
+           if im.size!=(720,1280):return False
+           rgb=im.crop((224,748,496,800))
+           return sum(g>130 and g>r*1.35 and b<100 for r,g,b in rgb.getdata())>.58*rgb.width*rgb.height and all(min(im.getpixel((x,693)))>205 for x in [130,530])
+          def plain(im):
+           buf=io.BytesIO()
+           im.save(buf,'PNG')
+           return sp.run(['tesseract','stdin','stdout','--psm','6'],input=buf.getvalue(),capture_output=True).stdout.decode(errors='ignore').lower()
+          def stable():
+           for j in range(25):
+            time.sleep(3)
+            if not focus():continue
+            im=Image.open(io.BytesIO(adb('exec-out','screencap','-p'))).convert('RGB')
+            if has_button(im) and 'privacy' in plain(im.crop((70,520,650,732))):
+             time.sleep(.8)
+             if focus() and has_button(shot('consent')):return True
+           return False
+          if not stable():
+           shot('blocked')
+           raise RuntimeError('No verified consent prompt')
+          adb('shell','input','tap',360,776)
+          time.sleep(4)
+          p=record(24)
+          time.sleep(2)
+          t=time.monotonic()
+          moves=[]
+          for j,(x,y,u,v) in enumerate([(143,862,574,862),(143,862,574,862)]):
+           im=shot('board'+str(j))
+           if not focus() or has_button(im):break
+           if j>0:break
+           moves.append([time.monotonic()-t+2,x,y,u,v])
+           adb('shell','input','swipe',x,y,u,v,720)
+           time.sleep(3)
+          shot('end')
+          Path('evidence/moves.json').write_text(json.dumps(moves))
           finish(p)
           PY
           adb shell dumpsys window | grep -m 2 'mCurrentFocus' || true
@@ -101,6 +129,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: capture-{{ matrix.pkg }}
+          name: capture-android
           path: evidence
           retention-days: 1

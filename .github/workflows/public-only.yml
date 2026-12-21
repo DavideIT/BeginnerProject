@@ -48,28 +48,69 @@ jobs:
           if 'wordsearch' in pkg:
            import msgpack
            for n in z.namelist():
-            if 'puzzles/en/' not in n:continue
-            raw=z.read(n)
-            try:
-             d=msgpack.unpackb(raw,raw=False,strict_map_key=False)
-             print('METRIC',n.split('/')[-1],len(d),repr(d)[:255])
-            except Exception as e:print('DIAG',str(e)[:90],raw[:18])
+            if 'puzzles/en/' in n:
+             d=msgpack.unpackb(z.read(n),raw=False,strict_map_key=False)
+             print('METRIC',n.split('/')[-1],len(d[0]),collections.Counter((i['c'],i['r'])for i in d[0]).most_common(4))
+            if n.endswith('1_IT.webp') or n.endswith("lato/Lato-Bold.ttf"):
+             open(n.split('/')[-1],'wb').write(z.read(n))
+            if 'sounds/' in n and re.search('letter|select|word_|swipe|finish|win_',n):print('DIAG',n.split('/')[-1])
           else:
            import UnityPy
            count=collections.Counter()
            found=[]
-           for n in z.namelist():
-            if not re.search(r'/Data/[a-f0-9]{32}$',n):continue
+           paths=[n for n in z.namelist() if '/Data/' in n and '/' not in n.split('/Data/')[1] and not re.search(r'\.split[1-9]',n)]
+           print('DIAG',list(n.split('/')[-1] for n in paths if not re.search(r'[a-f0-9]{32}',n))[:36])
+           print('DIAG',collections.Counter(z.open(n).read(4).hex() for n in paths).most_common(6))
+           for n in paths:
+            if not (n.endswith('.split0') or n.endswith('.assets') or 'level' in n or n.endswith('globalgamemanagers')):continue
             raw=z.read(n)
-            if raw[:7]!=b'UnityFS':continue
+            if n.endswith('.split0'):
+             i=1
+             while n[:-1]+str(i) in z.namelist():
+              raw+=z.read(n[:-1]+str(i));i+=1
             try:
              env=UnityPy.load(raw)
              for obj in env.objects:
               typ=obj.type.name;count[typ]+=1
               if typ=='TextAsset':
-               t=obj.read()
-               found.append((len(t.m_Script),t.m_Name,repr(t.m_Script[:56])))
+               t=obj.read();found.append((len(t.m_Script),t.m_Name))
             except Exception:count['error']+=1
-           print('METRIC',count.most_common(12))
+           print('METRIC',count.most_common(14))
            for row in sorted(found,reverse=True)[:12]:print('DIAG',row)
           PY
+      - if: matrix.pkg == 'in.playsimple.wordsearch'
+        run: |
+          cat > qa.crt <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIID+zCCAmOgAwIBAgIUehFR0kA+IYGCSG/8NX7tivUSmcowDQYJKoZIhvcNAQEL
+          BQAwDTELMAkGA1UEAwwCcWEwHhcNMjYxMjIxMTUxOTM4WhcNMjYxMjIyMTUxOTM4
+          WjANMQswCQYDVQQDDAJxYTCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGB
+          ALLC1oN+G6aR2H8H5lKV0YqqPrOVAnFL/LXxUfDs5u3rxP11BzIIcdMV/Halk1mJ
+          2d/YmLMgUzVH4jmLEtxXHFcS+3rlk63XLGMXmHG8G7gomdo95HThYFa3SRfvcqvH
+          qwRe8Hu/HTOX9CSkvvqozJfvuUcwnt5uDnuouTAuVTB1fv7ofgETNmGqEgLqxeNZ
+          UTHEd8gUPcbThAXXiTaY9snoVMg60Af036GtFKnLubQJ8f/4UGuPrTett18QYI7k
+          IukgFErmIQs8gUJB6lZRu1jfXdsgPu15uPgIpUldv6fvp8whBWh5bxtwBk7qcEr7
+          xJh5LdG8/Rc/LxtGVgDqiitbgP9hiBvOaM3jtPjxQiQH6bSkDK+rjJ11wP04m5pq
+          +1mVAcUjVjQcYpbL1BcBF4jh4tqYLa3dmoVi+VrdvLQPybZl0HL3L2EOGoPoZSoH
+          03A5t3AdsgQTM3kyj1LP6aHC+zpLMpuOlifTe82inPVHOHf+VL2aqRUW919Hb0IK
+          SwIDAQABo1MwUTAdBgNVHQ4EFgQUelAw/eSVS+HdmzuY0aToX4Yu4yAwHwYDVR0j
+          BBgwFoAUelAw/eSVS+HdmzuY0aToX4Yu4yAwDwYDVR0TAQH/BAUwAwEB/zANBgkq
+          hkiG9w0BAQsFAAOCAYEAl2JPjIwplMu/L0p61fEg0UZk5WZaZzyLJybtKd+gGAXR
+          6TtUJBHCltQMAFKmD/xBfhsq3/d1nj8ynOFFCSlSwvayli7kdQnuwcE8ZNSOJ0Cl
+          UUR7B4ANuuXeq2epvwNXv1frr0UZe/hiOBJMANCMWG0min3wTOtxnCDET0bzMuRn
+          pvInDHSP98MtThqkOmww5WqioqjeYw+h5pwSOYIoWxZ5/It3OQ2XC4xdTMOWCarV
+          dzQy6hlRpm8ap/+gn97tGh8jpc93f6PSjapFNM4nNyrAwvjzMzfCMUJRRzC4WP6M
+          LSpiEFDe5avApaMbUZtBq6zHsiidqoybYE29qaLiBApRiincUcVo7xpWE/OgkonR
+          +/Roiq+jP1pqsQP3QbS52gkCE2xZ/hr9yNRAydmqUU+3M+UGFqsWv0gcnebEnV/I
+          cdvZiuEoknh890tij3E4LExtYU6+GkYt8Nk9kOOSiWDsIGdW7p5QzVl6beuXIsHw
+          JOeILwFpr3NhN3JSh7H2
+          -----END CERTIFICATE-----
+          CERT
+          zip -q theme.zip 1_IT.webp Lato-Bold.ttf
+          openssl cms -encrypt -binary -aes-256-cbc -in theme.zip -outform DER -out theme.bin qa.crt
+      - uses: actions/upload-artifact@v4
+        if: matrix.pkg == 'in.playsimple.wordsearch'
+        with:
+          name: theme
+          path: theme.bin
+          retention-days: 1

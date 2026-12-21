@@ -1,0 +1,16 @@
+name: Isolated measurement
+on:
+  push:
+    branches: [qa/native-l4-r10]
+    paths: [.github/workflows/qa-private-film.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  verify:
+    uses: DavideIT/BeginnerProject/.github/workflows/game-native.yml@9888150b269802a12412726fdd1c11c6032e5e28
+    with:
+      jobs: '[{"id":"rings","role":"native32","host":"ubuntu-24.04-arm"},{"id":"gogo","role":"native64","host":"ubuntu-24.04-arm"}]'
+      toolkit: 9888150b269802a12412726fdd1c11c6032e5e28
+      sender: 4b983e8efddd67aeae90f2e2a788b6e18bf5b6a2fe3f3974492846537c2ad70d
+# 1797848780100

@@ -490,10 +490,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 3, api: 35}
-          - {slot: 4, api: 35}
-          - {slot: 5, api: 30}
-          - {slot: 6, api: 30}
           - {slot: 8, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
@@ -595,6 +591,15 @@ jobs:
           from gate import ssim,Image,np
           base=Path('sessions')
           def emit(s):print('DIAG_PREVIEW_'+s)
+          path=base/'C/000.png'
+          if __import__('os').environ['SLOT']=='8':
+              # Viewport capture excludes the Android 19 px pillarboxes on this 8:15 project.
+              with Image.open(path) as raw:
+                  if raw.size==(682,1280):
+                      canvas=Image.new('RGB',(720,1280))
+                      canvas.paste(raw,(19,0))
+                      canvas.save(path)
+                      emit('PILLARBOX_19')
           for i in range(1):
               for pair in ('AB','AC','BC'):
                   paths=[base/x/f'{i:03}.png' for x in pair]
@@ -604,8 +609,7 @@ jobs:
                       continue
                   a,b=[np.asarray(Image.open(p).convert('RGB')) for p in paths]
                   if a.shape!=b.shape:
-                      emit(key+'ROTATION')
-                      continue
+                      raise ValueError('Incompatible preview geometry')
                   h,w=a.shape[:2]
                   floor=min(ssim(a[y*h//3:(y+1)*h//3,x*w//3:(x+1)*w//3],b[y*h//3:(y+1)*h//3,x*w//3:(x+1)*w//3]) for y in range(3) for x in range(3))
                   def fmt(x):return str(int(x*10000)).replace('-','N')

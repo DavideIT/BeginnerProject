@@ -3,10 +3,10 @@ on:
   push:
     branches: ['qa/android-abi-lab-20261220']
 permissions: {}
-concurrency: android-compare-b7006b81
+concurrency: android-isolated-launch
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Assess Godot changes b7006b81' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -23,7 +23,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
+          ref='b7006b8108d8192afc753350163dde93540ec28d'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -103,7 +103,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
+          ref='b7006b8108d8192afc753350163dde93540ec28d'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -291,7 +291,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
+          ref='b7006b8108d8192afc753350163dde93540ec28d'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -460,7 +460,7 @@ jobs:
                   raw=path.read_bytes()
                   check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
                   files[group+'/'+path.name]=raw
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'1676a1d60193f98ebc7485c5b5a701d935926a34','scope':'candidate repeatability only','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'b7006b8108d8192afc753350163dde93540ec28d','scope':'candidate repeatability only','states':['startup','resume'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
@@ -481,7 +481,7 @@ jobs:
 
           PY
   comparison:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Assess Godot changes b7006b81'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Assess five Android boards'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 24
@@ -490,7 +490,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {slot: 3, api: 35}
+          - {slot: 4, api: 35}
           - {slot: 5, api: 30}
+          - {slot: 6, api: 30}
+          - {slot: 8, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
         env:

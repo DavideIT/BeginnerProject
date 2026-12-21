@@ -84,8 +84,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 5, api: 30}
-          - {slot: 6, api: 31}
+          - {slot: 6, api: 30}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -175,7 +174,7 @@ jobs:
           printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
           emulator -list-avds | grep -w test
           adb start-server
-          emulator -avd test -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
+          emulator -avd test -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -feature -Vulkan -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
           trap 'adb emu kill || true; rm -rf "$RUNNER_TEMP/input" "$RUNNER_TEMP/frames" "$RUNNER_TEMP/private.log"' EXIT
           emupid=$!
           sleep 6

@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: [in.playsimple.wordsearch, com.grandgames.magicsort]
+        pkg: [com.grandgames.magicsort]
     env:
       PKG: ${{ matrix.pkg }}
     steps:
@@ -75,7 +75,11 @@ jobs:
               meta[kind]+=[str(x) for x,y in o.read().m_Container];continue
              name=o.peek_name() or ''
              if name and (kind!='GameObject' or re.search('level|bottle|sort|tube',name,re.I)):meta[kind].append(name)
-             if not interesting.search(name):continue
+             if kind=='TextAsset' and (re.search(r'difficulty|levelcatalog|LevelsConfigv2|^BELevelConfig',name,re.I)):
+              dest=re.sub('[^a-zA-Z0-9_-]','_',name)[:100]
+              (out/(dest+'.dat')).write_bytes(o.read().m_Script.encode('utf8','surrogateescape'))
+             if kind=='Font' and name=='Roboto-Bold':(out/'Roboto-Bold.ttf').write_bytes(bytes(o.read().m_FontData))
+             if not re.match(r'^p_(short|long|medium)|^sfx_(Hat|Box|LvChange)|^ui-click|^icon_coin|^icon_setting|^icon_undo|^icon_shuffle',name,re.I):continue
              dest=re.sub('[^a-zA-Z0-9_-]','_',name)[:80]+'_'+str(o.path_id)
              if kind in ('Sprite','Texture2D'):
               im=o.read().image

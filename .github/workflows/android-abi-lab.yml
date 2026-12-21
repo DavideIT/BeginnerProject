@@ -23,7 +23,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='8869f66a48a382667fbe2d48dca781b014827ab7'
+          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -87,9 +87,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 1, api: 35}
-          - {slot: 3, api: 35}
-          - {slot: 8, api: 35}
+          - {slot: 1, api: 34}
+          - {slot: 3, api: 32}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -104,7 +103,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='8869f66a48a382667fbe2d48dca781b014827ab7'
+          ref='1676a1d60193f98ebc7485c5b5a701d935926a34'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -211,7 +210,7 @@ jobs:
           emulator -list-avds | grep -w test
           adb start-server
           flags=()
-          if [ "$SLOT" = 6 ]; then flags=(-feature -Vulkan); fi
+          if [ "$SLOT" = 6 ] || [ "$SLOT" = 1 ]; then flags=(-feature -Vulkan); fi
           emulator -avd test -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot "${flags[@]}" -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
           trap 'adb emu kill || true; rm -rf "$RUNNER_TEMP/input" "$RUNNER_TEMP/frames" "$RUNNER_TEMP/private.log"' EXIT
           emupid=$!

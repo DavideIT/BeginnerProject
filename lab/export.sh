@@ -68,7 +68,7 @@ if ./godot --headless --verbose --path project --export-debug Android "$work/uns
 else
     echo "DIAG_EXIT_$?" >&3
     for s in keystore template SDK 'Java' 'parse error' apksigner 'build-tools' 'missing' 'invalid' 'gradle' 'path' 'permission' 'no space' 'zip' 'preset' 'not found' 'arm64' 'signing' 'debug' 'identifier' 'library' 'failed' 'architecture' 'renderer' 'texture' 'compression'; do
-        if grep -iE 'error|fail|invalid|missing|cannot|must |could not|please|not found' export.log | grep -i "$s" >/dev/null; then echo "DIAG_EXPORT_${s//[ -]/_}" | tr '[:lower:]' '[:upper:]' >&3; fi
+        if grep -iEA8 'error|fail|invalid|missing|cannot|must |could not|please|not found' export.log | grep -i "$s" >/dev/null; then echo "DIAG_EXPORT_${s//[ -]/_}" | tr '[:lower:]' '[:upper:]' >&3; fi
     done
     grep -oE '[a-z_]+\.cpp:[0-9]+' export.log |grep -E '^(export_plugin|editor_export_platform|editor_node|editor_export|editor_settings|export)\.cpp:' |sed -E 's/.*:/DIAG_CPP_/'|sort -u >&3 || true
     exit 1

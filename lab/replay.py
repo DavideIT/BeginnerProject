@@ -49,7 +49,9 @@ def action(pkg,a):
     elif op in ('tap','swipe'):
         coords=a['xy']
         require(len(coords)==(2 if op=='tap' else 4) and all(0<=c<1 for c in coords),'INPUT')
-        pixels=[int(c*(720 if i%2==0 else 1280)) for i,c in enumerate(coords)]
+        _,im=frame()
+        h,w=im.shape[:2]
+        pixels=[int(c*(w if i%2==0 else h)) for i,c in enumerate(coords)]
         if op=='swipe':
             require(1<=a['duration_ms']<=5000,'DURATION')
             pixels.append(int(a['duration_ms']))
@@ -109,7 +111,11 @@ def trial():
             continue
         score=ssim(a,b)
         emit('REPEAT_%d_%05d'%(i,max(0,int(10000*score))))
-        if score>=.95 and paths[2].is_file():
+        h,w=a.shape[:2]
+        boxes=[(slice(y*h//3,(y+1)*h//3),slice(x*w//3,(x+1)*w//3)) for y in range(3) for x in range(3)]
+        floor=min(ssim(a[box],b[box]) for box in boxes)
+        emit('GRID_%d_%05d'%(i,max(0,int(10000*floor))))
+        if min(score,floor)>=.95 and paths[2].is_file():
             c=np.asarray(Image.open(paths[2]).convert('RGB'))
             if c.shape!=a.shape:
                 emit('ORIENTATION')

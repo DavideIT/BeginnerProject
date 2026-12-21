@@ -23,7 +23,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='6180739fc50ea30711ac97e2a99c235299cb3d61'
+          ref='8869f66a48a382667fbe2d48dca781b014827ab7'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -45,6 +45,9 @@ jobs:
               (dst/package).mkdir()
               (dst/name).write_bytes(raw)
               (dst/'probe.py').write_bytes(data)
+              store=get('android-qa/device/store_evidence.py')
+              if hashlib.sha256(store).hexdigest()!='bb8f360aa70758187c3ab3b7862e19121ce2b322eb7822fa5aeb24555ef33906':raise ValueError()
+              (dst.parent/'archive.py').write_bytes(store)
               from urllib.parse import quote
               folder=rows[slot-1]['godot_project']
               if not re.fullmatch('android-qa/[a-z]+',folder): raise ValueError()
@@ -84,7 +87,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 6, api: 30}
+          - {slot: 1, api: 35}
+          - {slot: 3, api: 35}
+          - {slot: 4, api: 35}
+          - {slot: 5, api: 30}
+          - {slot: 8, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -99,7 +106,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='6180739fc50ea30711ac97e2a99c235299cb3d61'
+          ref='8869f66a48a382667fbe2d48dca781b014827ab7'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -121,6 +128,9 @@ jobs:
               (dst/package).mkdir()
               (dst/name).write_bytes(raw)
               (dst/'probe.py').write_bytes(data)
+              store=get('android-qa/device/store_evidence.py')
+              if hashlib.sha256(store).hexdigest()!='bb8f360aa70758187c3ab3b7862e19121ce2b322eb7822fa5aeb24555ef33906':raise ValueError()
+              (dst.parent/'archive.py').write_bytes(store)
               from urllib.parse import quote
               folder=rows[slot-1]['godot_project']
               if not re.fullmatch('android-qa/[a-z]+',folder): raise ValueError()
@@ -150,7 +160,7 @@ jobs:
           except Exception:sys.exit('PROBE_INTEGRITY')
           print('Read check passed')
           PY
-      - name: Android foreground and screenshots
+      - name: Build, align and verify Android package
         shell: bash
         env:
           SLOT: ${{ matrix.slot }}
@@ -174,6 +184,22 @@ jobs:
           sudo apt-get install -y python3-scipy python3-pil
           phase=EXPORT
           bash "$src/export.sh" "$src/project" "$PWD/test.apk"
+      - name: Boot, install and replay Android actions
+        shell: bash
+        env:
+          SLOT: ${{ matrix.slot }}
+          API: ${{ matrix.api }}
+        run: |
+          set -eu
+          exec 3>&1
+          phase=BOOT
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/private.log" 2>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          src="$RUNNER_TEMP/input"
+          cd "$RUNNER_TEMP"
           phase=BOOT
           img="system-images;android-$API;google_apis;x86_64"
           sdkmanager --install "$img" emulator | tail -c 320
@@ -224,3 +250,16 @@ jobs:
           }
           grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3
 
+
+      - name: Optional isolated private evidence
+        if: always() && github.actor == 'DavideIT' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220'
+        env:
+          CAPTURE_WRITE: ${{ secrets.QA_CAPTURE_WRITE }}
+          SLOT: ${{ matrix.slot }}
+        shell: bash
+        run: |
+          set -eu
+          if [ -z "$CAPTURE_WRITE" ]; then echo PROBE_ARCHIVE_UNCONFIGURED; exit 0; fi
+          if [ ! -d "$RUNNER_TEMP/sessions" ]; then exit 0; fi
+          echo "bb8f360aa70758187c3ab3b7862e19121ce2b322eb7822fa5aeb24555ef33906  $RUNNER_TEMP/archive.py" | sha256sum --status -c
+          /usr/bin/python3 -I "$RUNNER_TEMP/archive.py"

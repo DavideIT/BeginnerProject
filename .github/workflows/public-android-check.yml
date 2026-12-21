@@ -13,16 +13,17 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix:
-        app: [com.grandgames.magicsort]
-        api: [30, 33]
+        app: [in.playsimple.wordsearch]
     env:
       APP: ${{ matrix.app }}
-      API: ${{ matrix.api }}
+      API: 30
     steps:
       - name: Confirm hardware and validate publicly distributed signed release
         run: |
           set -eu
           test -c /dev/kvm
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr imagemagick >/dev/null
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           export PATH="$ANDROID_HOME/build-tools/35.0.0:$(dirname "$tools"):$PATH"
           python3 - <<'PY'
@@ -111,7 +112,7 @@ jobs:
           emulator -list-avds | grep -w test
           adb start-server
           echo KVM_READY >&3
-          env -i HOME="$HOME" PATH="$PATH" ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" emulator -feature -Vulkan -avd test -accel on -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
+          env -i HOME="$HOME" PATH="$PATH" ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" emulator -avd test -accel on -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
           trap 'adb emu kill || true; kill "$emupid" || true; wait "$emupid" || true' EXIT
           emupid=$!
           sleep 6
@@ -139,14 +140,14 @@ jobs:
           assert re.fullmatch(re.escape(p)+r'/[\w.$]+',activity)
           dest=Path('shots');dest.mkdir()
           meta={'package':p,'events':[],'capture':'public Android app, fresh profile, no account'}
-          rec=subprocess.Popen(['adb','-s','emulator-5554','shell','screenrecord','--bit-rate','1800000','--time-limit','85','/sdcard/start.mp4'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          rec=subprocess.Popen(['adb','-s','emulator-5554','shell','screenrecord','--bit-rate','1800000','--time-limit','110','/sdcard/start.mp4'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
           start=time.monotonic()
           def later(t):time.sleep(max(0,start+t-time.monotonic()))
           def focus():return any(p+'/' in l for l in shell('dumpsys','activity','activities').splitlines() if 'ResumedActivity' in l)
           def save(t):
            a=focus()
            print('TIME',t,'FOREGROUND',a,flush=True)
-           if not a and t>20:return
+           if not a:return
            b=adb('exec-out','screencap','-p')
            assert b.startswith(b'\x89PNG')
            (dest/f'{t:03}.png').write_bytes(b)
@@ -156,23 +157,39 @@ jobs:
            if focus():
             meta['events'].append(dict(t=time.monotonic()-start,input=args))
             shell('input',*args)
+          def shot(t):
+           later(t)
+           save(t)
+           return dest/f'{t:03}.png'
+          def read(img,region,mode='6',th='75%'):
+           b=subprocess.check_output(['convert',str(img),'-crop',region,'+repage','-resize','180%','-colorspace','gray','-threshold',th,'png:-'])
+           return subprocess.run(['tesseract','stdin','stdout','--psm',mode],input=b,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL).stdout.decode().lower()
           try:
            later(1)
            shell('am','start','-n',activity)
-           for t in (6,15,28,40,52,68,82):
-            later(t)
-            save(t)
+           accepted=False
+           for t in (15,23,31,40,52,66,79):
+            f=shot(t)
+            if not f.exists():continue
+            body=read(f,'500x219+110+520')
+            button=read(f,'280x55+220+750','7','90%')
+            if all(k in body for k in ('privacy policy','terms of service','over 16 years')) and 'yes' in button and 'accept' in button:
+             act(t,'tap',360,778)
+             accepted=True
+             break
+           if accepted:
+            base=int(time.monotonic()-start)+5
+            for dt in (0,5,11,17,25,32,41,49,56):
+             f=shot(base+dt)
+             if not f.exists():break
+             words=read(f,'560x76+80+300','7','60%')
+             if dt in (0,11,25) and 'play' in words:
+              act(base+dt+1,'swipe',166,866,550,866,940)
           finally:
-           meta['exit']=rec.wait(timeout=100)
-           logs=shell('logcat','-d','-t','3000','Unity:I','AndroidRuntime:E','libc:E','DEBUG:E','EGL_emulation:E','*:S').splitlines()
-           meta['engine']=[l[:220] for l in logs if any(x in l.lower() for x in ['vulkan','fatal','signal','unity','graphics','error','gles','exception','nativebridge'])][-70:]
-           meta['pid']=shell('pidof '+p+' || true')
-           meta['cpu']=shell('dumpsys cpuinfo | grep '+p+' | head -2 || true')
-           if meta['exit']==0:
-            adb('pull','/sdcard/start.mp4',str(dest/'startup.mp4'))
+           meta['exit']=rec.wait(timeout=155)
+           if meta['exit']==0:adb('pull','/sdcard/start.mp4',str(dest/'startup.mp4'))
            (dest/'events.json').write_text(json.dumps(meta))
           assert (dest/'startup.mp4').stat().st_size>10000
-          print('FIRST_CAPTURE_READY')
           PY
       - name: Encrypt test recordings with recipient public key
         if: always() && !cancelled()
@@ -200,7 +217,7 @@ jobs:
         if: always() && !cancelled() && hashFiles('film.sealed') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: film-${{ matrix.api }}-${{ matrix.app }}
+          name: film-${{ matrix.app }}
           path: film.sealed
           retention-days: 1
           compression-level: 0

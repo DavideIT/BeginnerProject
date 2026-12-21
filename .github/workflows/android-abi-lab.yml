@@ -13,20 +13,19 @@ jobs:
     steps:
       - name: Check protected read access
         env:
-          SOURCE: ${{ vars.APK_SOURCE }}
           READ_TOKEN: ${{ secrets.APK_READ }}
         run: |
           python3 - <<'PY'
           import os, json, hashlib, urllib.request, re, pathlib, sys
           from concurrent.futures import ThreadPoolExecutor
-          repo=os.environ['SOURCE']
+          repository_id=1478052763
           token=os.environ['READ_TOKEN']
-          if not token or not re.fullmatch(r'DavideIT/[A-Za-z0-9._-]+',repo):
-              sys.exit('Set APK_SOURCE and APK_READ in the android-lab environment')
+          if not token:
+              sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
           ref='af91434898961be420db95e5808d66ca0b658dd9'
           def get(path):
-              req=urllib.request.Request('https://api.github.com/repos/'+repo+'/contents/'+path+'?ref='+ref,
+              req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
               with urllib.request.urlopen(req,timeout=80) as r: return r.read()
           def fetch():
@@ -54,7 +53,8 @@ jobs:
                   (dst/path).write_bytes(content)
               with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(len(index['parts']))))
           try:fetch()
-          except Exception:sys.exit('Private input unavailable or integrity check failed')
+          except urllib.error.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_INTEGRITY')
           print('Read check passed')
           PY
   launch:
@@ -77,20 +77,19 @@ jobs:
       - name: Fetch and verify a single isolated input
         env:
           SLOT: ${{ matrix.slot }}
-          SOURCE: ${{ vars.APK_SOURCE }}
           READ_TOKEN: ${{ secrets.APK_READ }}
         run: |
           python3 - <<'PY'
           import os, json, hashlib, urllib.request, re, pathlib, sys
           from concurrent.futures import ThreadPoolExecutor
-          repo=os.environ['SOURCE']
+          repository_id=1478052763
           token=os.environ['READ_TOKEN']
-          if not token or not re.fullmatch(r'DavideIT/[A-Za-z0-9._-]+',repo):
-              sys.exit('Set APK_SOURCE and APK_READ in the android-lab environment')
+          if not token:
+              sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
           ref='af91434898961be420db95e5808d66ca0b658dd9'
           def get(path):
-              req=urllib.request.Request('https://api.github.com/repos/'+repo+'/contents/'+path+'?ref='+ref,
+              req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
               with urllib.request.urlopen(req,timeout=80) as r: return r.read()
           def fetch():
@@ -118,7 +117,8 @@ jobs:
                   (dst/path).write_bytes(content)
               with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(len(index['parts']))))
           try:fetch()
-          except Exception:sys.exit('Private input unavailable or integrity check failed')
+          except urllib.error.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_INTEGRITY')
           print('Read check passed')
           PY
       - name: Android foreground and screenshots
@@ -127,6 +127,9 @@ jobs:
           API: ${{ matrix.api }}
         run: |
           set -eu
+          exec 3>&1
+          phase=BOOT
+          trap 'echo "PROBE_$phase" >&3' ERR
           exec >"$RUNNER_TEMP/private.log" 2>&1
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           test -c /dev/kvm
@@ -157,5 +160,7 @@ jobs:
           adb exec-out screencap -p > screen.png
           file screen.png | grep PNG
           src="$RUNNER_TEMP/input"
+          phase=INSTALL
           python3 "$src/probe.py" "$src" "$(cat "$src/target")" --capture "$RUNNER_TEMP/frames"
+          phase=CAPTURE
           test "$(find "$RUNNER_TEMP/frames" -name '*.png' | wc -l)" = 4

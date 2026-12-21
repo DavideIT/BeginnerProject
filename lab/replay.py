@@ -1,0 +1,113 @@
+"""Replay a normalized action tape on a disposable Android emulator. Nothing is uploaded."""
+from pathlib import Path
+import json,time,hashlib,subprocess,re,sys,os
+from io import BytesIO
+from PIL import Image
+import numpy as np
+from gate import ssim
+def emit(code):
+    if re.fullmatch('[A-Z0-9_]+',code): print('DIAG_'+code,flush=True)
+def require(cond,code):
+    if not cond: raise RuntimeError(code)
+def adb(*args,raw=False):
+    p=subprocess.run(['adb','-s','emulator-5554',*map(str,args)],capture_output=True,timeout=140)
+    require(not p.returncode,'ADB')
+    return p.stdout if raw else p.stdout.decode(errors='replace').strip()
+def sh(*args):return adb('shell',*args)
+def focus(pkg):
+    return any(pkg+'/' in l and ('resumedactivity' in l.lower() or 'mresumed=' in l.lower()) for l in sh('dumpsys','activity','activities').splitlines())
+def health(pkg):
+    if not focus(pkg):
+        crash=sh('logcat','-b','crash','-d','-t','150')
+        if pkg in crash:
+            for k,v in [('UnsatisfiedLinkError','LINK'),('signal ','NATIVE'),('NullPointerException','NULL'),('SecurityException','SECURITY'),('OutOfMemoryError','OOM'),('IllegalStateException','STATE')]:
+                if k in crash: raise RuntimeError('CRASH_'+v)
+            raise RuntimeError('CRASH')
+        raise RuntimeError('FOCUS')
+def launch(pkg):
+    sh('am','start','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-f','0x10200000','-p',pkg)
+    for _ in range(25):
+        if focus(pkg):return
+        time.sleep(.6)
+    health(pkg)
+def frame():
+    data=adb('exec-out','screencap','-p',raw=True)
+    im=Image.open(BytesIO(data))
+    require(im.size==(720,1280) and im.format=='PNG','SIZE')
+    return data,np.asarray(im.convert('RGB'))
+def action(pkg,a):
+    op=a['op']
+    health(pkg)
+    if op=='resume':
+        sh('input','keyevent','KEYCODE_HOME')
+        time.sleep(3)
+        require(not focus(pkg),'PAUSE')
+        launch(pkg)
+    elif op=='restart':
+        sh('am','force-stop',pkg)
+        launch(pkg)
+    elif op in ('tap','swipe'):
+        coords=a['xy']
+        require(len(coords)==(2 if op=='tap' else 4) and all(0<=c<1 for c in coords),'INPUT')
+        pixels=[int(c*(720 if i%2==0 else 1280)) for i,c in enumerate(coords)]
+        if op=='swipe':
+            require(1<=a['duration_ms']<=5000,'DURATION')
+            pixels.append(int(a['duration_ms']))
+        sh('input',op,*pixels)
+    else:require(op=='observe','ACTION')
+def settle(pkg,seconds):
+    start=time.monotonic()
+    prior=None
+    stable=0
+    while time.monotonic()-start<seconds:
+        health(pkg)
+        data,im=frame()
+        thumb=im[::6,::6].astype(float)
+        if prior is not None and thumb.std()>5 and abs(thumb-prior).mean()<1.2:
+            stable+=1
+            if stable>=2:
+                return data,im,int((time.monotonic()-start)*1000)
+        else:stable=0
+        prior=thumb
+        time.sleep(.65)
+    raise RuntimeError('UNSTABLE')
+def replay(pkg,tape,folder):
+    folder.mkdir()
+    require('Success' in sh('pm','clear',pkg),'CLEAR')
+    sh('logcat','-c')
+    launch(pkg)
+    log=[]
+    for i,a in enumerate(tape):
+        action(pkg,a)
+        time.sleep(a.get('min_wait',1))
+        data,im,ms=settle(pkg,a.get('timeout',22))
+        health(pkg)
+        (folder/f'{i:03}.png').write_bytes(data)
+        log.append(dict(step=i,action=a,settle_ms=ms,sha256=hashlib.sha256(data).hexdigest()))
+        (folder/'events.json').write_text(json.dumps(log))
+        emit('STEP_%d'%i)
+    sh('am','force-stop',pkg)
+    return log
+def trial():
+    require(sh('getprop','ro.kernel.qemu')=='1' and os.environ.get('GITHUB_ACTIONS')=='true','ENV')
+    pkg,other=sys.argv[1:3]
+    for name in (pkg,other):require(re.fullmatch(r'[a-zA-Z0-9_.]+',name),'NAME')
+    tape=[dict(op='observe',min_wait=36,timeout=45),dict(op='resume',min_wait=8)]
+    base=Path('sessions')
+    base.mkdir()
+    for tag,name in [('A',pkg),('B',pkg),('C',other)]:
+        emit(tag+'_START')
+        try: replay(name,tape,base/tag)
+        except RuntimeError as err:emit(tag+'_'+str(err))
+        except Exception:emit(tag+'_ERROR')
+    for i in range(len(tape)):
+        paths=[base/x/f'{i:03}.png' for x in 'ABC']
+        if not all(p.is_file() for p in paths[:2]):continue
+        a,b=[np.asarray(Image.open(p).convert('RGB')) for p in paths[:2]]
+        score=ssim(a,b)
+        emit('REPEAT_%d_%05d'%(i,max(0,int(10000*score))))
+        if score>=.95 and paths[2].is_file():
+            c=np.asarray(Image.open(paths[2]).convert('RGB'))
+            emit('DIFFERENCE_%d_%d'%(i,int(abs(a.astype(float)-c).mean()*100)))
+    require(all((base/t/'001.png').exists() for t in 'ABC'),'PARTIAL')
+if __name__=='__main__':trial()

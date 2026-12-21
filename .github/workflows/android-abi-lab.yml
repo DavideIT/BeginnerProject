@@ -1,4 +1,4 @@
-name: Android isolated launch
+name: Android replay integration
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -23,7 +23,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='3611e0a54f9ada39f6f773adfb1bf25a06366834'
+          ref='d5bd800c07a3182671508a6532ec6fc6483bc4e2'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -60,7 +60,7 @@ jobs:
                       if item['type']=='file' and not name.endswith(('.md','.py','.gitignore')):
                           (local/name).write_bytes(get(path+'/'+quote(name)))
               source(folder,dst/'project')
-              for file in ['gate.py','device/startup.gd','device/startup.py']:
+              for file in ['gate.py']:
                   (dst/file.split('/')[-1]).write_bytes(get('android-qa/'+file))
               (dst/'target').write_text(package)
               def part(i):
@@ -74,50 +74,17 @@ jobs:
           except Exception:sys.exit('PROBE_INTEGRITY')
           print('Read check passed')
           PY
-      - name: Check optional private results configuration
-        env:
-          CONFIGURED: ${{ secrets.QA_CAPTURE_WRITE != '' }}
-        run: |
-          if [ "$CONFIGURED" = true ]; then echo PROBE_CONFIGURED; else echo PROBE_UNSET; fi
-      - name: Check Git service advertisement without sending changes
-        env:
-          READ_TOKEN: ${{ secrets.APK_READ }}
-        run: |
-          python3 - <<'PY'
-          import base64,json,os,urllib.request as u,urllib.error as e
-          token=os.environ.pop('READ_TOKEN')
-          class Local(u.HTTPRedirectHandler):
-              def redirect_request(self,*a):return None
-          get=u.build_opener(Local()).open
-          try:
-              with get(u.Request('https://api.github.com/repositories/1478052763',headers={'Authorization':'Bearer '+token}),timeout=15) as r:
-                  d=json.load(r)
-              assert d['private'] and d['id']==1478052763
-              auth='Basic '+base64.b64encode(('x-access-token:'+token).encode()).decode()
-              for service in ('upload','receive'):
-                  name='git-'+service+'-pack'
-                  url='https://github.com/'+d['full_name']+'.git/info/refs?service='+name
-                  try:
-                      with get(u.Request(url,headers={'Authorization':auth}),timeout=20) as r:
-                          assert r.headers.get_content_type()=='application/x-'+name+'-advertisement'
-                          assert name.encode() in r.read(128)
-                          print('PROBE_'+service.upper()+'_OK')
-                  except e.HTTPError as ex:print('PROBE_'+service.upper()+'_'+str(ex.code))
-          except Exception:print('PROBE_UNCERTAIN')
-          PY
   launch:
-    if: false
     needs: read-check
     environment: android-lab
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 24
     strategy:
       max-parallel: 6
       fail-fast: false
       matrix:
         include:
-          - {slot: 1, api: 35}
-          - {slot: 3, api: 35}
+          - {slot: 6, api: 30}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -132,7 +99,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='3611e0a54f9ada39f6f773adfb1bf25a06366834'
+          ref='d5bd800c07a3182671508a6532ec6fc6483bc4e2'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -225,24 +192,33 @@ jobs:
           adb exec-out screencap -p > screen.png
           file screen.png | grep PNG
           src="$RUNNER_TEMP/input"
-          phase=INSTALL
-          if ! python3 "$src/probe.py" "$src" "$(cat "$src/target")" --capture "$RUNNER_TEMP/frames" > "$RUNNER_TEMP/state" 2>&1; then
-            grep -E '^DIAG_[A-Z_]+$' "$RUNNER_TEMP/state" >&3 || true
-            exit 1
-          fi
-          phase=CAPTURE
-          test "$(find "$RUNNER_TEMP/frames" -name '*.png' | wc -l)" = 6
-
-          adb emu kill || true
           phase=TOOLS
           cd "$RUNNER_TEMP"
-          curl -fsSL --retry 2 -o godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip" | sha256sum -c
-          unzip -q godot.zip
-          mv Godot_v4.8-stable_linux.x86_64 godot
-          chmod +x godot
+          for name in export.sh replay.py; do
+            curl -fsSL --retry 4 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/lab/$name" -o "$src/$name"
+          done
           sudo apt-get -qq update
-          sudo apt-get install -y xvfb xauth python3-scipy python3-pil
-          phase=RENDER
-          /usr/bin/python3 "$src/startup.py" >measure
-          grep -E '^QA_[0-5]_([0-9.-]+|BLANK|EMPTY|ROTATION)$' measure >&3
+          sudo apt-get install -y python3-scipy python3-pil
+          phase=EXPORT
+          bash "$src/export.sh" "$src/project" "$PWD/test.apk"
+          phase=INSTALL
+          adb install test.apk | grep Success
+          /usr/bin/python3 - "$src" <<'PY'
+          import sys,json,tempfile
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          sys.path.insert(0,str(root))
+          from probe import adb,extract,shell,require
+          pkg=(root/'target').read_text()
+          index=json.loads((root/(pkg+'.json')).read_text())
+          with tempfile.TemporaryDirectory() as d:
+              require('Success' in adb('install-multiple',*extract(index,root,Path(d))),'install')
+          info=shell('dumpsys','package',pkg)
+          require('versionName='+index['version'] in info and 'versionCode='+str(index['code'])+' ' in info,'version')
+          PY
+          phase=TEST
+          /usr/bin/python3 -u "$src/replay.py" "$(cat "$src/target")" org.example.replaylab > diagnostics || {
+            grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3 || true
+            exit 1
+          }
+          grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3

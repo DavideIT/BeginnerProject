@@ -1,0 +1,5 @@
+# Android replay lab
+
+This branch develops a standalone Android replay harness. Its integration tests exercise package installation, activity focus, deterministic input, display stability, and Godot Android export using external private test fixtures. The web project on master is unchanged. The tools can also be used with a local disposable emulator on port 5554. Use only inputs you are authorized to test.
+
+Run export.sh with a disposable project directory, an output APK path and file descriptor 3 for progress. Requires Linux, JDK 17, Android SDK and curl. The SDK and project are external inputs. The APK is signed with an ephemeral debug key. replay.py uses a Gaussian RGB SSIM implementation provided by the test fixture, NumPy, Pillow and ADB. Run the workflow only on the designated branch. Credentials are scoped to the fixture fetch step. The runner reports allowlisted diagnostic codes only. No user actions involving sign-in, permissions, consent, ads or purchases are part of the test suite. Do not treat an installation check or an unchanged image as proof of gameplay.

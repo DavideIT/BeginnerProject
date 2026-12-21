@@ -272,7 +272,20 @@ def extra(rule,tutorial=False):
         for j in range(2):
             if not foreground():raise ValueError("background")
             screen("guard")
-            sim=batch([(plan['example'],'guard.png')],plan['free_roi'])[0]
+            x,y,w,h=plan['free_roi']
+            ref=Image.open(plan['example']).convert('RGB').crop((x,y,x+w,y+h))
+            current=Image.open('guard.png').convert('RGB')
+            def error(item):return sum(ImageStat.Stat(ImageChops.difference(ref,item)).mean)
+            crop=min((current.crop((x+i,y+j,x+i+w,y+j+h)) for i in range(-9,10) for j in range(-14,15)),key=error)
+            ref.save('ref_control.png');crop.save('shown_control.png')
+            sim=batch([('ref_control.png','shown_control.png')],[0,0,w,h])[0]
+            if min(sim)<.95:
+                # A second positive check for an animated label, with the tutorial still in view.
+                from PIL import ImageOps
+                badge=crop.crop((9,12,w-8,h-12)).convert('L')
+                ImageOps.autocontrast(badge).resize((260,144)).save('badge.png')
+                label=run('tesseract','badge.png','stdout','--psm','7',timeout=5,ok=False).decode().lower().strip()
+                if label=='free' and terminal_notice(current,rule['terminal_tutorial']):continue
             if min(sim)<.95:raise ValueError('free control changed')
         input_moves([plan['select']],.85)
         screen('selected')

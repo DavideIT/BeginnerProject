@@ -1,0 +1,149 @@
+name: Public release gameplay checks R26
+on:
+  push:
+    branches: [qa/duo-clean-r26-20261221]
+    paths: [.github/workflows/duo-clean.yml]
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'DavideIT/BeginnerProject' && !github.event.repository.private && github.actor == 'DavideIT' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [in.playsimple.wordsearch, com.grandgames.magicsort]
+    env:
+      PKG: ${{ matrix.pkg }}
+    steps:
+      - name: Public source preflight
+        shell: bash
+        run: |
+          set -eu
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          python -c 'import fcntl; print("KVM API",fcntl.ioctl(open("/dev/kvm","rb"),0xae00))'
+          python - <<'PY'
+          import hashlib,subprocess,os,zipfile,sys
+          p=os.environ['PKG']
+          code,hashes={"in.playsimple.wordsearch":["298",{"in.playsimple.wordsearch.apk":"5d6327ad03c9fef9c21d51fdf27f5c1946fec476605e95f283ae024c1f49bebf","config.en.apk":"7acc38f44c93e36271ece35c8c7930c6710bc7f8bf1b7e470b6a1c988140b401","config.armeabi_v7a.apk":"6214da5e8ebbb439f2269c6346952d31fce9f432770fc0fdbed2a997e6d166a9","config.xhdpi.apk":"d43635be4291d3bd3d706765edff82668fd8cb3765920b7ec6345b2d04fe10ed"}],"com.grandgames.magicsort":["3702",{"com.grandgames.magicsort.apk":"282636d37a3981da704de7d385aca32772f4a441cc5aead93fdf50d272595c84","config.armeabi_v7a.apk":"81750953267d7a3b57033453ef366877680bf4704925a38296aefd577c84e738"}]}[p]
+          for host in ['d.apkpure.net','d.apkpure.com']:
+           for kind in ['XAPK','APK']:
+            url=f'https://{host}/b/{kind}/{p}?versionCode={code}'
+            r=subprocess.run(['curl','-sSL','--proto','=https','--max-time','65','--max-filesize','350000000','-o','public.zip','-w','%{http_code} %{size_download}',url],capture_output=True)
+            print(host,kind,r.stdout.decode(),flush=True)
+            if r.returncode or not zipfile.is_zipfile('public.zip'):continue
+            with zipfile.ZipFile('public.zip')as z:
+             if not hashes.keys()<=set(z.namelist()):continue
+             for name,digest in hashes.items():
+              if z.getinfo(name).file_size>310000000:break
+              data=z.read(name)
+              if hashlib.sha256(data).hexdigest()!=digest:break
+              open(name,'wb').write(data)
+             else:print('Verified',p,code,len(hashes),'public split hashes');sys.exit(0)
+          sys.exit('No verified public release')
+          PY
+      - name: Boot isolated API 30 and validate foreground
+        shell: bash
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          img="system-images;android-30;google_apis;x86_64"
+          sdkmanager --install "$img" emulator | tail -c 320
+          emulator -accel-check
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
+          test -f "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/test.avd" "30" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          emulator -list-avds | grep -w test
+          adb start-server
+          echo KVM_READY
+          env -i HOME="$HOME" PATH="$PATH" ANDROID_HOME="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" emulator -feature -Vulkan -avd test -accel on -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
+          trap 'adb emu kill || true; kill "$emupid" || true; wait "$emupid" || true' EXIT
+          emupid=$!
+          sleep 7
+          if ! kill -0 "$emupid";then tail -30 /tmp/emu.log; exit 1;fi
+          kill -0 "$emupid"
+          timeout 120 adb wait-for-device || { tail -30 /tmp/emu.log; exit 1; }
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb shell getprop ro.product.cpu.abilist
+          adb shell getprop ro.dalvik.vm.native.bridge
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell settings put global airplane_mode_on 1
+          adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null
+          adb install-multiple "$PKG.apk" config.*.apk
+          adb shell dumpsys package "$PKG" | grep 'versionName=' | head -1
+          mkdir shots
+          python3 -u - <<'PY'
+          import json,os,subprocess as sp,time,re
+          from pathlib import Path
+          p=os.environ['PKG']
+          def adb(*args):return sp.check_output(['adb',*map(str,args)],timeout=25)
+          def shell(*args):return adb('shell',*args).decode().strip()
+          activity=shell('cmd','package','resolve-activity','--brief','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER',p).splitlines()[-1]
+          assert re.fullmatch(re.escape(p)+r'/[\w.$]+',activity)
+          def foreground():return any(p+'/' in l and 'ResumedActivity' in l for l in shell('dumpsys','activity','activities').splitlines())
+          start=time.monotonic()
+          rec=sp.Popen(['adb','shell','screenrecord','--bit-rate','2000000','--time-limit','64','/sdcard/view.mp4'])
+          def wait(t):time.sleep(max(0,start+t-time.monotonic()))
+          wait(1)
+          shell('am','start','-n',activity)
+          events=[]
+          for t in (6,14,23,33,45,58):
+           wait(t)
+           ok=foreground()
+           print('SAMPLE',t,ok)
+           events.append(dict(t=round(time.monotonic()-start,3),active=ok))
+           if ok:Path('shots/%02d.png'%t).write_bytes(adb('exec-out','screencap','-p'))
+          assert rec.wait(timeout=95)==0
+          adb('pull','/sdcard/view.mp4','shots/view.mp4')
+          Path('shots/observations.json').write_text(json.dumps(dict(package=p,events=events),indent=2))
+          PY
+      - name: Seal video, frames and timings to public recipient
+        if: always()
+        run: |
+          set -eu
+          test -d shots || exit 0
+          cat > capture.crt <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIECzCCAnOgAwIBAgIUG/+gaGKB2pIPAXz9mr0d63NNLNQwDQYJKoZIhvcNAQEL
+          BQAwFTETMBEGA1UEAwwKUUEgQ2FwdHVyZTAeFw0yNjEyMjExNDIzMzFaFw0yNjEy
+          MjQxNDIzMzFaMBUxEzARBgNVBAMMClFBIENhcHR1cmUwggGiMA0GCSqGSIb3DQEB
+          AQUAA4IBjwAwggGKAoIBgQCwumDBD2eUJLAZRW8oCu6q5yBYOy9JINfZJgOiO/zU
+          1wgP932OIu2nS3eRnhVQecQ/zS9Mua0KT2Mz1U0akScnamucQDd40WlWn9MJYRS4
+          4R6BHuXt3cH1ZZfP2hGxyUy9p71KigrXVGD54IcXTMYGU0ZibgIYquQO2Nfb7FHV
+          W6qlb0vKCsXYmOU7DeLgv+1EB79oMPhUufzwpB3Drm/zfcwJ1esg2WqO5ZkKZ7Ht
+          NTwSuHHd6RYfGMil7MlmPT0KZAUkXLU1zEHikAYDnsbjHfBP9N5AKpUIiP3eAj0c
+          VNJyqJGrUPHfWv0JuOpp14YjcpoftRW30JEMzA9f6cEZzH9812vVF8o4+l29pXxL
+          DSoBxdptqqn7F/VNuqmMSYsXBp1yyYrdveHXXly3eM/VGj17lZYoQkels+dntg1s
+          gijuyiqgRLP2Q+MfKu1tME5G1RB3yD+GXoWBfwhLC523o5hnuDj4HewFiSijCBy6
+          OGwAoz2Jc0v5C27d+JY7fN8CAwEAAaNTMFEwHQYDVR0OBBYEFLGWPgVxc432YLc5
+          D/ssfupmhHxrMB8GA1UdIwQYMBaAFLGWPgVxc432YLc5D/ssfupmhHxrMA8GA1Ud
+          EwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBAB/0EQ9zrc0DltlN/UV9k0zK
+          oTBRGB5Mq0l+bvyCqmi8/2W1YT7si9Tu4rKrLznL0geQXGaRqQR23bKDRTfCT4Dt
+          OKgFla7COv/HbEH/jJxrFx0ByyH/k+6QigaOWot2RU9Y5eAVM313159KIdD249aN
+          kOKfyd7KLx9L3Lyyvlpsz13C/q0XIYQ6EAMvNKzyGah4kIJHnFhD+jddj8U3vSH8
+          r3yWUu5rqR5hqwMQuCmXMiNgbl0GdUCns0pSn83fFiHQcivVtKpcn8WM3Ue5y1Lt
+          yJzwah1a+ESvZPR9bovBoGM6FeloB4M5IskiuxaDSIcSje5zEZY2su/c4gHK5JgY
+          MyTzLedaNVu/ZqC+czt0Mj2aO4yq8zSl/NwRiWze4yfcWEKD8GUHlJZwM0McW+lG
+          50NmM9FimayOdDtesilMF56qj0x+/kvAnY1vPMe41XgcfyOcqaQWtUcFose0u6zg
+          dSabmD/F6qNfByT/u8z4im2cJinsnJ7XF/+suCQSvQ==
+          -----END CERTIFICATE-----
+          CERT
+          tar -czf evidence.tgz -C shots .
+          openssl cms -encrypt -aes-256-gcm -binary -in evidence.tgz -outform DER -out evidence.cms capture.crt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: capture-${{ matrix.pkg }}
+          path: evidence.cms
+          if-no-files-found: warn
+          retention-days: 1
+          compression-level: 0

@@ -23,7 +23,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='1b9f4666a0787e231ae021b93f95c36ba08d532e'
+          ref='53cd92bbaf355ebfbeecd3a039bbda389911fe3a'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -84,10 +84,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 1, api: 35}
-          - {slot: 5, api: 30}
-          - {slot: 1, api: 30}
-          - {slot: 5, api: 33}
+          - {slot: 6, api: 30}
+          - {slot: 6, api: 33}
+          - {slot: 8, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -102,7 +101,7 @@ jobs:
           if not token:
               sys.exit('Set APK_READ in the android-lab environment')
           root='archive/android/2026-12-20/'
-          ref='1b9f4666a0787e231ae021b93f95c36ba08d532e'
+          ref='53cd92bbaf355ebfbeecd3a039bbda389911fe3a'
           def get(path):
               req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
                   headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
@@ -212,4 +211,4 @@ jobs:
           sudo apt-get install -y xvfb xauth python3-scipy python3-pil
           phase=RENDER
           /usr/bin/python3 "$src/startup.py" >measure
-          grep -E '^QA_[0-3]_([0-9.-]+|BLANK|ROTATION)$' measure >&3
+          grep -E '^QA_[0-3]_([0-9.-]+|BLANK|EMPTY|ROTATION)$' measure >&3

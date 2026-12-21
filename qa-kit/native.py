@@ -210,7 +210,7 @@ def terminal_notice(im,spec):
     return True
 
 def checkpoint(rule,ref,im):
-    deadline=time.monotonic()+16
+    deadline=time.monotonic()+12
     optional=list(rule.get('intermediate',[]))
     region=rule.get('region',[45,146,360,485])
     compare=Path('pair.png')
@@ -258,6 +258,36 @@ def checkpoint(rule,ref,im):
         if not foreground():raise ValueError('lost foreground')
         im=screen('current')
 
+def extra(rule,tutorial=False):
+    if 'follow' not in cfg:return
+    plan=cfg['follow']
+    mark("extra",level=rule['level'])
+    if tutorial:
+        # Only accept a separately authenticated free tutorial control.
+        for j in range(2):
+            if not foreground():raise ValueError("background")
+            screen("guard")
+            sim=batch([(plan['example'],'guard.png')],plan['free_roi'])[0]
+            if min(sim)<.95:raise ValueError('free control changed')
+        input_moves([plan['select']],.85)
+        screen('selected')
+        put('selected',Path('selected.png').read_bytes())
+        if not foreground():raise ValueError('background')
+        if ImageStat.Stat(Image.open('selected.png').convert('L').crop((80,170,630,940))).mean<180:
+            input_moves([plan['target']],1.1)
+    screen('entry')
+    put('entry',Path('entry.png').read_bytes())
+    mark('play',level=rule['level'])
+    for move in plan['moves']:
+        if any(not (40<=x<=680 and 150<=y<=950) for x,y in zip(move[::2],move[1::2])):raise ValueError('outside board')
+        im=screen('playing')
+        if not foreground() or ImageStat.Stat(im.convert('L').crop((80,170,630,940))).mean<170:break
+        input_moves([move],plan['interval'])
+    time.sleep(1.3)
+    screen('result')
+    put('result',Path('result.png').read_bytes())
+    mark('result',level=rule['level'])
+
 def interact():
     total_wait=0; actions=[];selected=False; victory=False
     replay={s['index']:s for s in cfg.get('replay',[])}
@@ -287,6 +317,7 @@ def interact():
                             put('terminal',Path('terminal_view.png').read_bytes())
                             if cfg.get("record_game"):
                                 mark('tutorial',level=rule['level'])
+                                extra(rule,True)
                                 metric('endpoint',dict(ocr=True,level=rule['level'],reference=False))
                                 return selected,victory
                             raise AssertionError('missing tutorial reference')
@@ -320,7 +351,9 @@ def interact():
                         metric("board_repeat",dict(ssim=batch([("board.png","second.png")],cfg["roi"])[0]))
                 if section in ("win","next") and selected and touched:victory=True
             moves=step.get("moves",[])
-            if not moves:break
+            if not moves:
+                extra(rule)
+                break
             actions.append(moves)
             if selected:touched=True
             time.sleep(min(max(float(step.get('ready',0)),0),8))

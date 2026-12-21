@@ -22,11 +22,21 @@ def health(pkg):
     if not focus(pkg):
         crash=sh('logcat','-b','crash','-d','-t','150')
         if pkg in crash:
+            errors=['RuntimeException','ClassNotFoundException','NoClassDefFoundError','IllegalArgumentException','ClassCastException','ActivityNotFoundException','NoSuchMethodError','Resources$NotFoundException','VerifyError','ExceptionInInitializerError','SQLiteException','IndexOutOfBoundsException','UnsatisfiedLinkError','SecurityException','TimeoutException','UnsupportedOperationException','IOException','NumberFormatException','RemoteServiceException','IllegalStateException','NullPointerException']
+            for error in errors:
+                if error in crash:emit('TYPE_'+error.replace('$','_').upper())
             for k,v in [('UnsatisfiedLinkError','LINK'),('signal ','NATIVE'),('NullPointerException','NULL'),('SecurityException','SECURITY'),('OutOfMemoryError','OOM'),('IllegalStateException','STATE')]:
                 if k in crash: raise RuntimeError('CRASH_'+v)
             raise RuntimeError('CRASH')
         focus_dump=sh('dumpsys','activity','activities')
         lines=' '.join(l for l in focus_dump.splitlines() if 'resumedactivity' in l.lower() or 'mresumed=' in l.lower())
+        if (os.environ.get('SLOT')=='3' and
+            re.search(r'com\.(?:google\.)?android\.permissioncontroller/[^ ]*GrantPermissionsActivity',lines)):
+            # One Android BACK only on the system permissions activity. Never grant or tap.
+            emit('SYSTEM_PERMISSION_BACK')
+            sh('input','keyevent','KEYCODE_BACK')
+            time.sleep(1.5)
+            if focus(pkg):return
         for part,code in [('permissioncontroller','PERMISSION'),('launcher','HOME'),('vending','STORE'),('com.google.android.gms','SERVICES'),('resolver','RESOLVER'),('chrome','EXTERNAL')]:
             if part in lines.lower():raise RuntimeError('FOCUS_'+code)
         raise RuntimeError('FOCUS_UNKNOWN')
@@ -115,6 +125,9 @@ def trial():
     pkg,other=sys.argv[1:3]
     for name in (pkg,other):require(re.fullmatch(r'[a-zA-Z0-9_.]+',name),'NAME')
     tape=[dict(op='observe',min_wait=36,timeout=45),dict(op='resume',min_wait=8)]
+    if os.environ.get('SLOT')=='8':
+        # Recheck at fixed longer waits. Do not rank frames or replace the earlier observations.
+        tape=[dict(op='observe',min_wait=65,timeout=45),dict(op='resume',min_wait=30)]
     base=Path('sessions')
     base.mkdir()
     for tag,name in [('A',pkg),('B',pkg),('C',other)]:

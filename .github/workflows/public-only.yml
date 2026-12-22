@@ -13,11 +13,11 @@ jobs:
       actions: read
       contents: read
     with:
-      jobs: '157592969163 157592969625 157592969687 157592969859'
+      jobs: '157605590356 157605590749 157605590794 157605590872 157605590986'
   logic:
     strategy:
       matrix:
-        check: [contact, surface, arena-test, test-mechanics, resume]
+        check: [contact, surface, arena-test, test-mechanics, resume, motion-test]
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 3
@@ -385,5 +385,89 @@ jobs:
           assert(!validTower(state,2))
           for(const bad of [{layers:[]},{index:17},{y:null},{score:25},{phase:'won'},{combo:-1},{layers:Array(16).fill({variant:20,offset:0})}])assert(!validTower({...state,round:{...state.round,...bad}},1))
           console.log('METRIC R16 saved round validation passed')
+          JS
+          cat >motion.js <<'JS'
+          // A section of a vessel in local units. Clip its rotated cross-section
+          // against the plane of gravity. All colors use the same area per unit.
+          function section17(angle){
+           const s=Math.sin(angle),c=Math.cos(angle)
+           return [[-17,-118],[17,-118],[17,-99],[39,-80],[39,113],[35,125],[23,132],[-23,132],[-35,125],[-39,113],[-39,-80],[-17,-99]].map(([x,y])=>[x*c-y*s,x*s+y*c])
+          }
+          function below17(poly,y){
+           let a=poly.at(-1),v=[]
+           for(let b of poly){
+            if((a[1]>=y)!==(b[1]>=y))v.push([a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]),y])
+            if(b[1]>=y)v.push(b)
+            a=b
+           }
+           return v
+          }
+          function area17(poly){
+           let a=poly.at(-1),sum=0
+           for(let b of poly){sum+=a[0]*b[1]-a[1]*b[0];a=b}
+           return Math.abs(sum)*.5
+          }
+          function surface17(poly,n){
+           let low=-160,high=160
+           for(let k=0;k<19;k++){
+            let h=(low+high)*.5
+            if(area17(below17(poly,h))>n*78*50.5)low=h
+            else high=h
+           }
+           return (low+high)*.5
+          }
+          function tilt17(n){
+           let low=0,high=Math.PI*.64
+           for(let k=0;k<15;k++){
+            let a=(low+high)*.5,poly=section17(a)
+            if(area17(below17(poly,poly[1][1]))>n*78*50.5)low=a
+            else high=a
+           }
+           return (low+high)*.5
+          }
+          function glide17(path,offset){
+           const v=path.slice(),p=v.length
+           const dx=v[p-2]-v[p-4],dy=v[p-1]-v[p-3],norm=Math.hypot(dx,dy)||1
+           v.push(v[p-2]+offset*dx/norm,v[p-1]+offset*dy/norm)
+           let left=offset
+           while(v.length>2){
+            let x=v[2]-v[0],y=v[3]-v[1],d=Math.hypot(x,y)
+            if(left<d){v[0]+=x*left/d;v[1]+=y*left/d;break}
+            left-=d;v.splice(0,2)
+           }
+           return v
+          }
+          function arcContact17(dx,dy,angle,radius,halfGap){
+           const a=Math.atan2(dy,dx)-angle,d=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))
+           const r=Math.hypot(dx,dy)
+           return d>=halfGap?Math.abs(r-radius):Math.hypot(r*Math.cos(d)-radius*Math.cos(halfGap),r*Math.sin(d)-radius*Math.sin(halfGap))
+          }
+          if(typeof module!=='undefined')module.exports={area17,below17,surface17,tilt17,section17,glide17,arcContact17}
+          JS
+          cat >motion-test.cjs <<'JS'
+          const assert=require('node:assert/strict')
+          const {area17,below17,surface17,tilt17,section17,glide17,arcContact17}=require('./motion.js')
+          let cases=0,err=0
+          for(let dir of [-1,1])for(let i=1;i<=80;i++){
+           let n=i/20,angle=tilt17(n)*dir,poly=section17(angle)
+           for(let p=1;p<=10;p++){
+            let q=section17(angle*p/10),y=surface17(q,n)
+            err=Math.max(err,Math.abs(area17(below17(q,y))/(78*50.5)-n))
+            cases++
+           }
+           assert(Math.abs(area17(below17(poly,poly[dir===1?1:0][1]))/(78*50.5)-n)<.001)
+          }
+          assert(err<.0001)
+          for(let d of [-1,1])for(let [x,y] of [[d,0],[0,d],[d,d]]){
+           let offset=5*Math.hypot(x,y),path=[3,4,0,0,x*10,y*10],v=glide17(path,offset)
+           assert.deepEqual(v.slice(-2),[15*x,15*y])
+           assert(Math.abs(v.slice(2).reduce((a,z,i)=>a+(i%2?0:Math.hypot(z-v[i],v[i+3]-v[i+1])),0)-(5+offset*2))<1e-8)
+          }
+          for(let i=0;i<360;i++){
+           let t=i*Math.PI/180
+           assert(arcContact17(Math.cos(t)*40,Math.sin(t)*40,t,40,.9)>30)
+           assert(arcContact17(-Math.cos(t)*40,-Math.sin(t)*40,t,40,.9)<1e-6)
+          }
+          console.log('METRIC R17',cases,'fluid cuts, maximum absolute error',err,'six paths and 720 contacts')
           JS
           node ${{ matrix.check }}.cjs

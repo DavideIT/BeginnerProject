@@ -13,11 +13,11 @@ jobs:
       actions: read
       contents: read
     with:
-      jobs: '157659106494 157660384807 157666971859 157669983883'
+      jobs: '157666971859 157669983883 157673324256 157673324700 157673324740 157673324778 157673324800 157673324976'
   logic:
     strategy:
       matrix:
-        check: [contact, surface, arena-test, test-mechanics, resume, motion-test]
+        check: [contact, surface, arena-test, test-mechanics, resume, motion-test, persistence]
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 3
@@ -469,5 +469,25 @@ jobs:
            assert(arcContact17(-Math.cos(t)*40,-Math.sin(t)*40,t,40,.9)<1e-6)
           }
           console.log('METRIC R17',cases,'fluid cuts, maximum absolute error',err,'six paths and 720 contacts')
+          JS
+          cat >persistence.cjs <<'JS'
+          // Synthetic save/load invariant for best-score awards and one-shot claim buttons.
+          const assert=require('node:assert/strict')
+          let count=0
+          for(let factor of [1,2,3,5])for(let prev=0;prev<4;prev++)for(let now=0;now<4;now++){
+            let s={best:prev,delta:0,coins:0}
+            for(let i=0;i<3;i++){
+              s.delta=Math.max(0,now-s.best)
+              s.best+=s.delta
+              for(let j=0;j<2;j++){
+                s=JSON.parse(JSON.stringify(s))
+                s.coins+=25*factor*s.delta
+                s.delta=0
+                assert.equal(s.coins,25*factor*Math.max(0,now-prev))
+                count++
+              }
+            }
+          }
+          console.log('METRIC synthetic persistence',count)
           JS
           node ${{ matrix.check }}.cjs

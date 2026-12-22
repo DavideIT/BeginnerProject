@@ -1,4 +1,4 @@
-name: Word Search tutorial and level transition QA
+name: Word Search second level and offline catalog QA
 on:
   push:
     branches: [qa/public-kvm-proof-21]
@@ -67,6 +67,31 @@ jobs:
           mkdir evidence
           sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq tesseract-ocr >/dev/null
           python -m pip install -q Pillow
+          python - <<'PY'
+          from zipfile import ZipFile
+          from collections import Counter
+          import re,json
+          with ZipFile('in.playsimple.wordsearch.apk') as z:
+           root='assets/flutter_assets/assets/'
+           names=[n[len(root):] for n in z.namelist() if n.startswith(root)]
+           print('QA asset groups',Counter(n.split('/')[0] for n in names).most_common(40))
+           files=[n for n in names if re.search(r'(?:level|puzzle|grid|board|tutorial|quest|dict|chapter|word|content|pack|data)',n,re.I) and not re.search(r'\.(?:mp3|wav|webp|jpg|png|ttf|gif|ogg|atlas)$',n,re.I)]
+           print('QA groups',Counter(n.split('/')[0] for n in files).most_common(28))
+           seen=set()
+           for n in files:
+            group=n.split('/')[0]
+            if group in seen or ('daily' in group.lower() and '/en/' not in n):continue
+            if len(seen)>=22:break
+            seen.add(group)
+            info=z.getinfo(root+n)
+            kind='unclassified'
+            if n.lower().endswith('.json') and info.file_size<5000000:
+             try:
+              data=json.loads(z.read(info))
+              kind=(type(data).__name__,len(data),list(data)[:5] if isinstance(data,dict) else [])
+             except (ValueError,TypeError):kind='not plain JSON'
+            print('QA catalog',n[:100],info.file_size,str(kind)[:110])
+          PY
           adb logcat -c
           adb shell getprop ro.product.cpu.abilist
           adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
@@ -127,40 +152,28 @@ jobs:
           if not board(im):report('no board',im);raise RuntimeError('No L1 board')
           report('start',im)
           for word,pts in [('WIN',(127,734,385,475)),('JOY',(512,606,512,862)),('PLAY',(129,862,510,862))]:
-           im=frame()
-           if not board(im):break
+           if not board(im) or not focus():break
            adb('shell','input','swipe',*pts,670)
            time.sleep(2.4)
            im=frame()
-           report(word,im)
-           def shade(x,y):
-            return tuple(im.getpixel((x-32,y-8)))
-           print('QA samples',*[shade(x,y) for x,y in [(127,733),(513,606),(127,862)]],flush=True)
-          time.sleep(4)
+          time.sleep(7)
           im=frame()
-          report('finish',im)
-          def next_step(im):
-           buf=io.BytesIO()
-           im.save(buf,'PNG')
-           lines=sp.check_output(['tesseract','stdin','stdout','--psm','11','tsv'],input=buf.getvalue(),stderr=sp.DEVNULL).decode().splitlines()
-           for row in lines[1:]:
-            cols=row.split('\t')
-            if len(cols)<12 or float(cols[10])<70:continue
-            if cols[11].strip().lower() not in ('next','continue','next!','continue!'):continue
-            x,y,w,h=map(int,cols[6:10])
-            if 130<x+w//2<510 and 560<y+h//2<1190:return (x+w//2,y+h//2)
-          for i in range(2):
-           point=next_step(im)
-           if not point or not focus():break
-           print('QA advancement',point,flush=True)
-           adb('shell','input','tap',*point)
-           time.sleep(4)
+          def title(im):return plain(im.crop((170,45,470,140))).strip()
+          def targets(im):return plain(im.crop((45,210,595,380))).split()
+          def sample(im):
+           print('QA screen',repr(title(im)),targets(im),repr(plain(im.crop((42,392,598,949)))[:120]),flush=True)
+          sample(im)
+          if 'level 2' not in title(im) or len(set(targets(im)) & {'cake','card','fun','guest','wish'})<3:raise RuntimeError('No verified level 2')
+          for word,x1,y1,x2,y2 in [('CAKE',1,0,4,0),('CARD',1,2,4,2),('FUN',1,4,3,4),('GUEST',0,0,0,4),('WISH',4,1,1,1)]:
            im=frame()
-           report('after',im)
-          for crop in [(170,45,470,140),(50,223,590,382),(40,395,600,942)]:
-           print('QA area',crop,repr(plain(im.crop(crop))[:110]),flush=True)
-          from zipfile import ZipFile
-          with ZipFile('in.playsimple.wordsearch.apk') as z:
-           candidates=[n for n in z.namelist() if n.startswith('assets/') and re.search(r'(?:level|puzzle|grid|board|tutorial|quest|dict|chapter|word).*(?:\.json|\.csv|\.txt|\.db|\.zip)$',n,re.I)]
-           print('QA standard file names',len(candidates),candidates[:12],flush=True)
+           if not focus() or 'level 2' not in title(im):break
+           points=(114+103*x1,462+103*y1,114+103*x2,462+103*y2)
+           adb('shell','input','swipe',*points,670)
+           time.sleep(2)
+           im=frame()
+           print('QA gesture',word,points,targets(im),im.getpixel((88+103*x1,452+103*y1)),flush=True)
+          time.sleep(6)
+          im=frame()
+          sample(im)
+          if 'level 3' in title(im):print('QA verified L3',flush=True)
           PY

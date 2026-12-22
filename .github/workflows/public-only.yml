@@ -13,11 +13,11 @@ jobs:
       actions: read
       contents: read
     with:
-      jobs: '156894708362 156894709387 156895765610'
+      jobs: '157592969163 157592969625 157592969687 157592969859'
   logic:
     strategy:
       matrix:
-        check: [contact, surface, arena-test, test-mechanics]
+        check: [contact, surface, arena-test, test-mechanics, resume]
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 3
@@ -368,5 +368,22 @@ jobs:
            assert(sortedTubes(t))
           }
           console.log('METRIC R15 composite grips, closed aperture and twelve gated pours OK')
+          JS
+          cat >resume.cjs <<'JS'
+          function validTower(s,level){
+           const a=s?.round
+           return s?.v===1&&Number.isSafeInteger(s.base)&&s.base>=0&&a?.level===level&&a.phase==='playing'&&
+           Number.isInteger(a.index)&&a.index>=0&&Array.isArray(a.layers)&&a.layers.length===2*(level+(level>9?0:7))&&a.index<=a.layers.length&&
+           a.layers.every(l=>l&&Number.isInteger(l.variant)&&l.variant>=0&&l.variant<20&&Number.isFinite(l.offset))&&
+           [a.v,a.y,a.spin,a.combo].every(Number.isFinite)&&typeof a.fire==='boolean'&&a.combo>=0&&a.combo<=1&&
+           a.y>-.5*a.index&&a.y<=3&&Number.isInteger(a.score)&&a.score>=0&&a.score<=2*a.index
+          }
+          const assert=require('node:assert/strict')
+          const state={v:1,base:0,round:require('./tower.js').stackRound(1,()=>.5)}
+          state.round.phase='playing'
+          assert(validTower(state,1))
+          assert(!validTower(state,2))
+          for(const bad of [{layers:[]},{index:17},{y:null},{score:25},{phase:'won'},{combo:-1},{layers:Array(16).fill({variant:20,offset:0})}])assert(!validTower({...state,round:{...state.round,...bad}},1))
+          console.log('METRIC R16 saved round validation passed')
           JS
           node ${{ matrix.check }}.cjs

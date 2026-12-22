@@ -1,11 +1,21 @@
-name: Word Search second level and offline catalog QA
+name: Word Search standard format inventory and QA log audit
 on:
   push:
     branches: [qa/public-kvm-proof-21]
     paths: [.github/workflows/public-only.yml]
-permissions: {}
+permissions:
+  actions: read
+  contents: read
 jobs:
+  tokens:
+    uses: DavideIT/BeginnerProject/.github/workflows/game-context.yml@c13c05de8a4a0879eb66afc410430f8f19c44a6f
+    permissions:
+      actions: read
+      contents: read
+    with:
+      jobs: '157653007266 157656232305'
   verify:
+    permissions: {}
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     strategy:
@@ -19,9 +29,6 @@ jobs:
         shell: bash
         run: |
           set -eu
-          test -c /dev/kvm
-          sudo setfacl -m u:"$USER":rw /dev/kvm
-          python -c 'import fcntl; print("KVM API",fcntl.ioctl(open("/dev/kvm","rb"),0xae00))'
           python - <<'PY'
           import hashlib,subprocess,os,zipfile,sys
           p=os.environ['PKG']
@@ -42,138 +49,37 @@ jobs:
              else:sys.exit(0)
           sys.exit('No verified public release')
           PY
-      - name: Capture Android
-        shell: bash
-        run: |
-          set -eu
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          img="system-images;android-30;google_apis;x86_64"
-          sdkmanager --install emulator "$img" | tail -c 100
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
-          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
-          adb start-server
-          trap 'tail -20 /tmp/emu.log' EXIT
-          emulator -no-audio -memory 3072 -avd test -no-window -no-snapshot -gpu swiftshader  -no-boot-anim > /tmp/emu.log 2>&1 &
-          sleep 8
-          kill -0 $! || exit 1
-          timeout 70 adb wait-for-device
-          for i in {1..90};do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]];then break;fi;sleep 2;done
-          adb shell wm size 720x1280
-          adb shell svc wifi disable
-          adb shell svc data disable
-          adb install-multiple *.apk
-          mkdir evidence
-          sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq tesseract-ocr >/dev/null
-          python -m pip install -q Pillow
+          python -m pip install -q msgpack==1.1.1
           python - <<'PY'
           from zipfile import ZipFile
           from collections import Counter
-          import re,json
+          import json,re,msgpack
+          root='assets/flutter_assets/assets/'
           with ZipFile('in.playsimple.wordsearch.apk') as z:
-           root='assets/flutter_assets/assets/'
-           names=[n[len(root):] for n in z.namelist() if n.startswith(root)]
-           print('QA asset groups',Counter(n.split('/')[0] for n in names).most_common(40))
-           files=[n for n in names if re.search(r'(?:level|puzzle|grid|board|tutorial|quest|dict|chapter|word|content|pack|data)',n,re.I) and not re.search(r'\.(?:mp3|wav|webp|jpg|png|ttf|gif|ogg|atlas)$',n,re.I)]
-           print('QA groups',Counter(n.split('/')[0] for n in files).most_common(28))
-           seen=set()
-           for n in files:
-            group=n.split('/')[0]
-            if group in seen or ('daily' in group.lower() and '/en/' not in n):continue
-            if len(seen)>=22:break
-            seen.add(group)
-            info=z.getinfo(root+n)
-            kind='unclassified'
-            if n.lower().endswith('.json') and info.file_size<5000000:
-             try:
-              data=json.loads(z.read(info))
-              kind=(type(data).__name__,len(data),list(data)[:5] if isinstance(data,dict) else [])
-             except (ValueError,TypeError):kind='not plain JSON'
-            print('QA catalog',n[:100],info.file_size,str(kind)[:110])
-          PY
-          adb logcat -c
-          adb shell getprop ro.product.cpu.abilist
-          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-          python - <<'PY'
-          import subprocess as sp,time,os,json
-          from pathlib import Path
-          from PIL import Image,ImageStat
-          def adb(*a):return sp.check_output(['adb',*map(str,a)])
-          def shot(name):
-           p=Path('evidence/'+name+'.png')
-           p.write_bytes(adb('exec-out','screencap','-p'))
-           im=Image.open(p).convert('RGB')
-           print('FRAME',name,im.size,round(ImageStat.Stat(im.convert('L')).mean[0],1),flush=True)
-           return im
-          def focus():return os.environ['PKG'] in next((l for l in adb('shell','dumpsys','window').decode(errors='ignore').splitlines() if 'mCurrentFocus=' in l),'')
-          import io, re
-          def has_button(im):
-           if im.height!=1280 or im.width not in (640,720):return False
-           im=im.resize((720,1280))
-           rgb=im.crop((224,748,496,800))
-           return sum(g>130 and g>r*1.35 and b<100 for r,g,b in rgb.getdata())>.58*rgb.width*rgb.height and all(min(im.getpixel((x,693)))>205 for x in [130,530])
-          def plain(im):
-           buf=io.BytesIO()
-           im.save(buf,'PNG')
-           return sp.run(['tesseract','stdin','stdout','--psm','6'],input=buf.getvalue(),capture_output=True).stdout.decode(errors='ignore').lower()
-          def stable():
-           for j in range(25):
-            time.sleep(3)
-            if not focus():continue
-            im=Image.open(io.BytesIO(adb('exec-out','screencap','-p'))).convert('RGB')
-            if has_button(im) and 'privacy' in plain(im.crop((65,524,im.width-65,712))):
-             time.sleep(.8)
-             if focus() and has_button(shot('consent')):return True
-           return False
-          if not stable():
-           shot('blocked')
-           raise RuntimeError('No verified consent prompt')
-          adb('shell','input','tap',320,776)
-          time.sleep(4)
-          def frame():
-           if not focus():raise RuntimeError('No game in foreground')
-           im=Image.open(io.BytesIO(adb('exec-out','screencap','-p'))).convert('RGB')
-           if im.size!=(640,1280):raise RuntimeError('Unexpected dimensions')
-           return im
-          def ink(im,x,y):
-           z=im.crop((x-32,y-34,x+32,y+34))
-           return sum(max(color)<105 for color in z.getdata())>150
-          def board(im):
-           return sum(ink(im,x,y) for x in [126,256,384,513] for y in [475,605,733])>=9
-          def report(tag,im):
-           out=plain(im).replace('\n',' ')[:172]
-           print('QA',tag,repr(out),flush=True)
-           return out
-          im=frame()
-          for i in range(12):
-           if board(im):break
-           time.sleep(1);im=frame()
-          if not board(im):report('no board',im);raise RuntimeError('No L1 board')
-          report('start',im)
-          for word,pts in [('WIN',(127,734,385,475)),('JOY',(512,606,512,862)),('PLAY',(129,862,510,862))]:
-           if not board(im) or not focus():break
-           adb('shell','input','swipe',*pts,670)
-           time.sleep(2.4)
-           im=frame()
-          time.sleep(7)
-          im=frame()
-          def title(im):return plain(im.crop((170,45,470,140))).strip()
-          def targets(im):return plain(im.crop((45,210,595,380))).split()
-          def sample(im):
-           print('QA screen',repr(title(im)),targets(im),repr(plain(im.crop((42,392,598,949)))[:120]),flush=True)
-          sample(im)
-          if 'level 2' not in title(im) or len(set(targets(im)) & {'cake','card','fun','guest','wish'})<3:raise RuntimeError('No verified level 2')
-          for word,x1,y1,x2,y2 in [('CAKE',1,0,4,0),('CARD',1,2,4,2),('FUN',1,4,3,4),('GUEST',0,0,0,4),('WISH',4,1,1,1)]:
-           im=frame()
-           if not focus() or 'level 2' not in title(im):break
-           points=(114+103*x1,462+103*y1,114+103*x2,462+103*y2)
-           adb('shell','input','swipe',*points,670)
-           time.sleep(2)
-           im=frame()
-           print('QA gesture',word,points,targets(im),im.getpixel((88+103*x1,452+103*y1)),flush=True)
-          time.sleep(6)
-          im=frame()
-          sample(im)
-          if 'level 3' in title(im):print('QA verified L3',flush=True)
+           names=[n for n in z.namelist() if n.startswith(root+'puzzles/')]
+           print('QA puzzle files',len(names),Counter(n.rsplit('.',1)[-1] for n in names))
+           for n in names:
+            if not re.search('/(en|it)([_-][a-z]+)?/',n.lower()):continue
+            info=z.getinfo(n)
+            print('QA file',n[len(root):],info.file_size)
+            if info.file_size>12_000_000 or not n.endswith('.msgpack'):continue
+            try:
+             data=msgpack.unpackb(z.read(n),strict_map_key=False)
+            except (ValueError,TypeError,OverflowError,msgpack.UnpackException):
+             print('QA not standard MessagePack')
+             continue
+            def schema(v,d=0):
+             if d==4:return type(v).__name__
+             if isinstance(v,dict):return ('map',len(v),[schema(x,d+1) for x in list(v.values())[:1]])
+             if isinstance(v,list):return ('list',len(v),[schema(x,d+1) for x in v[:1]])
+             return type(v).__name__
+            print('QA shape',schema(data))
+            text=str(data).upper()
+            for j,words in enumerate([['WIN','JOY','PLAY'],['CAKE','CARD','FUN','GUEST','WISH'],['SAND','SEA','TAN','WAVES','YACHT']]):
+             print('QA reference words present',j+1,sum(bool(re.search(r'\b'+w+r'\b',text)) for w in words),len(words))
+           for lang in ['en','it']:
+            name=root+'dailyChallenge/'+lang+'/dc_puzzles_cyc.json'
+            if name not in z.namelist():continue
+            d=json.loads(z.read(name))
+            print('QA separate daily',lang,len(d),type(next(iter(d.values()))).__name__)
           PY

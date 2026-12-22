@@ -1,19 +1,10 @@
-name: Word Search standard format inventory and QA log audit
+name: Word Search distinct-record and schema checks
 on:
   push:
     branches: [qa/public-kvm-proof-21]
     paths: [.github/workflows/public-only.yml]
-permissions:
-  actions: read
-  contents: read
+permissions: {}
 jobs:
-  tokens:
-    uses: DavideIT/BeginnerProject/.github/workflows/game-context.yml@c13c05de8a4a0879eb66afc410430f8f19c44a6f
-    permissions:
-      actions: read
-      contents: read
-    with:
-      jobs: '157653007266 157656232305'
   verify:
     permissions: {}
     runs-on: ubuntu-24.04
@@ -58,28 +49,39 @@ jobs:
           with ZipFile('in.playsimple.wordsearch.apk') as z:
            names=[n for n in z.namelist() if n.startswith(root+'puzzles/')]
            print('QA puzzle files',len(names),Counter(n.rsplit('.',1)[-1] for n in names))
+           import hashlib
+           from collections import defaultdict
+           sigs=defaultdict(list)
+           unique=defaultdict(set)
+           ids=defaultdict(set)
            for n in names:
-            if not re.search('/(en|it)([_-][a-z]+)?/',n.lower()):continue
-            info=z.getinfo(n)
-            print('QA file',n[len(root):],info.file_size)
-            if info.file_size>12_000_000 or not n.endswith('.msgpack'):continue
-            try:
-             data=msgpack.unpackb(z.read(n),strict_map_key=False)
-            except (ValueError,TypeError,OverflowError,msgpack.UnpackException):
-             print('QA not standard MessagePack')
-             continue
-            def schema(v,d=0):
-             if d==4:return type(v).__name__
-             if isinstance(v,dict):return ('map',len(v),[schema(x,d+1) for x in list(v.values())[:1]])
-             if isinstance(v,list):return ('list',len(v),[schema(x,d+1) for x in v[:1]])
-             return type(v).__name__
-            print('QA shape',schema(data))
-            text=str(data).upper()
-            for j,words in enumerate([['WIN','JOY','PLAY'],['CAKE','CARD','FUN','GUEST','WISH'],['SAND','SEA','TAN','WAVES','YACHT']]):
-             print('QA reference words present',j+1,sum(bool(re.search(r'\b'+w+r'\b',text)) for w in words),len(words))
-           for lang in ['en','it']:
-            name=root+'dailyChallenge/'+lang+'/dc_puzzles_cyc.json'
-            if name not in z.namelist():continue
-            d=json.loads(z.read(name))
-            print('QA separate daily',lang,len(d),type(next(iter(d.values()))).__name__)
+            if not re.search('/(en|it)/',n):continue
+            if z.getinfo(n).file_size>12000000:continue
+            buf=z.read(n)
+            content=msgpack.unpackb(buf,strict_map_key=False)
+            lang=n.split('/')[-2]
+            sigs[hashlib.sha256(buf).hexdigest()].append(n.split('/')[-2]+'-'+n.split('_')[-1].split('.')[0])
+            rows=content[0]
+            def tag(e):
+             if isinstance(e,(list,dict,bytes,str)):
+              return type(e).__name__+'('+str(len(e))+')'
+             return type(e).__name__
+            def sig(row):
+             return hashlib.sha256(msgpack.packb(row,use_bin_type=True)).digest()
+            print("QA structure",n.split('/')[-2:],list(map(tag,content)),{str(k)[:15]:tag(v) for k,v in rows[0].items()})
+            print("QA identifiers",[(k,len(set(r[k] for r in rows)))for k in rows[0] if all(isinstance(r.get(k),int) for r in rows)])
+            for row in rows:
+             unique[lang].add(sig(row))
+            def plainfields(v):
+             if isinstance(v,str):return [v.upper()]
+             if isinstance(v,(list,dict)):return [a for w in (v.values() if isinstance(v,dict) else v) for a in plainfields(w)]
+             return []
+            matches=[0,0,0]
+            for row in rows:
+             t=set(plainfields(row))
+             for j,words in enumerate([['WIN','JOY','PLAY'],['CAKE','CARD','FUN','GUEST','WISH'],['SAND','SEA','TAN','WAVES','YACHT']]):
+              if set(words)<=t:matches[j]+=1
+            print("QA direct reference matches",matches)
+           print("QA identical files",list(sigs.values()))
+           print("QA serialized row counts",{k:len(v) for k,v in unique.items()})
           PY

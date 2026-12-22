@@ -125,11 +125,13 @@ jobs:
            if board(im):break
            time.sleep(1);im=frame()
           if not board(im):report('no board',im);raise RuntimeError('No L1 board')
+          time.sleep(3)
+          im=frame()
           report('start',im)
           for word,pts in [('WIN',(127,734,385,475)),('JOY',(512,606,512,862)),('PLAY',(129,862,510,862))]:
            if not board(im) or not focus():break
            adb('shell','input','swipe',*pts,670)
-           time.sleep(2.4)
+           time.sleep(3.2)
            im=frame()
           time.sleep(7)
           im=frame()
@@ -137,6 +139,14 @@ jobs:
           def targets(im):return plain(im.crop((45,210,595,380))).split()
           def sample(im):
            print('QA screen',repr(title(im)),targets(im),repr(plain(im.crop((42,392,598,949)))[:120]),flush=True)
+          def await_level(n,delay=15):
+           for _ in range(delay):
+            im=frame()
+            if 'level '+str(n) in title(im) and len(targets(im))>=4:return im
+            time.sleep(1.7)
+           report('transition',im)
+           return im
+          im=await_level(2)
           sample(im)
           if 'level 2' not in title(im) or len(set(targets(im)) & {'cake','card','fun','guest','wish'})<3:raise RuntimeError('No verified level 2')
           for word,x1,y1,x2,y2 in [('CAKE',1,0,4,0),('CARD',1,2,4,2),('FUN',1,4,3,4),('GUEST',0,0,0,4),('WISH',4,1,1,1)]:
@@ -147,8 +157,7 @@ jobs:
            time.sleep(2)
            im=frame()
            print('QA gesture',word,points,targets(im),im.getpixel((88+103*x1,452+103*y1)),flush=True)
-          time.sleep(6)
-          im=frame()
+          im=await_level(3)
           sample(im)
           if 'level 3' not in title(im) or len(set(targets(im)) & {'sand','sea','tan','waves','yacht'})<4:raise RuntimeError('No verified level 3')
           for word,x1,y1,x2,y2 in [('SAND',3,0,3,3),('SEA',2,4,4,4),('TAN',2,3,2,1),('WAVES',1,0,1,4),('YACHT',0,0,0,4)]:
@@ -158,7 +167,7 @@ jobs:
            adb('shell','input','swipe',*points,670)
            time.sleep(2)
            print('QA gesture',word,points,flush=True)
-          for _ in range(6):
+          for _ in range(12):
            time.sleep(3)
            im=frame()
            if 'level 4' in title(im):break

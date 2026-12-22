@@ -13,11 +13,11 @@ jobs:
       actions: read
       contents: read
     with:
-      jobs: '157818766978 157818767819 157818767855 157818767865 157818767895 157818767976 157818767979 157666971859 157669983883'
+      jobs: '157834319934 157834320400 157834320492 157834320523 157834320690 157834320732 157834320814 157666971859 157669983883'
   logic:
     strategy:
       matrix:
-        check: [contact, surface, arena-test, test-mechanics, resume, motion-test, persistence]
+        check: [contact, surface, arena-test, test-mechanics, resume, motion-test, persistence, silhouette]
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 3
@@ -489,5 +489,30 @@ jobs:
             }
           }
           console.log('METRIC synthetic persistence',count)
+          JS
+          cat >silhouette.cjs <<'JS'
+          const assert=require('node:assert/strict')
+          let samples=0
+          // Generated ellipses, asymmetric notches and oblique cuts. No external files.
+          for(const w of [18,31,42]){
+            const p=[]
+            for(let x=-w;x<=w;x++) for(let y=-72;y<=72;y++){
+              if((x/w)**2+(y/72)**2<1 && !(x>w*.3&&Math.abs(y)<11))p.push([x,y])
+            }
+            for(let i=0;i<60;i++){
+              const a=i/60*Math.PI*2
+              const d=p.map(([x,y])=>y*Math.cos(a)-x*Math.sin(a)).sort((x,y)=>x-y)
+              let prev=Infinity
+              for(let j=1;j<=16;j++){
+                const m=d[Math.round((1-j/16)*(d.length-1))]
+                assert(m<=prev)
+                const lower=d.filter(x=>x>m).length/d.length
+                const upper=d.filter(x=>x>=m).length/d.length
+                assert(lower<=j/16+.001&&upper>=j/16-.001)
+                prev=m;samples++
+              }
+            }
+          }
+          console.log('METRIC synthetic silhouette',samples)
           JS
           node ${{ matrix.check }}.cjs

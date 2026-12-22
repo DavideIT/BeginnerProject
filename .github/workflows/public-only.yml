@@ -1,177 +1,473 @@
-name: Word Search third level gesture QA
+name: Offline mechanics regression
 on:
   push:
     branches: [qa/public-kvm-proof-21]
     paths: [.github/workflows/public-only.yml]
-permissions: {}
+permissions:
+  actions: read
+  contents: read
 jobs:
-  verify:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 14
+  tokens:
+    uses: DavideIT/BeginnerProject/.github/workflows/game-context.yml@c13c05de8a4a0879eb66afc410430f8f19c44a6f
+    permissions:
+      actions: read
+      contents: read
+    with:
+      jobs: '157659106494 157660384807 157666971859 157669983883'
+  logic:
     strategy:
-      fail-fast: false
       matrix:
-        pkg: [in.playsimple.wordsearch]
-    env:
-      PKG: ${{ matrix.pkg }}
+        check: [contact, surface, arena-test, test-mechanics, resume, motion-test]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 3
     steps:
-      - name: Public source preflight
-        shell: bash
-        run: |
-          set -eu
-          test -c /dev/kvm
-          sudo setfacl -m u:"$USER":rw /dev/kvm
-          python -c 'import fcntl; print("KVM API",fcntl.ioctl(open("/dev/kvm","rb"),0xae00))'
-          python - <<'PY'
-          import hashlib,subprocess,os,zipfile,sys
-          p=os.environ['PKG']
-          code,hashes=["298",{"in.playsimple.wordsearch.apk":"5d6327ad03c9fef9c21d51fdf27f5c1946fec476605e95f283ae024c1f49bebf","config.en.apk":"7acc38f44c93e36271ece35c8c7930c6710bc7f8bf1b7e470b6a1c988140b401","config.armeabi_v7a.apk":"6214da5e8ebbb439f2269c6346952d31fce9f432770fc0fdbed2a997e6d166a9","config.xhdpi.apk":"d43635be4291d3bd3d706765edff82668fd8cb3765920b7ec6345b2d04fe10ed"}]
-          for host in ['d.apkpure.net']:
-           for kind in ['XAPK','APK']:
-            url=f'https://{host}/b/{kind}/{p}?versionCode={code}'
-            r=subprocess.run(['curl','-sSL','--proto','=https','--max-time','65','--max-filesize','350000000','-o','public.zip','-w','%{http_code} %{size_download}',url],capture_output=True)
-            print(host,kind,r.stdout.decode(),flush=True)
-            if r.returncode or not zipfile.is_zipfile('public.zip'):continue
-            with zipfile.ZipFile('public.zip')as z:
-             if not hashes.keys()<=set(z.namelist()):continue
-             for name,digest in hashes.items():
-              if z.getinfo(name).file_size>310000000:break
-              data=z.read(name)
-              if hashlib.sha256(data).hexdigest()!=digest:break
-              open(name,'wb').write(data)
-             else:sys.exit(0)
-          sys.exit('No verified public release')
-          PY
-      - name: Capture Android
-        shell: bash
-        run: |
-          set -eu
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          img="system-images;android-30;google_apis;x86_64"
-          sdkmanager --install emulator "$img" | tail -c 100
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
-          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
-          adb start-server
-          trap 'tail -20 /tmp/emu.log' EXIT
-          emulator -no-audio -memory 3072 -avd test -no-window -no-snapshot -gpu swiftshader  -no-boot-anim > /tmp/emu.log 2>&1 &
-          sleep 8
-          kill -0 $! || exit 1
-          timeout 70 adb wait-for-device
-          for i in {1..90};do if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]];then break;fi;sleep 2;done
-          adb shell wm size 720x1280
-          adb shell svc wifi disable
-          adb shell svc data disable
-          adb install-multiple *.apk
-          mkdir evidence
-          sudo apt-get update -qq >/dev/null && sudo apt-get install -y -qq tesseract-ocr >/dev/null
-          python -m pip install -q Pillow
-          adb logcat -c
-          adb shell getprop ro.product.cpu.abilist
-          adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-          python - <<'PY'
-          import subprocess as sp,time,os,json
-          from pathlib import Path
-          from PIL import Image,ImageStat
-          def adb(*a):return sp.check_output(['adb',*map(str,a)])
-          def shot(name):
-           p=Path('evidence/'+name+'.png')
-           p.write_bytes(adb('exec-out','screencap','-p'))
-           im=Image.open(p).convert('RGB')
-           print('FRAME',name,im.size,round(ImageStat.Stat(im.convert('L')).mean[0],1),flush=True)
-           return im
-          def focus():return os.environ['PKG'] in next((l for l in adb('shell','dumpsys','window').decode(errors='ignore').splitlines() if 'mCurrentFocus=' in l),'')
-          import io, re
-          def has_button(im):
-           if im.height!=1280 or im.width not in (640,720):return False
-           im=im.resize((720,1280))
-           rgb=im.crop((224,748,496,800))
-           return sum(g>130 and g>r*1.35 and b<100 for r,g,b in rgb.getdata())>.58*rgb.width*rgb.height and all(min(im.getpixel((x,693)))>205 for x in [130,530])
-          def plain(im):
-           buf=io.BytesIO()
-           im.save(buf,'PNG')
-           return sp.run(['tesseract','stdin','stdout','--psm','6'],input=buf.getvalue(),capture_output=True).stdout.decode(errors='ignore').lower()
-          def stable():
-           for j in range(25):
-            time.sleep(3)
-            if not focus():continue
-            im=Image.open(io.BytesIO(adb('exec-out','screencap','-p'))).convert('RGB')
-            if has_button(im) and 'privacy' in plain(im.crop((65,524,im.width-65,712))):
-             time.sleep(.8)
-             if focus() and has_button(shot('consent')):return True
-           return False
-          if not stable():
-           shot('blocked')
-           raise RuntimeError('No verified consent prompt')
-          adb('shell','input','tap',320,776)
-          time.sleep(4)
-          def frame():
-           if not focus():raise RuntimeError('No game in foreground')
-           im=Image.open(io.BytesIO(adb('exec-out','screencap','-p'))).convert('RGB')
-           if im.size!=(640,1280):raise RuntimeError('Unexpected dimensions')
-           return im
-          def ink(im,x,y):
-           z=im.crop((x-32,y-34,x+32,y+34))
-           return sum(max(color)<105 for color in z.getdata())>150
-          def board(im):
-           return sum(ink(im,x,y) for x in [126,256,384,513] for y in [475,605,733])>=9
-          def report(tag,im):
-           out=plain(im).replace('\n',' ')[:172]
-           print('QA',tag,repr(out),flush=True)
-           return out
-          im=frame()
-          for i in range(12):
-           if board(im):break
-           time.sleep(1);im=frame()
-          if not board(im):report('no board',im);raise RuntimeError('No L1 board')
-          time.sleep(3)
-          im=frame()
-          report('start',im)
-          for word,pts in [('WIN',(127,734,385,475)),('JOY',(512,606,512,862)),('PLAY',(129,862,510,862))]:
-           if not board(im) or not focus():break
-           adb('shell','input','swipe',*pts,670)
-           time.sleep(3.2)
-           im=frame()
-          time.sleep(7)
-          im=frame()
-          def title(im):return plain(im.crop((170,45,470,140))).strip()
-          def targets(im):return plain(im.crop((45,210,595,380))).split()
-          def sample(im):
-           print('QA screen',repr(title(im)),targets(im),repr(plain(im.crop((42,392,598,949)))[:120]),flush=True)
-          def await_level(n,delay=15):
-           for _ in range(delay):
-            im=frame()
-            if 'level '+str(n) in title(im) and len(targets(im))>=4:return im
-            time.sleep(1.7)
-           report('transition',im)
-           return im
-          im=await_level(2)
-          sample(im)
-          if 'level 2' not in title(im) or len(set(targets(im)) & {'cake','card','fun','guest','wish'})<3:raise RuntimeError('No verified level 2')
-          for word,x1,y1,x2,y2 in [('CAKE',1,0,4,0),('CARD',1,2,4,2),('FUN',1,4,3,4),('GUEST',0,0,0,4),('WISH',4,1,1,1)]:
-           im=frame()
-           if not focus() or 'level 2' not in title(im):break
-           points=(114+103*x1,462+103*y1,114+103*x2,462+103*y2)
-           adb('shell','input','swipe',*points,670)
-           time.sleep(2)
-           im=frame()
-           print('QA gesture',word,points,targets(im),im.getpixel((88+103*x1,452+103*y1)),flush=True)
-          im=await_level(3)
-          sample(im)
-          if 'level 3' not in title(im) or len(set(targets(im)) & {'sand','sea','tan','waves','yacht'})<4:raise RuntimeError('No verified level 3')
-          for word,x1,y1,x2,y2 in [('SAND',3,0,3,3),('SEA',2,4,4,4),('TAN',2,3,2,1),('WAVES',1,0,1,4),('YACHT',0,0,0,4)]:
-           im=frame()
-           if 'level 3' not in title(im) or not focus():raise RuntimeError('unexpected UI')
-           points=(114+103*x1,462+103*y1,114+103*x2,462+103*y2)
-           adb('shell','input','swipe',*points,670)
-           time.sleep(2)
-           print('QA gesture',word,points,flush=True)
-          for _ in range(12):
-           time.sleep(3)
-           im=frame()
-           if 'level 4' in title(im):break
-          sample(im)
-          if 'level 4' not in title(im):raise RuntimeError('L4 unconfirmed')
-          print('QA verified L4',flush=True)
-          PY
+      - run: |
+          cat >tower.js <<'JS'
+          // Coordinates follow the same model data in the renderer and in contact tests.
+          function sectorAt(model,variant,degrees) {
+           for(const r of [1.2,1.35,1.05]){
+            const type=probeSurface(model,variant,degrees,r)
+            if(type!==null)return type
+           }
+           return null
+          }
+          function probeSurface(model,variant,degrees,r) {
+           const theta=degrees*Math.PI/180
+           const x=-r*Math.sin(theta),z=r*Math.cos(theta)
+           const cross=(a,b)=>(b[0]-a[0])*(z-a[2])-(b[2]-a[2])*(x-a[0])
+           let top=-Infinity,tag=null
+           for(const [key,hazard]of model.variants[variant][1]){
+            const [v,f]=model.shapes[key]
+            for(const [i,j,k]of f){
+             const a=v[i],b=v[j],c=v[k],u=cross(b,c),w=cross(c,a),h=cross(a,b),area=u+w+h
+             if(Math.abs(area)<1e-8||Math.min(u/area,w/area,h/area)<-1e-7)continue
+             const y=(a[1]*u+b[1]*w+c[1]*h)/area
+             if(y>top){top=y;tag=hazard}
+            }
+           }
+           return tag
+          }
+          function layout(level,rng=Math.random){
+           const family=Math.floor(rng()*5),tail=rng()>.75
+           const count=(level+(level>9?0:7))*2
+           return Array.from({length:count},(_,i)=>{
+            let v=i/2,turn=v>=level*.3&&v<=level*.6||v>=level*.8&&tail
+            let sub=level>=100?3:(level<=20?0:level<=50?1:2)+Math.floor(rng()*2)
+            return {variant:family*4+sub,offset:-4*i+(turn?180:0)}
+           })
+          }
+          function stackRound(level,rng=Math.random){
+           return {level,layers:layout(level,rng),spin:0,y:2.15,v:0,combo:0,fire:false,index:0,held:false,score:0,phase:'ready'}
+          }
+          function advanceStack(a,model,dt,emit){
+           if(a.phase!=='playing')return
+           a.spin=(a.spin+100*dt)%360
+           a.combo=Math.max(0,Math.min(1,a.combo+dt*(a.fire?-.35:a.held?.8:-.5)))
+           if(a.combo>=1)a.fire=true
+           if(a.combo===0)a.fire=false
+           const old=a.y
+           a.v=a.held?-14:a.v-9.81*dt
+           a.y+=a.v*dt
+           while(a.y<=.24-a.index*.5){
+            const level=a.layers[a.index]
+            if(!level){a.phase='won';emit('won');return}
+            const when=Math.max(0,Math.min(1,(old-(.24-a.index*.5))/(old-a.y)))
+            const tag=sectorAt(model,level.variant,level.offset+a.spin-100*dt*(1-when))
+            if(tag===null){emit('gap',a.index++);continue}
+            if(!a.held){a.y=.24-a.index*.5;a.v=5;emit('jump');return}
+            if(!a.fire&&tag){a.phase='lost';emit('lost');return}
+            a.score+=a.fire?1:2
+            emit('break',a.index++)
+           }
+          }
+          if(typeof module!=='undefined')module.exports={sectorAt,layout,stackRound,advanceStack}
+          JS
+          cat >arena.js <<'JS'
+          if(typeof module!=="undefined")var collect=require("./mechanics.js").collect
+          function duel(a,i,b,j,drops){
+           let x=a.values[i],y=b.values[j]
+           if(a===b||!x||!y||x===y&&(!i===!j))return false
+           if(y>x||x===y&&!j)return duel(b,j,a,i,drops)
+           for(let k=j+1;k<b.values.length;k++)drops.push({...b.points[k],n:b.values[k]})
+           b.points.length=b.values.length=j
+           collect(a.values,y)
+           trail(a,0,0)
+           return true
+          }
+          function trail(a,dt,speed){
+           let p=a.points[0]
+           p.x=Math.max(-1550,Math.min(1550,p.x+dt*speed*Math.cos(a.dir)))
+           p.y=Math.max(-1550,Math.min(1550,p.y+dt*speed*Math.sin(a.dir)))
+           while(a.points.length<a.values.length)a.points.push({...a.points.at(-1)})
+           a.points.length=a.values.length
+           for(let i=1;i<a.points.length;i++){
+            const q=a.points[i],d=Math.hypot(p.x-q.x,p.y-q.y),gap=(side(a.values[i-1])+side(a.values[i]))*.49
+            if(d>gap){q.x=p.x+(q.x-p.x)*gap/d;q.y=p.y+(q.y-p.y)*gap/d}
+            p=q
+           }
+          }
+          function side(n){return 32*Math.min(1.9,1+.08*Math.log2(n))}
+          function decide(a,players,food){
+           let p=a.points[0],best=Infinity,angle=a.dir
+           function target(q,score,avoid){
+            let x=q.x-p.x,y=q.y-p.y,d=x*x+y*y
+            if(avoid){if(d>265**2)return;d-=1e6}else d/=score
+            if(d<best){best=d;angle=Math.atan2(y,x)+(avoid?Math.PI:0)}
+           }
+           for(let b of players)if(a!==b&&b.values.length)target(b.points[0],a.values[0]>b.values[0]?2:.08,a.values[0]<b.values[0])
+           for(let q of food)if(q.n<=a.values[0])target(q,1,false)
+           if(Math.max(Math.abs(p.x),Math.abs(p.y))>1510)angle=Math.atan2(-p.y,-p.x)
+           a.dir=angle
+          }
+          if(typeof module!=='undefined')Object.assign(module.exports,{duel,decide,trail})
+          JS
+          cat >mechanics.js <<'JS'
+          // Stateless operations, with isolated state for simulations.
+          function pour(tubes,i,j){
+           const a=tubes[i],b=tubes[j]
+           if(i===j||!a?.length||!b||b.length>=4||b.length&&a.at(-1)!==b.at(-1))return null
+           const next=tubes.map(x=>x.slice()),col=a.at(-1)
+           while(next[i].at(-1)===col&&next[j].length<4)next[j].push(next[i].pop())
+           return next
+          }
+          const sortedTubes=t=>t.every(a=>a.length===0||a.length===4&&a.every(v=>v===a[0]))
+          function slide(level,cars,i,sign){
+           const car=cars[i],hor=car.dir==='h',axis=hor?'x':'y',cross=hor?'y':'x',size=hor?level.cols:level.rows
+           let dst=sign>0?size-car.len:0
+           for(const other of cars){
+            if(car===other)continue
+            const aligned=other.dir===car.dir
+            if(car[cross]<other[cross]||car[cross]>=other[cross]+(aligned?1:other.len))continue
+            if(other[axis]>car[axis]&&sign>0)dst=Math.min(dst,other[axis]-car.len)
+            if(other[axis]<car[axis]&&sign<0)dst=Math.max(dst,other[axis]+(aligned?other.len:1))
+           }
+           const side=level.exit.side
+           const out=level.exit.index===car[cross]&&((side===(hor?'right':'bottom')&&dst+car.len===size)||(side===(hor?'left':'top')&&dst===0))
+           return {x:hor?dst:car.x,y:hor?car.y:dst,out}
+          }
+          function route(l,cars,verify){
+           const key=a=>a.map(c=>c.dir==='h'?c.x:c.y).join(',')
+           let queue=[[cars,[]]],seen=new Set([key(cars)])
+           for(let q=0;q<queue.length&&q<50000;q++){
+            const [a,p]=queue[q]
+            for(let i=0;i<a.length;i++)for(let d of [-1,1]){
+             const c=a[i],r=slide(l,a,i,d)
+             if(verify)verify(a,i,d,r)
+             if(c.x===r.x&&c.y===r.y)continue
+             const path=p.concat([[i,d]])
+             if(c.target&&r.out)return path
+             const b=a.slice();b[i]={...c,x:r.x,y:r.y}
+             const k=key(b)
+             if(!seen.has(k)){seen.add(k);queue.push([b,path])}
+            }
+           }
+           return null
+          }
+          function tower(level,random=Math.random){
+           const depth=(level+(level>9?0:7))*2,tail=random()>.75
+           const rings=Array.from({length:depth},(_,j)=>{
+            let v=j/2,turn=v>=level*.3&&v<=level*.6||v>=level*.8&&tail
+            return {angle:-j*4+(turn?180:0),width:42+15*Math.min(3,Math.floor(random()*2)+(level>20?1:0)+(level>50?1:0))}
+           })
+           return {rings,level,spin:0,depth:0,y:-1.6,v:0,charge:0,fire:false,held:false,lost:false,won:false}
+          }
+          function hot(r,spin){
+           const t=((90-spin-r.angle)%360+360)%360
+           return t<r.width
+          }
+          function stepTower(a,dt){
+           if(a.won||a.lost)return
+           a.spin=(a.spin+100*dt)%360
+           a.charge=Math.max(0,Math.min(1,a.charge+dt*(a.fire?-.35:a.held?.8:-.5)))
+           if(a.charge===1)a.fire=true
+           if(a.charge===0)a.fire=false
+           a.v=a.held?14:Math.min(15,a.v+19.6*dt)
+           a.y+=a.v*dt
+           while(a.y>=a.depth*.5){
+            if(a.depth===a.rings.length){a.won=true;return}
+            if(!a.held){a.y=a.depth*.5;a.v=-5;return}
+            if(!a.fire&&hot(a.rings[a.depth],a.spin)){a.lost=true;return}
+            a.depth++
+           }
+          }
+          function collect(a,n){
+           if(n>a[0])return false
+           a.push(n);a.sort((x,y)=>y-x)
+           for(let i=a.length-1;i>0;i--)if(a[i]===a[i-1]){a[i-1]*=2;a.splice(i,1)}
+           return true
+          }
+          function steer(a,dt,speed){
+           let p=a.points[0]
+           p.x=Math.max(20,Math.min(620,p.x+dt*speed*Math.cos(a.dir)))
+           p.y=Math.max(235,Math.min(1140,p.y+dt*speed*Math.sin(a.dir)))
+           while(a.points.length<a.values.length)a.points.push({...a.points.at(-1)})
+           a.points.length=a.values.length
+           for(let i=1;i<a.points.length;i++){
+            const q=a.points[i],d=Math.hypot(p.x-q.x,p.y-q.y)
+            if(d>37){q.x=p.x+(q.x-p.x)*37/d;q.y=p.y+(q.y-p.y)*37/d}
+            p=q
+           }
+          }
+          if(typeof module!=='undefined')module.exports={pour,sortedTubes,slide,route,tower,hot,stepTower,collect,steer}
+          JS
+          cat >arena-test.cjs <<'JS'
+          const {duel,decide,trail}=require('./arena.js'),assert=require('node:assert/strict')
+          let make=(values,x)=>({values,points:values.map((_,i)=>({x:x-40*i,y:0})),dir:0})
+          let a=make([8],0),b=make([8,4,2],80),drop=[]
+          assert(!duel(a,0,b,0,drop))
+          assert(duel(a,0,b,1,drop));assert.deepEqual(a.values,[8,4]);assert.deepEqual(b.values,[8]);assert.equal(drop[0].n,2)
+          assert(duel(a,1,b,0,drop));assert.deepEqual(a.values,[8]);assert.deepEqual(b.values,[8,4])
+          let player=make([16],100)
+          decide(b,[b,player],[]);assert(Math.cos(b.dir)<0)
+          decide(player,[b,player],[]);assert(Math.cos(player.dir)<0)
+          assert(duel(b,0,player,0,drop));assert(!b.values.length);assert.equal(drop[1].n,4)
+          for(let i=0;i<3000;i++)trail(player,.01,180)
+          assert(Math.abs(player.points[0].x)<=1550)
+          console.log('METRIC tail cuts, head collisions, ties, flee, chase, bounds OK')
+          JS
+          cat >test-mechanics.cjs <<'JS'
+          const assert=require("node:assert/strict")
+          const {pour,sortedTubes,slide,route,tower,hot,stepTower,collect,steer}=require('./mechanics')
+          const suite=process.argv[2]||"all"
+          if(suite==='all'||suite==='pour'){
+           let t=[[1,1],[1,1,2,2],[2,2]]
+           assert(!pour(t,0,1));assert(!pour(t,0,0))
+           const u=pour(t,1,2);assert.deepEqual(u,[[1,1],[1,1],[2,2,2,2]])
+           assert(sortedTubes(pour(u,1,0)));assert(!sortedTubes(t));assert(!pour(u,0,2))
+           assert.deepEqual(pour([[3,3,3],[3,3]],0,1),[[3],[3,3,3,3]])
+           console.log('METRIC pour 2-stage, conservation, capacity, blocked')
+          }
+          if(suite==='all'||suite==='slide'){
+           let l={rows:4,cols:5,exit:{index:1,side:'right'}},a=[{id:0,x:0,y:1,dir:'h',len:2,target:true},{id:1,x:2,y:0,dir:'v',len:2}]
+           assert.deepEqual(route(l,a),[[1,1],[0,1]])
+           assert.equal(slide(l,a,0,1).x,0)
+           console.log('METRIC slide blocked and 2 moves')
+          }
+          if(suite==='all'||suite==='tower'){
+           for(let level=1;level<=125;level++){
+            let a=tower(level,()=>0);assert.equal(a.rings.length,2*(level+(level>9?0:7)));a.held=true;a.rings[0].angle=75
+            for(let i=0;i<20;i++)stepTower(a,.01)
+            assert(a.lost)
+            a=tower(level,()=>0);a.held=true;a.fire=true;a.charge=1
+            for(let r of a.rings)r.width=0
+            for(let i=0;i<1500&&!a.won;i++)stepTower(a,.01)
+            assert(a.won)
+           }
+           let a=tower(4);for(let i=0;i<600;i++)stepTower(a,.01);assert(!a.lost&&!a.depth)
+           console.log('METRIC tower 125 levels, hazards, bounce, descent')
+          }
+          if(suite==='all'||suite==='merge'){
+           let v=[8,4,2];assert(!collect(v,16));assert(collect(v,2));assert.deepEqual(v,[16])
+           let a={values:[8,4],points:[{x:10,y:30}],dir:0};steer(a,1,180)
+           assert.equal(a.points.length,2);assert(a.points[0].y===235)
+           console.log('METRIC merge cascade and boundary')
+          }
+          JS
+          cat >surface.cjs <<'JS'
+          const assert=require("node:assert/strict"),{sectorAt}=require('./tower.js')
+          let m={variants:[[0,[[0,false],[1,true]]]],shapes:[
+           [[[-3,0,-3],[3,0,-3],[3,0,3],[-3,0,3]],[[0,1,2],[0,2,3]]],
+           [[[-2,1,0],[2,1,0],[2,1,2],[-2,1,2]],[[0,1,2],[0,2,3]]]
+          ]}
+          for(let i=0;i<360;i++)assert.equal(sectorAt(m,0,i),i<=90||i>=270)
+          console.log("METRIC 360 synthetic surface samples OK")
+          JS
+          cat >contact.cjs <<'JS'
+          const {pour,sortedTubes}=require('./mechanics')
+          const assert=require('node:assert/strict'),rad=Math.PI/180,tau=Math.PI*2
+          function ringDistance(h,x,y){
+           if(!h)return Infinity
+           if(h.children)return Math.min(...h.children.map(v=>ringDistance(v,x,y)))
+           if(h.kind==='capsule'){
+            let a=h.start,b=h.end,dx=b.x-a.x,dy=b.y-a.y
+            let f=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1)))
+            return Math.hypot(x-a.x-f*dx,y-a.y-f*dy)-h.radius
+           }
+           x-=h.center.x;y-=h.center.y
+           if(h.kind==='circle')return Math.hypot(x,y)-h.radius
+           if(h.kind==='obb'){
+            let t=(h.rotationDegrees||0)*rad
+            return Math.max(Math.abs(x*Math.cos(t)+y*Math.sin(t))-h.halfExtents.x,Math.abs(y*Math.cos(t)-x*Math.sin(t))-h.halfExtents.y)
+           }
+           if(h.kind==='annularArc'){
+            let t=h.startDegrees*rad,sweep=h.sweepDegrees*rad,r=Math.hypot(x,y)
+            let rel=((Math.atan2(y,x)-t)%tau+tau)%tau
+            if(rel<=sweep)return Math.max(h.innerRadius-r,r-h.outerRadius)
+            function end(e){
+             let d=Math.max(h.innerRadius,Math.min(h.outerRadius,x*Math.cos(e)+y*Math.sin(e)))
+             return Math.hypot(x-d*Math.cos(e),y-d*Math.sin(e))
+            }
+            return Math.min(end(t),end(t+sweep))
+           }
+           return Infinity
+          }
+          function pickPiece(r,x,y){
+           let dx=x-r.x,dy=y-r.y,co=Math.cos(r.t),si=Math.sin(r.t)
+           if(r.rot&&Math.hypot(dx,dy)<2)return Infinity
+           let body=r.p.features.find(f=>f.id==='body')?.shape
+           if(body)return ringDistance(body,co*dx+si*dy,co*dy-si*dx)
+           return Math.min(...r.p.features.filter(f=>f.channel==='solid').map(f=>ringDistance(f.shape,co*dx+si*dy,co*dy-si*dx)))
+          }
+          function grips(h){
+           if(!h)return []
+           if(h.children)return h.children.flatMap(grips)
+           if(h.kind==='annularArc')return [.5,.25,.75,.1,.9,.4,.6,.3,.7,.15,.85].map(u=>{
+            let t=(h.startDegrees+h.sweepDegrees*u)*rad,d=(h.innerRadius+h.outerRadius)/2
+            return {x:h.center.x+Math.cos(t)*d,y:h.center.y+Math.sin(t)*d}
+           })
+           if(h.kind==='capsule')return [.5,.25,.75,.05,.95].map(k=>({x:h.start.x+k*(h.end.x-h.start.x),y:h.start.y+k*(h.end.y-h.start.y)}))
+           return [h.center]
+          }
+          function sealedBottle(a){return a.length===4&&a.every(x=>x===a[0])}
+          function locksOf(g){return g.board.map(t=>t[4].find(v=>v[0]===4)?.[1]||0)}
+          function available(t,locks){
+           let colors=new Set(t.filter(sealedBottle).map(v=>v[0]))
+           return t.map((_,i)=>!locks[i]||colors.has(locks[i]))
+          }
+          function solveMagic(layout,locks=[],max=4000){
+           let seen=new Set(),trail=[]
+           function dfs(t){
+            if(t.every(v=>!v.length||sealedBottle(v)))return true
+            if(trail.length>=115||seen.size>=max)return false
+            let open=available(t,locks)
+            const key=t.map((v,i)=>(open[i]?0:locks[i])+':'+v.join(',')).sort().join(';')
+            if(seen.has(key))return false
+            seen.add(key)
+            let pairs=[]
+            for(let i=0;i<t.length;i++){
+             let a=t[i];if(!a.length||!open[i]||sealedBottle(a))continue
+             let c=a.at(-1),count=1
+             while(a[a.length-count-1]===c)count++
+             let empty=false
+             for(let j=0;j<t.length;j++){
+              if(i===j||!open[j])continue
+              let b=t[j]
+              if(b.length>=4||b.length&&b.at(-1)!==c)continue
+              if(!b.length){if(empty||count===a.length)continue;empty=true}
+              let score=(b.length?20:0)+(b.length&&b.every(x=>x===c)?25:0)+(count===a.length?7:0)-(b.length+count>4?42:0)
+              pairs.push([score,i,j])
+             }
+            }
+            pairs.sort((a,b)=>b[0]-a[0])
+            for(let [,i,j] of pairs){
+             trail.push([i,j]);if(dfs(pour(t,i,j)))return true;trail.pop()
+             if(seen.size>=max)break
+            }
+            return false
+           }
+           return dfs(layout)?trail:null
+          }
+          let body={children:[{kind:'annularArc',startDegrees:17,sweepDegrees:137,innerRadius:12,outerRadius:19,center:{x:26,y:-19}},{kind:'capsule',start:{x:-7,y:-7},end:{x:5,y:5},radius:2}]}
+          for(let p of grips(body))assert(ringDistance(body,p.x,p.y)<0)
+          assert(ringDistance(body,26,-19)>0)
+          for(let i=1;i<=12;i++){
+           let t=[[i,i,i+1,i+1],[i+1,i+1,i,i],[],[i+2,i+2,i+2,i+2]]
+           let trace=solveMagic(t,[i+2,0,0,0])
+           for(let [a,b]of trace)t=pour(t,a,b)
+           assert(sortedTubes(t))
+          }
+          console.log('METRIC R15 composite grips, closed aperture and twelve gated pours OK')
+          JS
+          cat >resume.cjs <<'JS'
+          function validTower(s,level){
+           const a=s?.round
+           return s?.v===1&&Number.isSafeInteger(s.base)&&s.base>=0&&a?.level===level&&a.phase==='playing'&&
+           Number.isInteger(a.index)&&a.index>=0&&Array.isArray(a.layers)&&a.layers.length===2*(level+(level>9?0:7))&&a.index<=a.layers.length&&
+           a.layers.every(l=>l&&Number.isInteger(l.variant)&&l.variant>=0&&l.variant<20&&Number.isFinite(l.offset))&&
+           [a.v,a.y,a.spin,a.combo].every(Number.isFinite)&&typeof a.fire==='boolean'&&a.combo>=0&&a.combo<=1&&
+           a.y>-.5*a.index&&a.y<=3&&Number.isInteger(a.score)&&a.score>=0&&a.score<=2*a.index
+          }
+          const assert=require('node:assert/strict')
+          const state={v:1,base:0,round:require('./tower.js').stackRound(1,()=>.5)}
+          state.round.phase='playing'
+          assert(validTower(state,1))
+          assert(!validTower(state,2))
+          for(const bad of [{layers:[]},{index:17},{y:null},{score:25},{phase:'won'},{combo:-1},{layers:Array(16).fill({variant:20,offset:0})}])assert(!validTower({...state,round:{...state.round,...bad}},1))
+          console.log('METRIC R16 saved round validation passed')
+          JS
+          cat >motion.js <<'JS'
+          // A section of a vessel in local units. Clip its rotated cross-section
+          // against the plane of gravity. All colors use the same area per unit.
+          function section17(angle){
+           const s=Math.sin(angle),c=Math.cos(angle)
+           return [[-17,-118],[17,-118],[17,-99],[39,-80],[39,113],[35,125],[23,132],[-23,132],[-35,125],[-39,113],[-39,-80],[-17,-99]].map(([x,y])=>[x*c-y*s,x*s+y*c])
+          }
+          function below17(poly,y){
+           let a=poly.at(-1),v=[]
+           for(let b of poly){
+            if((a[1]>=y)!==(b[1]>=y))v.push([a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]),y])
+            if(b[1]>=y)v.push(b)
+            a=b
+           }
+           return v
+          }
+          function area17(poly){
+           let a=poly.at(-1),sum=0
+           for(let b of poly){sum+=a[0]*b[1]-a[1]*b[0];a=b}
+           return Math.abs(sum)*.5
+          }
+          function surface17(poly,n){
+           let low=-160,high=160
+           for(let k=0;k<19;k++){
+            let h=(low+high)*.5
+            if(area17(below17(poly,h))>n*78*50.5)low=h
+            else high=h
+           }
+           return (low+high)*.5
+          }
+          function tilt17(n){
+           let low=0,high=Math.PI*.64
+           for(let k=0;k<15;k++){
+            let a=(low+high)*.5,poly=section17(a)
+            if(area17(below17(poly,poly[1][1]))>n*78*50.5)low=a
+            else high=a
+           }
+           return (low+high)*.5
+          }
+          function glide17(path,offset){
+           const v=path.slice(),p=v.length
+           const dx=v[p-2]-v[p-4],dy=v[p-1]-v[p-3],norm=Math.hypot(dx,dy)||1
+           v.push(v[p-2]+offset*dx/norm,v[p-1]+offset*dy/norm)
+           let left=offset
+           while(v.length>2){
+            let x=v[2]-v[0],y=v[3]-v[1],d=Math.hypot(x,y)
+            if(left<d){v[0]+=x*left/d;v[1]+=y*left/d;break}
+            left-=d;v.splice(0,2)
+           }
+           return v
+          }
+          function arcContact17(dx,dy,angle,radius,halfGap){
+           const a=Math.atan2(dy,dx)-angle,d=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))
+           const r=Math.hypot(dx,dy)
+           return d>=halfGap?Math.abs(r-radius):Math.hypot(r*Math.cos(d)-radius*Math.cos(halfGap),r*Math.sin(d)-radius*Math.sin(halfGap))
+          }
+          if(typeof module!=='undefined')module.exports={area17,below17,surface17,tilt17,section17,glide17,arcContact17}
+          JS
+          cat >motion-test.cjs <<'JS'
+          const assert=require('node:assert/strict')
+          const {area17,below17,surface17,tilt17,section17,glide17,arcContact17}=require('./motion.js')
+          let cases=0,err=0
+          for(let dir of [-1,1])for(let i=1;i<=80;i++){
+           let n=i/20,angle=tilt17(n)*dir,poly=section17(angle)
+           for(let p=1;p<=10;p++){
+            let q=section17(angle*p/10),y=surface17(q,n)
+            err=Math.max(err,Math.abs(area17(below17(q,y))/(78*50.5)-n))
+            cases++
+           }
+           assert(Math.abs(area17(below17(poly,poly[dir===1?1:0][1]))/(78*50.5)-n)<.001)
+          }
+          assert(err<.0001)
+          for(let d of [-1,1])for(let [x,y] of [[d,0],[0,d],[d,d]]){
+           let offset=5*Math.hypot(x,y),path=[3,4,0,0,x*10,y*10],v=glide17(path,offset)
+           assert.deepEqual(v.slice(-2),[15*x,15*y])
+           assert(Math.abs(v.slice(2).reduce((a,z,i)=>a+(i%2?0:Math.hypot(z-v[i],v[i+3]-v[i+1])),0)-(5+offset*2))<1e-8)
+          }
+          for(let i=0;i<360;i++){
+           let t=i*Math.PI/180
+           assert(arcContact17(Math.cos(t)*40,Math.sin(t)*40,t,40,.9)>30)
+           assert(arcContact17(-Math.cos(t)*40,-Math.sin(t)*40,t,40,.9)<1e-6)
+          }
+          console.log('METRIC R17',cases,'fluid cuts, maximum absolute error',err,'six paths and 720 contacts')
+          JS
+          node ${{ matrix.check }}.cjs

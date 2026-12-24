@@ -9,13 +9,13 @@ permissions:
   contents: read
 jobs:
   candy-saga-original-launch:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Candy Crush Saga translated launch'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Candy Crush Saga translated launch R2 manifest correction'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       SLOT: '22'
-      SCRIPT_PIN: edbf93b40805175a949e0c50491717b48df2d334
+      SCRIPT_PIN: fedf8e20f50d5aeb4c951a01b478d1ab3ae392f9
     steps:
       - name: Fetch pinned scripts only, no original archive
         id: scripts
@@ -44,8 +44,8 @@ jobs:
               folder.mkdir(mode=0o700)
               rows=[
                 (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/candy-saga-launch-draft/candy_saga_archive.py','candy_saga_archive.py','066e3a46682a5a3f15a3f8dd16dda862c7915a0c'),
-                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/candy-saga-launch-draft/candy_saga_x86_isolated_launch.py','candy_saga_x86_isolated_launch.py','e4baace4ae4d4059b02376b91e12ef4095f1fd99'),
-                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/candy-saga-launch-draft/test_candy_saga_x86_foreground.py','test_candy_saga_x86_foreground.py','99fd6e7f6127cea460f04da634e93b44c9822b68')]
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/candy-saga-launch-draft/candy_saga_x86_isolated_launch.py','candy_saga_x86_isolated_launch.py','ace6fd4b88f30e4565a9c78ede05388a8a9ed13d'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/candy-saga-launch-draft/test_candy_saga_x86_foreground.py','test_candy_saga_x86_foreground.py','c9fbe33530e7a3d797ab903fa32c79e2fd2c4f99')]
               for ref,path,name,blob in rows:
                   require(re.fullmatch(r'[0-9a-f]{40}',ref))
                   data=fetch('/contents/'+path+'?ref='+ref)
@@ -201,7 +201,7 @@ jobs:
           echo PROBE_CANDYSAGA_ISOLATED_LAUNCH_COMPLETE_NOT_GOLD >&3
       - name: Persist only sanitized metadata and original-focused raw frames privately
         id: save
-        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Candy Crush Saga translated launch'
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Candy Crush Saga translated launch R2 manifest correction'
         env:
           CAPTURE_WRITE: ${{ secrets.APK_READ }}
         shell: bash

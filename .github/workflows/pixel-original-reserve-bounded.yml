@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 22
     steps:
       - name: Fetch pinned private code only and compile
+        id: code
         env:
           READ_TOKEN: ${{ secrets.APK_READ }}
         shell: bash
@@ -37,6 +38,7 @@ jobs:
           except Exception:sys.exit('PROBE_SCRIPT_FETCH_FAILED')
           PY
       - name: Prepare ARM64 Android tools and isolated guest
+        id: boot
         shell: bash
         run: |
           set -eu
@@ -105,6 +107,10 @@ jobs:
             else echo DIAG_DOCKER_START_OTHER >&3; fi
             exit 1
           fi
+          cid="$(docker inspect --format '{{.Id}}' pixel-original)"
+          test "${#cid}" = 64
+          grep -Fx "$cid" "$RUNNER_TEMP/pixel-container-start.log" >/dev/null
+          printf "%s\n" "$cid" >"$RUNNER_TEMP/pixel-container-owned"
           echo DIAG_DOCKER_RUN_STARTED >&3
           phase=CONTAINER_STATE
           boot=0
@@ -146,15 +152,16 @@ jobs:
           adb -s "$ANDROID_SERIAL" shell settings put secure immersive_mode_confirmations confirmed
           echo DIAG_NATIVE_BOOT >&3
       - name: Persist boot-only sanitized checkpoint before original/reference access
-        if: always()
+        if: always() && !cancelled() && steps.code.outcome == 'success'
         env:
+          BOOT_OUTCOME: ${{ steps.boot.outcome }}
           BOOT_WRITE: ${{ secrets.APK_READ }}
         shell: bash
         run: |
           set -eu
           umask 077
           python3 -I - <<'PY'
-          import base64,hashlib,json,os,pathlib,re,sys,urllib.request as http
+          import base64,hashlib,json,os,pathlib,re,sys,subprocess,urllib.request as http
           token=os.environ.pop("BOOT_WRITE","")
           root="https://api.github.com/repositories/1478052763"
           class NoRedirect(http.HTTPRedirectHandler):
@@ -172,8 +179,31 @@ jobs:
               tmp=pathlib.Path(os.environ["RUNNER_TEMP"]);p=tmp/"pixel-boot-stage.txt"
               stages=[x for x in p.read_text().splitlines() if re.fullmatch(r"(?:DIAG|PROBE)_[A-Z0-9_]{1,60}",x)] if p.is_file() else []
               required=["DIAG_NETWORK_GUARD_VERIFIED","DIAG_DOCKER_RUN_STARTED","DIAG_ADB_CONNECTED","DIAG_NATIVE_BOOT"]
-              ok=all(x in stages for x in required) and not any(x.startswith("PROBE_") for x in stages) and tmp.joinpath("pixel-original-capture.py").is_file()
-              d={"scope":"boot-only diagnostic; no original/reference bytes fetched, no gameplay or GOLD","workflow":os.environ["GITHUB_SHA"],"boot_verified":ok,"boot_stages":stages,"certified_paths":0,"gold_gates_passed":0}
+              d={"scope":"boot-only diagnostic; no original/reference bytes fetched, no gameplay or GOLD; single fresh guest, no restart","workflow":os.environ["GITHUB_SHA"],"boot_outcome":os.environ["BOOT_OUTCOME"],"boot_stages":stages,"image_digest":"sha256:81889852444606824d33eb0232fa5813bce3f0993afe871785120af0d7c991ad","certified_paths":0,"gold_gates_passed":0}
+              marker=tmp/"pixel-container-owned"
+              try:
+                  if marker.is_file():
+                      cid=marker.read_text().strip()
+                      need(re.fullmatch(r"[a-f0-9]{64}",cid))
+                      ident=subprocess.run(["docker","inspect","--format","{{.Id}}","pixel-original"],capture_output=True,timeout=10)
+                      if ident.returncode==0 and ident.stdout.decode().strip()==cid:
+                          d["ownership_verified"]=True
+                          st=subprocess.run(["docker","inspect","--format","{{json .State}}",cid],capture_output=True,timeout=10)
+                          if st.returncode==0:
+                              state=json.loads(st.stdout);err=str(state.get("Error","")).lower()
+                              d["docker_state"]={"running":bool(state.get("Running")),"oom_killed":bool(state.get("OOMKilled")),"dead":bool(state.get("Dead")),"restarting":bool(state.get("Restarting")),"exit_code":int(state.get("ExitCode",-1)),"error_present":bool(err)}
+                              categories={"OOM":r"out of memory|oomkill|oom-kill","SIGHUP":r"sighup|hangup","BINDER":r"binder|hwbinder|vndbinder","CGROUP":r"cgroup","MOUNT":r"mount|filesystem","GPU":r"gpu|vulkan|egl|swiftshader","PERMISSION":r"permission denied|not permitted|avc: denied","SIGNAL":r"signal|killed","FATAL":r"fatal|panic|segfault","NETWORK":r"network|iptables|dns"}
+                              logs=subprocess.run(["docker","logs","--tail","200",cid],capture_output=True,timeout=10)
+                              sample=(logs.stdout+logs.stderr)[-131072:].decode("utf-8","replace").lower()
+                              d["docker_log_exit"]=logs.returncode
+                              d["log_categories_present"]=[k for k,p in categories.items() if re.search(p,sample)]
+                              d["error_categories_present"]=[k for k,p in categories.items() if re.search(p,err)]
+              except Exception as e:
+                  d["diagnostic_error_class"]=type(e).__name__
+              state=d.get("docker_state",{})
+              ok=d["boot_outcome"]=="success" and all(x in stages for x in required) and not any(x.startswith("PROBE_") for x in stages) and d.get("ownership_verified") is True and state.get("running") is True and not any(state.get(k,True) for k in ("oom_killed","dead","restarting","error_present")) and tmp.joinpath("pixel-original-capture.py").is_file()
+              d["boot_verified"]=ok
+              d["status"]="BOOT_VERIFIED" if ok else "BOOT_HOLD"
               raw=json.dumps(d,sort_keys=True).encode();(tmp/"pixel-reserve-boot-checkpoint.json").write_bytes(raw)
               blob=request("/git/blobs",{"content":base64.b64encode(raw).decode(),"encoding":"base64"})["sha"]
               need(base64.b64decode(request("/git/blobs/"+blob)["content"])==raw)
@@ -195,10 +225,13 @@ jobs:
           set -eu
           umask 077
           /usr/bin/python3 - <<'PY'
-          import json,os,pathlib,runpy,sys
+          import json,os,pathlib,re,runpy,subprocess,sys
           root=pathlib.Path(os.environ["RUNNER_TEMP"])
           try:
-              d=json.loads((root/"pixel-reserve-boot-checkpoint.json").read_bytes());assert d["boot_verified"] is True
+              d=json.loads((root/"pixel-reserve-boot-checkpoint.json").read_bytes());assert d["boot_verified"] is True and d["status"]=="BOOT_VERIFIED"
+              cid=(root/"pixel-container-owned").read_text().strip();assert re.fullmatch(r"[a-f0-9]{64}",cid)
+              assert subprocess.check_output(["docker","inspect","--format","{{.Id}}","pixel-original"],timeout=10).decode().strip()==cid
+              assert subprocess.check_output(["docker","inspect","--format","{{.State.Running}}",cid],timeout=10).decode().strip()=="true"
               m=runpy.run_path(str(root/"pixel-original-capture.py"))
               assert m["shell"]("getprop","sys.boot_completed")=="1"
               assert m["shell"]("getprop","ro.build.version.sdk")=="35"
@@ -223,8 +256,13 @@ jobs:
           # Marker created only after the empty runner check; do not touch
           # pre-existing guests if preflight failed before ownership.
           if [ -f "$RUNNER_TEMP/pixel-firewall-owned" ]; then
-            adb disconnect 127.0.0.1:16555 >/dev/null 2>&1 || true
-            docker rm -f pixel-original >/dev/null 2>&1 || true
+            if [ -f "$RUNNER_TEMP/pixel-container-owned" ]; then
+              adb disconnect 127.0.0.1:16555 >/dev/null 2>&1 || true
+              cid="$(cat "$RUNNER_TEMP/pixel-container-owned")"
+              actual="$(docker inspect --format '{{.Id}}' pixel-original 2>/dev/null || true)"
+              test "$actual" = "$cid"
+              docker rm -f "$cid" >/dev/null
+            fi
             owned="$(docker ps -a --filter name='^/pixel-original$' --format '{{.Names}}')"
             test -z "$owned"
             # Never remove the guard while any owned guest remains.
@@ -267,4 +305,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -rf -- "$RUNNER_TEMP/pixel-original" "$RUNNER_TEMP/pixel-original-capture.py" "$RUNNER_TEMP/pixel-private-boot.log" "$RUNNER_TEMP/pixel-container-start.log" "$RUNNER_TEMP/pixel-boot-stage.txt" "$RUNNER_TEMP/pixel-firewall-owned" "$RUNNER_TEMP/pixel-reserve-boot-checkpoint.json"
+          rm -rf -- "$RUNNER_TEMP/pixel-original" "$RUNNER_TEMP/pixel-original-capture.py" "$RUNNER_TEMP/pixel-private-boot.log" "$RUNNER_TEMP/pixel-container-start.log" "$RUNNER_TEMP/pixel-boot-stage.txt" "$RUNNER_TEMP/pixel-firewall-owned" "$RUNNER_TEMP/pixel-reserve-boot-checkpoint.json" "$RUNNER_TEMP/pixel-container-owned"

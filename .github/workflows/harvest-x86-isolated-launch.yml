@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 35
     env:
       SLOT: '4'
-      SCRIPT_PIN: 2c50da6193a03ec6814bd76d0580b0bcb5e1c3df
+      SCRIPT_PIN: d3d7d06e86361c83eb276f23ecb78232fb510fe7
     steps:
       - name: Fetch pinned scripts only, no original archive
         id: scripts
@@ -43,9 +43,11 @@ jobs:
               folder=Path(os.environ['RUNNER_TEMP'])/'harvest-x86-launch-tools'
               folder.mkdir(mode=0o700)
               rows=[
-                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/harvest_x86_isolated_launch.py','harvest_x86_isolated_launch.py','680714d0ff25768a33a79fb55a6687c30f83059f'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/harvest_x86_isolated_launch.py','harvest_x86_isolated_launch.py','a5f600a4246945357bd80312ef063d63e5b85ace'),
                 ('ecd1448e1efce68b3c0b45d0f99ca92d4859340f','android-qa/device/active-five/harvest_original_second_tap.py','harvest_archive.py','fe2bfe292fc3de39362133ac2573c092ed0d3729'),
-                ('75176f65e0384bd1257ceaeb53d5d050d4ae6576','android-qa/device/active-five/test_harvest_x86_foreground.py','test_harvest_x86_foreground.py','c0650f27239a49e305ec41040c366a5229a017ac')]
+                ('75176f65e0384bd1257ceaeb53d5d050d4ae6576','android-qa/device/active-five/test_harvest_x86_foreground.py','test_harvest_x86_foreground.py','c0650f27239a49e305ec41040c366a5229a017ac'),
+                ('30e8cbdeb742d2cc6c1fa8654179dc2d15c9b32b','android-qa/device/active-five/harvest_static_signature_profiles.py','harvest_static_signature_profiles.py','a6b755cf6a11dbb14783c8dc990a8f4ac6f58c9c'),
+                ('30e8cbdeb742d2cc6c1fa8654179dc2d15c9b32b','android-qa/device/active-five/test_harvest_signature_profiles.py','test_harvest_signature_profiles.py','0a25758c0fdcb215d054f3937a8edeec53cf8917')]
               for ref,path,name,blob in rows:
                   require(re.fullmatch(r'[0-9a-f]{40}',ref))
                   data=fetch('/contents/'+path+'?ref='+ref)
@@ -70,9 +72,9 @@ jobs:
           sudo apt-get -qq update
           sudo apt-get install -y python3-numpy python3-pil
           /usr/bin/python3 -m py_compile *.py
-          /usr/bin/python3 -m unittest test_harvest_x86_foreground
+          /usr/bin/python3 -m unittest test_harvest_x86_foreground test_harvest_signature_profiles
           echo PROBE_EXACT_FOREGROUND_PARSER_CONTROL_PASS >&3
-          sdkmanager --install 'system-images;android-35;google_apis;x86_64' emulator | tail -c 320
+          sdkmanager --install 'system-images;android-35;google_apis;x86_64' emulator 'build-tools;37.0.0' | tail -c 320
           echo PROBE_HARVEST_TOOLS_READY >&3
       - name: Isolate before boot and archive fetch, verify exact static splits, one launch only
         id: launch
@@ -192,7 +194,7 @@ jobs:
           python3 -I - "$folder/static.json" <<'PY'
           import sys,json
           d=json.load(open(sys.argv[1]))
-          assert d["status"]=="STATIC_EXACT_ORIGINAL_MINSDK_PASS" and d["apks"]["base.apk"]["min_sdk"]<=35
+          assert d["status"]=="STATIC_EXACT_ORIGINAL_MINSDK_PASS" and d["apks"]["base.apk"]["min_sdk"]==32 and d["signature_proof_commit"]=="30b46e81a191d52a8297bf52f097c706921d263a" and d["tool_hashes_verified"] and all(v["signature_api35_v3_verified"] and v["signature_v2_observed"] is False for v in d["apks"].values())
           PY
           kill -0 "$child"
           touch "$folder/inputs-ready"

@@ -36,7 +36,7 @@ jobs:
           def get(path):
             with op.open(urllib.request.Request(repo+path,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+tok,'User-Agent':'cubes-r54-candidate-qa'}),timeout=90) as r:return r.read()
           # Root fills immutable private commit and exact draft Git blob SHA1 pins.
-          ref='b999c3569dcde805882daf0014b6fc42e5dd788d';pins={"capture_candidate.py":"7eacc27b55552088ab5a333920f4b0378f5b6af1","manifest.json":"99d37dfed0d4b6575528a0631128235d5fb340a9","public_preflight.sh":"6fe6c3ba378f14cadf4eb89a008165e62e47470f","isolated_capture.sh":"8fca2d815e02bc664163af1a2368f5a9265a0093","Android-preset.cfg":"d78adac17f5c2ab6d52c3277fc8d213523fde3c5","build_android.sh":"966fd26e1115c0a8cb2c02337b110a1a91ea28d0","fetch_private.py":"9cae7b08b41370e19d6d6c5777d8f8151209c5aa","store_capture.py":"5bb2b75929c0faa4820821d3c8c52719e6d1faa3","reconstruct.py":"3de212a3377c740e8fa1be00b8f7097cc9ccfca7"}
+          ref='0d894eeac04b92cc8510423e1273f222320c3c09';pins={"capture_candidate.py":"b969d20012cc1baf165beeadbbf1ac11f10f9076","manifest.json":"99d37dfed0d4b6575528a0631128235d5fb340a9","public_preflight.sh":"6fe6c3ba378f14cadf4eb89a008165e62e47470f","isolated_capture.sh":"86c1e7e9de17d5c41a8a7ded3d96c375b33637f7","Android-preset.cfg":"d78adac17f5c2ab6d52c3277fc8d213523fde3c5","build_android.sh":"966fd26e1115c0a8cb2c02337b110a1a91ea28d0","fetch_private.py":"9cae7b08b41370e19d6d6c5777d8f8151209c5aa","store_capture.py":"8a4920cabe50af592f3d9ad70c1efe924b246c4d","reconstruct.py":"3de212a3377c740e8fa1be00b8f7097cc9ccfca7"}
           assert re.fullmatch('[a-f0-9]{40}',ref) and len(pins)==9
           out=Path(os.environ['RUNNER_TEMP'])/'cubes-r54-scripts';out.mkdir(mode=0o700)
           try:

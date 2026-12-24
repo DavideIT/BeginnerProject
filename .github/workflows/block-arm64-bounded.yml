@@ -1,4 +1,4 @@
-name: Strict archived Block palette API35 native diagnostic
+name: Block procedural gradient local native admission
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -6,37 +6,53 @@ on:
 permissions: {}
 concurrency: block-arm64-bounded
 jobs:
-  score:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Score archived Block palette API35 candidate'
+  local-palette:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Measure local Block gradient admission'
     environment: android-lab
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 18
     steps:
-      - name: Fetch immutable private scorer
+      - name: Fetch immutable private palette experiment script
         env:
           APK_READ: ${{ secrets.APK_READ }}
         shell: bash
         run: |
           set -eu
           umask 077
-          mkdir -p "$RUNNER_TEMP/block-score"
-          cd "$RUNNER_TEMP/block-score"
-          base='https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry'
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
-          palette='https://api.github.com/repositories/1478052763/contents/android-qa/block-independent-20261224/audit'
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/score_palette_native.py?ref=2cd3b7287b988ea9ce4af5966b05f483ac25fed5" -o score_palette_native.py
-          python3 -m py_compile transport.py score_palette_native.py
-      - name: Measure exact existing PNGs and save private diagnostic
+          mkdir -p "$RUNNER_TEMP/block-palette"
+          cd "$RUNNER_TEMP/block-palette"
+          api='https://api.github.com/repositories/1478052763/contents'
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$api/android-qa/device/active-five/block-arm-retry/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$api/android-qa/block-independent-20261224/audit/gradient_run.py?ref=ed6a23343dad3103b9b45279e091f5683dcfa82a" -o gradient_run.py
+          python3 -m py_compile transport.py gradient_run.py
+      - name: Install checked local native renderer and headless tools
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-palette"
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_PALETTE_$phase" >&3' ERR
+          exec >private-tools.log 2>&1
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y xvfb xauth libgl1-mesa-dri libglx-mesa0 python3-pil python3-numpy unzip
+          phase=GODOT_PIN
+          curl -fsSL --retry 3 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o engine.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip' | sha256sum -c
+          unzip -qo engine.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          echo DIAG_PALETTE_GODOT_PIN_VERIFIED >&3
+      - name: Verify source variants, render local fixtures and score fixed RGB board and held-out strips
         env:
           APK_READ: ${{ secrets.APK_READ }}
         shell: bash
         run: |
           set -eu
           umask 077
-          cd "$RUNNER_TEMP/block-score"
-          sudo apt-get -qq update > tools.log 2>&1
-          sudo apt-get -qq install -y python3-pil python3-numpy >> tools.log 2>&1
-          /usr/bin/python3 score_palette_native.py
-      - name: Remove disposable private files
+          cd "$RUNNER_TEMP/block-palette"
+          /usr/bin/python3 gradient_run.py "$PWD/experiment" "$PWD/godot"
+      - name: Purge private staging
         if: always()
-        run: rm -rf "$RUNNER_TEMP/block-score"
+        run: rm -rf "$RUNNER_TEMP/block-palette"

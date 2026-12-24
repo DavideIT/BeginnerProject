@@ -1,0 +1,144 @@
+# Inert private draft; exact arithmetic benchmark only, not GOLD.
+name: Exact tiled SSIM arithmetic replay
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/exact-tiled-ssim.yml']
+permissions:
+  contents: read
+jobs:
+  arithmetic:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Benchmark exact tiled SSIM arithmetic on pinned private frames'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch pinned private arithmetic sources only
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("READ_TOKEN","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",raw=False):
+              q=http.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with opener.open(q,timeout=60) as h:return h.read() if raw else json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          folder=pathlib.Path(os.environ["RUNNER_TEMP"])/"exact-tiled-ssim";folder.mkdir(mode=0o700)
+          pins=[
+            ("Factory3D/Orbita03/qa/strict-ssim-cache/exact_tiled_ssim.py","255831f0e1ba8ff6d766ddfd1d5c95498ef2af41","136d0ea21c1cc6e66207f59ee8c386d10729fdf3","exact_tiled_ssim.py"),
+            ("Factory3D/Orbita03/qa/strict-ssim-cache/test_exact_tiled_ssim.py","ae77430cccfc99b94c98fb009a6d044e31708f04","14bcd04f24ecde7aea15e6ed9c25cb5dc6975cad","test_exact_tiled_ssim.py"),
+            ("Factory3D/Orbita03/qa/strict-ssim-cache/fast_ssim.py","976b6a620d2d7d91ba9ff9f4ad07986698d9fedf","e6890b7d877eafa132b1412e6557e4b0e78dea1f","prior_fast_ssim.py"),
+            ("Factory3D/Orbita03/qa/gold_screenshot_verify.py","edaca3ad330785818063c20778bdfd0e130e6444","c101c959e2879bdebe0634204bd472f6bcc31725","gold_screenshot_verify.py")]
+          for path,ref,expected,name in pins:
+              data=req("/contents/"+path+"?ref="+ref,True)
+              assert len(data)<250000 and hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()==expected
+              compile(data,name,"exec");(folder/name).write_bytes(data)
+          print("DIAG_EXACT_TILE_CODE_PIN_PASS")
+          PY
+      - name: Synthetic strict map and fixed ROI controls before any PNG retrieval
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! /usr/bin/python3 -c 'import numpy,PIL,cv2' >/dev/null 2>&1; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y python3-numpy python3-pil python3-opencv >/dev/null
+          fi
+          /usr/bin/python3 -I - <<'PY'
+          import os,pathlib,subprocess,re,json,sys
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"exact-tiled-ssim"
+          env={"PATH":"/usr/bin:/bin","HOME":str(root),"OPENBLAS_NUM_THREADS":"1","MKL_NUM_THREADS":"1","OMP_NUM_THREADS":"1"}
+          p=subprocess.run(["/usr/bin/python3","-B","test_exact_tiled_ssim.py"],cwd=root,env=env,capture_output=True,timeout=90)
+          txt=(p.stdout+p.stderr).decode(errors="replace");m=re.findall(r"(?m)^Ran (\d+) tests? in [0-9.]+s$",txt)
+          d={"exit":p.returncode,"count":int(m[0]) if len(m)==1 else 0,"passed":p.returncode==0 and len(m)==1 and m[0]=="7" and re.search(r"(?m)^OK$",txt) is not None}
+          (root/"tests.json").write_text(json.dumps(d,sort_keys=True))
+          print("DIAG_EXACT_TILE_SYNTHETIC_"+("PASS" if d["passed"] else "HOLD"))
+          if not d["passed"]:raise SystemExit(1)
+          PY
+      - name: Fetch only six authorized exact private PNG frames
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib,time
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("APK_READ","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",raw=False):
+              q=http.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with opener.open(q,timeout=60) as h:return h.read() if raw else json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          folder=pathlib.Path(os.environ["RUNNER_TEMP"])/"exact-tiled-ssim";assert json.loads((folder/"tests.json").read_text())["passed"] is True
+          pins=[
+            ("A/000.png","a5f2e3414a2614add8cba6979a81651ca4b1d61f","401f0ef2570b7af5c7a23a350a102f2da83ed8f0","ff20620fb8e6279e7a8481d0a25336fc6b38f65f0a5bedd82c02263233766cfe","harvest-original.png"),
+            ("captures/level_entry_00.png","5128149eda39c091e3d35a674dd638437f2f27da","db6756efb691c4a356d582e424c59fa97a336e4f","5ef2da0c7e7084b6288dfe9ba4cfb6d014c2445386049feb7cde3dbc9ac3df4d","harvest-candidate.png"),
+            ("A/014.png","44dcf24493030d60de52964ef94b78b684deb141","985c4fd3431e9d14fc0075ffc763f8224d1f82c5","6b43d3b411708c40d8d7f25bcddda1e9b5b804903f32b736ec79646662e113cc","pixel-original.png"),
+            ("C/014.png","20f190ad909545e1e07a0c3bec437eb65f5e1c70","2db200895123c24b4af13174a0636da327442b89","48534341a2b9ec4bc9813fbd055d8779d811c5f08f54c80861306dc216740a30","pixel-candidate.png"),
+            ("captures/old-entry.png","e837d0920953455e286db91213166043632020c1","4163653e0ebf67770d42fb3483dbd59a56217f1e","5295384da5f1513024d0c75fe115dbfc38dd11f39418d8765d7da8a4931144c1","harvest-old-entry.png"),
+            ("captures/new-entry.png","e837d0920953455e286db91213166043632020c1","a41ccbff31314ef914f795c8926bc5fc8cb685eb","53f18ace3f33f5c2357f741183df673ebfd45983dda0cccbf4e247e050625a16","harvest-new-entry.png")]
+          rows=[];t0=time.perf_counter()
+          for path,ref,g,s,name in pins:
+              start=time.perf_counter();data=req("/contents/"+path+"?ref="+ref,True)
+              assert len(data)<=20*1024**2 and hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()==g and hashlib.sha256(data).hexdigest()==s
+              (folder/name).write_bytes(data);rows.append({"name":name,"commit":ref,"blob":g,"sha256":s,"bytes":len(data),"fetch_and_pin_seconds":time.perf_counter()-start})
+              (folder/"fetch.json").write_text(json.dumps({"frames":rows,"total_fetch_and_pin_seconds":time.perf_counter()-t0},sort_keys=True))
+          print("DIAG_EXACT_TILE_FRAMES_PIN_PASS")
+          PY
+      - name: Benchmark exact arithmetic and retain only sanitized metrics
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -I - <<'PY'
+          import os,pathlib,subprocess,json
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"exact-tiled-ssim"
+          env={"PATH":"/usr/bin:/bin","HOME":str(root),"OPENBLAS_NUM_THREADS":"1","MKL_NUM_THREADS":"1","OMP_NUM_THREADS":"1"}
+          try:
+              p=subprocess.run(["/usr/bin/python3","-B","test_exact_tiled_ssim.py","--benchmark"],cwd=root,env=env,capture_output=True,timeout=420)
+              d=json.loads((root/"benchmark.json").read_text()) if (root/"benchmark.json").is_file() else {}
+              passed=p.returncode==0 and d.get("all_exact") is True and len(d.get("pairs",{}))==3 and d.get("gold_credit")==0
+              print("DIAG_EXACT_TILE_BENCHMARK_"+("PASS" if passed else "HOLD"))
+              if not passed:raise SystemExit(1)
+          finally:
+              for p in root.glob("*.png"):p.unlink()
+          PY
+      - name: Preserve immutable private arithmetic-only receipt
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,base64,urllib.request as http,pathlib,re
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("APK_READ","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",method="GET",payload=None):
+              b=None if payload is None else json.dumps(payload).encode()
+              q=http.Request(root+path,data=b,method=method,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with opener.open(q,timeout=60) as h:return json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          folder=pathlib.Path(os.environ["RUNNER_TEMP"])/"exact-tiled-ssim";files={}
+          for p in folder.glob("*.png"):p.unlink()
+          for n in ("tests.json","fetch.json","benchmark.json"):
+              p=folder/n
+              if not p.is_file():continue
+              data=p.read_bytes();assert len(data)<64000;json.loads(data);files[n]=data
+          files["index.json"]=json.dumps({"scope":"exact integral SSIM arithmetic only, no promotion or native certification","gold_credit":0,"png_scratch_absent":not any(folder.glob("*.png")),"sha256":{n:hashlib.sha256(v).hexdigest() for n,v in files.items()}},sort_keys=True).encode()
+          entries=[]
+          for name,b in files.items():
+              sha=req("/git/blobs","POST",{"content":base64.b64encode(b).decode(),"encoding":"base64"})["sha"]
+              assert sha==hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()
+              assert base64.b64decode(req("/git/blobs/"+sha)["content"])==b
+              entries.append({"path":name,"mode":"100644","type":"blob","sha":sha})
+          tree=req("/git/trees","POST",{"tree":entries})["sha"]
+          commit=req("/git/commits","POST",{"message":"[skip ci] Exact tiled integral SSIM arithmetic receipt","tree":tree,"parents":[]})["sha"]
+          label=os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"];assert re.fullmatch(r"\d+-1",label)
+          ref="heads/qa/exact-tiled-ssim-"+label
+          req("/git/refs","POST",{"ref":"refs/"+ref,"sha":commit})
+          assert req("/git/ref/"+ref)["object"]["sha"]==commit
+          print("DIAG_EXACT_TILE_PRIVATE_RECEIPT_STORED")
+          PY

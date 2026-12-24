@@ -1,0 +1,96 @@
+name: Pixel Flow original board source metadata probe
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/pixel-board-source-probe-20261224.yml'
+permissions:
+  contents: read
+jobs:
+  pixel-board-source:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Read pinned Pixel material metadata'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PIXEL_BOARD_REVIEW_APPROVED: '1'
+      DRAFT_REF: a48c55d397a10615de956cc8972bcd85043aed94
+    steps:
+      - name: Public tools preflight before any private inputs
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir "$RUNNER_TEMP/pixel-board-source"
+          python3 -m venv "$RUNNER_TEMP/pixel-board-venv"
+          "$RUNNER_TEMP/pixel-board-venv/bin/python" -m pip install --disable-pip-version-check 'UnityPy==1.25.0' >"$RUNNER_TEMP/pixel-board-source/pip-private.log" 2>&1
+          "$RUNNER_TEMP/pixel-board-venv/bin/python" -c 'import UnityPy,importlib.metadata;assert importlib.metadata.version("UnityPy")=="1.25.0"'
+          test "$(df --output=avail -k "$RUNNER_TEMP" | tail -1)" -gt 2097152
+          echo PIXEL_BOARD_PUBLIC_PREFLIGHT_PASS
+      - name: Fetch immutable sanitized source scanner only
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("READ_TOKEN","")
+          root="https://api.github.com/repos/DavideIT/reskin"
+          def get(path=""):
+              q=http.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json"})
+              with http.build_opener(NoRedirect).open(q,timeout=60) as r:return json.load(r)
+          try:
+              d=get()
+              assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"]
+              folder=Path(os.environ["RUNNER_TEMP"])/"pixel-board-source"
+              for name,expected in [("scan_board_source.py","89decb0791daa3d1fe010e006b142ef95c3ad39e"),("custody.py","9a57ec2886a078f4ba4a4f1d8cf3ad104f1fed10")]:
+                  q=get("/contents/android-qa/replica-registry/pixel-board-source-probe-20261224/"+name+"?ref="+os.environ["DRAFT_REF"])
+                  b=base64.b64decode(q["content"])
+                  assert q["encoding"]=="base64" and q["sha"]==expected and len(b)<100000 and hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()==expected
+                  (folder/name).write_bytes(b)
+          except Exception as e:raise SystemExit("PIXEL_BOARD_SCRIPT_HOLD_"+type(e).__name__)
+          PY
+          "$RUNNER_TEMP/pixel-board-venv/bin/python" -m py_compile "$RUNNER_TEMP/pixel-board-source/"*.py
+          printf 'READY\n' > "$RUNNER_TEMP/pixel-board-source/public-preflight.ok"
+          echo PIXEL_BOARD_SCANNER_PINNED
+      - name: Private exact 54-part authorized archive fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/pixel-board-source"
+          "$RUNNER_TEMP/pixel-board-venv/bin/python" "$f/custody.py" fetch "$f"
+      - name: Source-only native metadata scanner (no original app execution)
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/pixel-board-source"
+          if ! timeout 600 "$RUNNER_TEMP/pixel-board-venv/bin/python" "$f/scan_board_source.py" "$f/archive.xapk" "$f/r2.json" "$f/report.json" >"$f/scan-private.log" 2>&1; then
+              echo PIXEL_BOARD_SOURCE_SCANNER_HOLD
+              exit 1
+          fi
+          echo PIXEL_BOARD_SOURCE_SCANNER_READY
+      - name: Save only sanitized metadata to verified private repo
+        if: always() && !cancelled()
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/pixel-board-source"
+          test -f "$f/custody.py"
+          "$RUNNER_TEMP/pixel-board-venv/bin/python" "$f/custody.py" store "$f"
+      - name: Purge private working material
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/pixel-board-source" "$RUNNER_TEMP/pixel-board-venv"

@@ -1,0 +1,118 @@
+# Private workflow template, NOT installed in .github/workflows.
+# Activate only by the coordinator after confirming zero-spend hosted runner
+# and disabling conflicting jobs on the public orchestration branch.
+name: Harvest original only second guarded tap
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+permissions: {}
+concurrency: harvest-original-second-guard
+jobs:
+  harvest-original-second:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Harvest original second tap'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HARVEST_SECOND_TAP_PIN: 61b8e9648edf6c61bcc6ca3ba98f25ae9348a169
+      HARVEST_SECOND_TAP_BLOB: aace2a99cbe313d5458ce762f56dc3bda1515926
+    steps:
+      - name: Fetch immutable private original and guard program
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >harvest-private-fetch.log 2>&1
+          trap 'echo PROBE_HARVEST_FETCH_FAILED >&3' ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,urllib.request as h
+          from pathlib import Path
+          token=os.environ['APK_READ']
+          assert token
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=h.build_opener(NoRedirect)
+          api='https://api.github.com/repos/DavideIT/reskin'
+          def pull(path,raw=False):
+              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+              with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+          d=json.loads(pull(''))
+          assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False
+          pin=os.environ['HARVEST_SECOND_TAP_PIN']
+          blob=os.environ['HARVEST_SECOND_TAP_BLOB']
+          assert re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob)
+          script=pull('/contents/android-qa/device/active-five/harvest_original_second_tap.py?ref='+pin,True)
+          assert hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob
+          Path('harvest_original_second_tap.py').write_bytes(script)
+          PY
+          /usr/bin/python3 -m py_compile harvest_original_second_tap.py
+          /usr/bin/python3 harvest_original_second_tap.py fetch "$RUNNER_TEMP/harvest-input"
+          grep -E '^DIAG_PRIVATE_INPUT_VERIFIED$' harvest-private-fetch.log >&3
+      - name: Boot disposable API35 and perform two exact guarded original sessions
+        shell: bash
+        run: |
+          set -eu
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >harvest-private-run.log 2>&1
+          phase=TOOLS
+          cleanup() {
+            rc=$?
+            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+            grep -E '^(DIAG_[AB]_(TWO_TAPS_OBSERVED|PARTIAL_T2_UNVERIFIED|PARTIAL)|PROBE_[A-Z0-9_]{1,100})$' harvest-private-run.log >&3 || true
+            echo "DIAG_HARVEST_RUN_EXIT_$rc" >&3
+          }
+          trap cleanup EXIT
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          if ! /usr/bin/python3 -c 'import numpy,PIL'; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y python3-numpy python3-pil
+          fi
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          phase=BOOT
+          img='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install "$img" emulator | tail -c 320
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/harvest-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n harvest -k "$img" -p "$ANDROID_AVD_HOME/harvest.avd" -f
+          test -f "$ANDROID_AVD_HOME/harvest.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/harvest.avd" > "$ANDROID_AVD_HOME/harvest.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/harvest.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/harvest.avd/config.ini"
+          adb start-server
+          emulator -avd harvest -port 5554 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >harvest-emu.log 2>&1 &
+          emupid=$!
+          sleep 6
+          kill -0 "$emupid"
+          timeout 100 adb -s emulator-5554 wait-for-device
+          timeout 300 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
+          adb -s emulator-5554 shell settings get secure immersive_mode_confirmations | grep -qx confirmed
+          adb -s emulator-5554 shell wm size 720x1280
+          adb -s emulator-5554 shell wm density 320
+          phase=TEST
+          /usr/bin/python3 harvest_original_second_tap.py run "$RUNNER_TEMP/harvest-input" "$RUNNER_TEMP/harvest-evidence"
+      - name: Preserve partial or complete original-only private evidence
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          if [ ! -f harvest-evidence/health.json ]; then
+            echo PROBE_HARVEST_NO_EVIDENCE
+            exit 1
+          fi
+          /usr/bin/python3 harvest_original_second_tap.py store "$RUNNER_TEMP/harvest-evidence"
+      - name: Remove disposable private working data
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/harvest-input" "$RUNNER_TEMP/harvest-evidence" "$RUNNER_TEMP/harvest-avd"
+          rm -f "$RUNNER_TEMP/harvest-private-fetch.log" "$RUNNER_TEMP/harvest-private-run.log" "$RUNNER_TEMP/harvest-emu.log" "$RUNNER_TEMP/harvest_original_second_tap.py"

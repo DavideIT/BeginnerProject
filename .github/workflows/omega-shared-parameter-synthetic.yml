@@ -1,0 +1,116 @@
+# DRAFT: copy to protected public runner only after director approves. No trigger here.
+name: Private Omega shared parameter synthetic tests
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/omega-shared-parameter-synthetic.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify private Omega shared parameter synthetic tests'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PIN: c3435e052e162b3de86c369357be21e6246a58b3
+    steps:
+      - name: Fetch three private pinned synthetic-only Python scripts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'omega-shared-parameter-synthetic'
+              folder.mkdir(mode=0o700)
+              require(re.fullmatch(r'[0-9a-f]{40}',os.environ['PIN']))
+              for n,path,rev,sha in [
+                  ('shared_parameters.py','android-qa/replica-registry/shared-parameter-diagnostic/shared_parameters.py','c3435e052e162b3de86c369357be21e6246a58b3','36d96cbec35c4fdaafbf0f89a1cff4d80b8d8370'),
+                  ('test_shared_parameters.py','android-qa/replica-registry/shared-parameter-diagnostic/test_shared_parameters.py','c3435e052e162b3de86c369357be21e6246a58b3','94e494b133b569bb502db5269e0c6ee70a8bf799'),
+                  ('spatial_deficit.py','android-qa/replica-registry/spatial-deficit-diagnostic/spatial_deficit.py','20b7314120d0ba2009b3850e5c01af8231bf0fbf','904eda943f20a5045b1236fb90f03fc0379f8d68')]:
+                  require(re.fullmatch(r'[0-9a-f]{40}',rev))
+                  data=fetch('/contents/'+path+'?ref='+rev)
+                  raw=base64.b64decode(data['content'])
+                  require(data['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha']==sha)
+                  (folder/n).write_bytes(raw)
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_SCRIPT_FETCH_FAILED')
+          print('PROBE_SYNTHETIC_CODE_PINNED_NO_IMAGES')
+          PY
+      - name: Synthetic NumPy tests only (no game, browser, or Android)
+        shell: bash
+        run: |
+          set -eu
+          sudo apt-get -qq update
+          sudo apt-get install -y python3-numpy python3-scipy
+          cd "$RUNNER_TEMP/omega-shared-parameter-synthetic"
+          /usr/bin/python3 -m py_compile *.py
+          /usr/bin/python3 - <<'PY'
+          import hashlib,io,json,os,sys,unittest
+          import numpy,scipy
+          from pathlib import Path
+          stream=io.StringIO()
+          suite=unittest.defaultTestLoader.loadTestsFromName('test_shared_parameters')
+          result=unittest.TextTestRunner(stream=stream,verbosity=2).run(suite)
+          receipt={"schema":"omega-shared-parameter-synthetic-proof-v1","scope":"synthetic fixture only; no images or actual native pairs, no GOLD","source_commit":os.environ["PIN"],"workflow_commit":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],"numpy":numpy.__version__,"scipy":scipy.__version__,"status":"PASS" if result.wasSuccessful() else "FAIL","tests":result.testsRun,"failure_count":len(result.failures),"error_count":len(result.errors),"test_log_sha256":hashlib.sha256(stream.getvalue().encode()).hexdigest(),"gold_credit":0,"certified_paths":0}
+          Path("receipt.json").write_text(json.dumps(receipt,indent=2))
+          print("PROBE_SYNTHETIC_"+receipt["status"]+"_"+str(receipt["tests"]))
+          sys.exit(0 if result.wasSuccessful() else 1)
+          PY
+      - name: Persist private receipt only
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify private Omega shared parameter synthetic tests'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import os,re,sys,json,base64,urllib.request as http,hashlib
+          from pathlib import Path
+          def check(ok):
+              if not ok:raise ValueError()
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('WRITE_TOKEN','')
+          opener=http.build_opener(NoRedirect)
+          root='https://api.github.com/repos/DavideIT/reskin'
+          def request(path='',payload=None):
+              data=json.dumps(payload).encode() if payload is not None else None
+              req=http.Request(root+path,data=data,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'})
+              with opener.open(req,timeout=45) as r:return json.load(r)
+          def guard():
+              d=request();check(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+          try:
+              guard()
+              p=Path(os.environ['RUNNER_TEMP'])/'omega-shared-parameter-synthetic'/'receipt.json'
+              if p.is_file() and not p.is_symlink() and p.stat().st_size<16384:
+                  raw=p.read_bytes();data=json.loads(raw);check(data['source_commit']==os.environ['PIN'] and data['workflow_commit']==os.environ['GITHUB_SHA'] and data['gold_credit']==0)
+              else:
+                  raw=json.dumps({"status":"HOLD_NO_TEST_RECEIPT","source_commit":os.environ['PIN'],"workflow_commit":os.environ['GITHUB_SHA'],"scope":"synthetic only","gold_credit":0}).encode()
+              v=request('/git/blobs',dict(content=base64.b64encode(raw).decode(),encoding='base64'))['sha']
+              t=request('/git/trees',dict(tree=[dict(path='receipt.json',mode='100644',type='blob',sha=v)]))['sha']
+              c=request('/git/commits',dict(message='[skip ci] Synthetic omega-shared-parameter test receipt',tree=t,parents=[]))['sha']
+              ref='heads/qa/omega-shared-parameter-synthetic-'+os.environ['GITHUB_RUN_ID']+'-1'
+              request('/git/refs',dict(ref='refs/'+ref,sha=c));check(request('/git/ref/'+ref)['object']['sha']==c)
+              check(base64.b64decode(request('/git/blobs/'+v)['content'])==raw)
+              guard()
+          except Exception:sys.exit('PROBE_PRIVATE_RECEIPT_FAILED')
+          print('PROBE_PRIVATE_RECEIPT_STORED')
+          PY
+      - name: Cleanup private scripts
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/omega-shared-parameter-synthetic"

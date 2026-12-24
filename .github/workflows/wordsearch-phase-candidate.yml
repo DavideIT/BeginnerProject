@@ -1,0 +1,333 @@
+name: Word Search candidate-only phase retry
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/wordsearch-phase-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  slot5-candidate-phase:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Word Search candidate phases'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SLOT: '5'
+      API: '30'
+      AB_SOURCE: 37c7e08d184d20668f6e6a4fe8c11c58dbebb039
+      HOME_SOURCE: 1cf91d384c60ab18aafab6580b1312e87b0d16ad
+      ADAPTER_SOURCE: d42f54eaeea517f05435e26aecf9fad88b37f1f3
+      REPLAY_SOURCE: 20d56c325af489826ad126aa1a5de34cd9e31be1
+      CANDIDATE_SOURCE: 95200e31abc4fe683ae6d27cfd84cf211f2c49b6
+      PHASE_SOURCE: c9fc164befe6bcd9bae89a99c2cb6b2711695bd9
+      PHASE_FEATURE_SOURCE: 9fdc2c88ff10a9390c268b3b47157deea48ba8aa
+      TERMINAL_SOURCE: 845327359572e80ee947d985206f43c15c7c83ed
+    steps:
+      - name: Fetch exact candidate and verify preserved A/B reference evidence
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib, json, os, pathlib, re, sys, urllib.request as http
+          from concurrent.futures import ThreadPoolExecutor
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a): return None
+          def require(x):
+              if not x: raise RuntimeError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          pkg='in.playsimple.wordsearch'
+          archive='archive/android/2026-12-20/'
+          ab_source=os.environ['AB_SOURCE']
+          home_source=os.environ['HOME_SOURCE']
+          adapter=os.environ['ADAPTER_SOURCE']
+          candidate=os.environ['CANDIDATE_SOURCE']
+          phase=os.environ['PHASE_SOURCE']
+          geometry=os.environ['PHASE_FEATURE_SOURCE']
+          terminal=os.environ['TERMINAL_SOURCE']
+          def get(path='', ref=None, raw=True):
+              url=root+path if ref is None else root+'/contents/'+path+'?ref='+ref
+              req=http.Request(url,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'})
+              with http.build_opener(NoRedirect).open(req,timeout=90) as r: return r.read()
+          def digest(raw):return hashlib.sha256(raw).hexdigest()
+          def guard():
+              d=json.loads(get(raw=False))
+              require(d['private'] is True and d['visibility']=='private' and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+          def main():
+              require(token and all(re.fullmatch(r'[0-9a-f]{40}',x) for x in (ab_source,home_source,adapter,candidate,phase,geometry,terminal)))
+              require(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT' and os.environ['GITHUB_TRIGGERING_ACTOR']=='DavideIT' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push')
+              guard()
+              src=pathlib.Path(os.environ['RUNNER_TEMP'])/'word-input'
+              src.mkdir(mode=0o700)
+              for at,path,name in (
+                  (candidate,'android-qa/device/first_move.py','first_move.py'),
+                  (candidate,'android-qa/gate.py','gate.py'),
+                  (adapter,'android-qa/device/wordsearch_original_capture.py','wordsearch_original_capture.py'),
+                  (phase,'android-qa/device/wordsearch_phase_observation.py','wordsearch_phase_observation.py'),
+                  (phase,'android-qa/device/test_wordsearch_phase_observation.py','test_wordsearch_phase_observation.py'),
+                  (phase,'android-qa/device/wordsearch_phase_candidate_retry.py','wordsearch_phase_candidate_retry.py'),
+                  (phase,'android-qa/device/test_wordsearch_phase_candidate_retry.py','test_wordsearch_phase_candidate_retry.py'),
+                  (geometry,'android-qa/wordsearch/qa/phase-probe-r52/phase_features.py','phase_features.py'),
+                  (terminal,'android-qa/wordsearch/qa/coverage-expansion-r55/terminal_guards.py','terminal_guards.py')):
+                  (src/name).write_bytes(get(path,at))
+              home_index=json.loads(get('index.json',home_source))
+              home=get('C/000.png',home_source)
+              require(digest(home)==home_index['sha256']['C/000.png']=='2bb6cf69790749e59f5a00dd3c8af48e8116d1a3e14097f752e5b34b4b54d24d')
+              (src/'candidate-home.png').write_bytes(home)
+              raw=get('index.json',ab_source)
+              index=json.loads(raw)
+              require(index['source']==candidate and index['phase_admitted']==0 and index['lane_statuses']=={'A':'BOUNDED_OBSERVATION_COMPLETE','B':'BOUNDED_OBSERVATION_COMPLETE','C':'INCOMPLETE'})
+              (src/'ab-index.json').write_bytes(raw)
+              for n in ('trace','device'):
+                  raw=get(n+'.json',ab_source)
+                  require(digest(raw)==index['sha256'][n+'.json'])
+                  (src/('ab-'+n+'.json')).write_bytes(raw)
+              trace=json.loads((src/'ab-trace.json').read_text())
+              require(trace['source']==candidate and trace['phase_admitted']==0)
+              (src/'ab').mkdir()
+              for group in 'AB':
+                  (src/'ab'/group).mkdir()
+                  for ev,row in trace['lanes'][group]['selected'].items():
+                      require(ev in ('cue_absent','play_start','play_mid','play_end') and row['file']==ev+'.png')
+                      key=group+'/'+row['file']
+                      raw=get(key,ab_source)
+                      require(digest(raw)==row['sha256']==index['sha256'][key])
+                      (src/'ab'/key).write_bytes(raw)
+              from urllib.parse import quote
+              source_files={}
+              def candidate_tree(path,local):
+                  rows=json.loads(get(path,candidate,raw=False))
+                  local.mkdir(exist_ok=True,mode=0o700)
+                  require(isinstance(rows,list))
+                  for item in rows:
+                      name=item['name']
+                      require('/' not in name and name not in ('.','..'))
+                      if item['type']=='dir' and name=='bundle':
+                          candidate_tree(path+'/'+name,local/name)
+                      if item['type']=='file' and not name.endswith(('.md','.py','.gitignore')):
+                          raw=get(path+'/'+quote(name),candidate)
+                          git_blob=hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()
+                          require(git_blob==item['sha'])
+                          (local/name).write_bytes(raw)
+                          source_files[path+'/'+name]=digest(raw)
+              candidate_tree('android-qa/wordsearch',src/'project')
+              require('android-qa/wordsearch/rendering.gd' in source_files and 'android-qa/wordsearch/project.godot' in source_files)
+              (src/'source-manifest.json').write_text(json.dumps({'source':candidate,'files':source_files},sort_keys=True))
+              guard()
+          try:main()
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_FETCH_FAILED')
+          print('PROBE_PRESERVED_AB_CANDIDATE_INPUT_VERIFIED')
+          PY
+      - name: Test phase protocol and build exact debug candidate
+        id: prepare
+        shell: bash
+        run: |
+          set -eu
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/word-prepare.log" 2>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          src="$RUNNER_TEMP/word-input"
+          test -d "$src"
+          for name in replay.py export.sh; do
+            curl -fsSL --retry 4 "https://raw.githubusercontent.com/DavideIT/BeginnerProject/$REPLAY_SOURCE/lab/$name" -o "$src/$name"
+          done
+          sudo apt-get -qq update
+          sudo apt-get install -y python3-scipy python3-pil tesseract-ocr
+          cd "$src"
+          phase=GUARD_TEST
+          /usr/bin/python3 -m py_compile wordsearch_phase_observation.py wordsearch_phase_candidate_retry.py
+          /usr/bin/python3 -m unittest test_wordsearch_phase_observation test_wordsearch_phase_candidate_retry
+          echo PROBE_GUARD_TEST_PASS >&3
+          phase=EXPORT
+          bash "$src/export.sh" "$src/project" "$RUNNER_TEMP/word-candidate.apk"
+          test -s "$RUNNER_TEMP/word-candidate.apk"
+      - name: Boot API30 guest, install exact candidate and capture once
+        id: capture
+        shell: bash
+        run: |
+          set -eu
+          exec 3>&1
+          phase=BOOT
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/word-private.log" 2>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          src="$RUNNER_TEMP/word-input"
+          cd "$RUNNER_TEMP"
+          img="system-images;android-30;google_apis;x86_64"
+          sdkmanager --install "$img" emulator | tail -c 320
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/word-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
+          test -f "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          test "$(emulator -list-avds | grep -c '^test$')" = 1
+          adb start-server
+          emulator -avd test -port 5554 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >"$RUNNER_TEMP/word-emu.log" 2>&1 &
+          emupid=$!
+          trap 'adb -s emulator-5554 emu kill || true; kill "$emupid" 2>/dev/null || true' EXIT
+          sleep 6
+          kill -0 "$emupid"
+          timeout 100 adb -s emulator-5554 wait-for-device
+          timeout 300 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
+          adb -s emulator-5554 shell settings get secure immersive_mode_confirmations | grep -qx confirmed
+          adb -s emulator-5554 shell wm size 720x1280
+          adb -s emulator-5554 shell wm density 320
+          adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r' | grep -qx 1
+          adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r' | grep -qx 30
+          adb -s emulator-5554 shell getprop ro.product.cpu.abilist | tr -d '\r' | grep -E '(^|,)armeabi-v7a(,|$)'
+          phase=RADIOS
+          adb -s emulator-5554 shell svc wifi disable
+          adb -s emulator-5554 shell svc data disable
+          phase=INSTALL
+          /usr/bin/python3 - "$src" <<'PY'
+          import sys,json,hashlib,os
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          sys.path.insert(0,str(root))
+          from replay import adb,sh,require
+          from wordsearch_original_capture import check_offline
+          locale=sh('getprop','persist.sys.locale') or sh('getprop','ro.product.locale')
+          require(locale.lower().startswith('en'),'English locale')
+          check_offline(sh)
+          candidate_apk=Path(os.environ['RUNNER_TEMP'])/'word-candidate.apk'
+          apk_sha=hashlib.sha256(candidate_apk.read_bytes()).hexdigest()
+          require('package:org.example.replaylab' not in sh('pm','list','packages').splitlines(),'fresh candidate')
+          require('package:in.playsimple.wordsearch' not in sh('pm','list','packages').splitlines(),'no original installed')
+          require('Success' in adb('install',candidate_apk),'candidate install')
+          paths=[v[8:].strip() for v in sh('pm','path','org.example.replaylab').splitlines() if v.startswith('package:')]
+          require(len(paths)==1 and sh('sha256sum',paths[0]).split()[0]==apk_sha,'candidate bytes')
+          check_offline(sh)
+          meta={'api':30,'viewport':[720,1280],'density':320,'locale':locale,
+              'source':os.environ['CANDIDATE_SOURCE'],'installed_apk_sha256':apk_sha,'installed_bytes_verified':True,
+              'abis':sh('getprop','ro.product.cpu.abilist').split(','),
+              'native_bridge':sh('getprop','ro.dalvik.vm.native.bridge'),'original_installed':False}
+          (root/'candidate-device.json').write_text(json.dumps(meta))
+
+          PY
+          phase=CAPTURE
+          status=0
+          /usr/bin/python3 -u "$src/wordsearch_phase_candidate_retry.py" "$RUNNER_TEMP/sessions-word-candidate-retry" "$src" >"$RUNNER_TEMP/word-diagnostics" 2>&1 || status=$?
+          grep -E '^DIAG_WORD_PHASE_C_(OBSERVED|FAIL)$' "$RUNNER_TEMP/word-diagnostics" >&3 || true
+          test "$status" = 0
+      - name: Save private candidate-only phase observation and Home negatives
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Word Search candidate phases'
+        id: save
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          FETCH_OUTCOME: ${{ steps.fetch.outcome }}
+          PREPARE_OUTCOME: ${{ steps.prepare.outcome }}
+          CAPTURE_OUTCOME: ${{ steps.capture.outcome }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,re,sys,json,base64,urllib.request as http,hashlib
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(ok):
+              if not ok: raise ValueError()
+          def main(token):
+              check(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT' and os.environ['GITHUB_TRIGGERING_ACTOR']=='DavideIT' and os.environ['GITHUB_RUN_ATTEMPT']=='1')
+              check(os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_EVENT_NAME']=='push')
+              label='-'.join(os.environ[k] for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','SLOT'))
+              check(re.fullmatch(r'[0-9]+-1-5',label))
+              root='https://api.github.com/repos/DavideIT/reskin'
+              opener=http.build_opener(NoRedirect)
+              def request(path='',payload=None):
+                  data=json.dumps(payload).encode() if payload is not None else None
+                  req=http.Request(root+path,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
+                  with opener.open(req,timeout=60) as r:return json.load(r)
+              def guard():
+                  d=request()
+                  check(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'] and d['id']==1478052763)
+                  return d['id']
+              repo=guard()
+              temp=Path(os.environ['RUNNER_TEMP'])
+              base=temp/'sessions-word-candidate-retry'
+              check(not base.is_symlink())
+              files={}
+              rejected=[]
+              trace=base/'trace.json'
+              declared={}
+              status='INCOMPLETE'
+              home_action=None
+              if trace.is_file() and not trace.is_symlink() and trace.stat().st_size<1048576:
+                  report=json.loads(trace.read_bytes())
+                  check(report.get('schema')=='wordsearch-candidate-only-phase-retry-v1' and report.get('source')==os.environ['CANDIDATE_SOURCE'] and report.get('phase_admitted')==0 and report.get('gold_credit')==0 and report.get('certified_paths')==0 and report.get('ab_reference_preserved') is True)
+                  lane=report.get('lanes',{}).get('C',{})
+                  status=lane.get('status','INCOMPLETE')
+                  home_action=lane.get('home_action')
+                  if lane.get('entry'):
+                      declared['C/entry.png']=lane['entry']['sha256']
+                  if lane.get('home_negative'):
+                      row=lane['home_negative']
+                      check(row['file']=='home_last_negative.png')
+                      declared['C/'+row['file']]=row['sha256']
+                  for category,items in (('selected',lane.get('selected',{})),('negative',lane.get('negative',{})),('home_selected',lane.get('home_selected',{}))):
+                      for name,row in items.items():
+                          allowed={'cue_absent','play_start','play_mid','play_end'} if category=='selected' else {'negative_first','negative_last'} if category=='negative' else {'home_first','home_second'}
+                          check(name in allowed and row['file']==name+'.png')
+                          declared['C/'+row['file']]=row['sha256']
+                  files['trace.json']=trace.read_bytes()
+              check(len(declared)<=10)
+              for key,sha in declared.items():
+                  check(re.fullmatch(r'C/(?:entry|cue_absent|play_start|play_mid|play_end|negative_first|negative_last|home_first|home_second|home_last_negative)\.png',key) and re.fullmatch(r'[0-9a-f]{64}',sha))
+                  path=base/key
+                  if path.is_symlink() or path.parent.is_symlink() or not path.is_file() or path.stat().st_size>5242880:
+                      rejected.append(key);continue
+                  raw=path.read_bytes()
+                  if not raw.startswith(b'\x89PNG\r\n\x1a\n') or b'IEND' not in raw[-16:] or hashlib.sha256(raw).hexdigest()!=sha:
+                      rejected.append(key);continue
+                  files[key]=raw
+              for name,path,limit in (('candidate-device.json',temp/'word-input'/'candidate-device.json',16384),('source-manifest.json',temp/'word-input'/'source-manifest.json',131072)):
+                  if path.is_file() and not path.is_symlink() and path.stat().st_size<limit:
+                      files[name]=path.read_bytes()
+              outcomes={k.lower():os.environ.get(k+'_OUTCOME','unknown') for k in ('FETCH','PREPARE','CAPTURE')}
+              check(all(v in ('success','failure','cancelled','skipped','unknown') for v in outcomes.values()))
+              frames=sum(k.endswith('.png') for k in files)
+              complete=all(v=='success' for v in outcomes.values()) and status=='BOUNDED_OBSERVATION_COMPLETE' and not rejected and 'trace.json' in files and 'candidate-device.json' in files and 'source-manifest.json' in files
+              receipt={'workflow':os.environ['GITHUB_SHA'],'source':os.environ['CANDIDATE_SOURCE'],'adapter':os.environ['PHASE_SOURCE'],'phase_feature_source':os.environ['PHASE_FEATURE_SOURCE'],'terminal_source':os.environ['TERMINAL_SOURCE'],'ab_source':os.environ['AB_SOURCE'],'home_source':os.environ['HOME_SOURCE'],'replay':os.environ['REPLAY_SOURCE'],'scope':'Candidate C only against preserved A/B geometry; distinct guest and unqualified release; no patch acceptance','phase_admitted':0,'certified_paths':0,'gold_credit':0,'status':'COMPLETE_BOUNDED_CANDIDATE_OBSERVATION' if complete else 'PARTIAL_OR_FAILED','step_outcomes':outcomes,'frame_count':frames,'lane_status':status,'home_action':home_action,'rejected':rejected,'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}
+              files['index.json']=json.dumps(receipt,indent=2).encode()
+              tree=[]
+              for path,b in files.items():
+                  sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
+                  tree.append(dict(path=path,mode='100644',type='blob',sha=sha))
+              check(guard()==repo)
+              tree_sha=request('/git/trees',dict(tree=tree))['sha']
+              commit=request('/git/commits',dict(message='[skip ci] Isolated Word Search candidate phase retry '+label,tree=tree_sha,parents=[]))['sha']
+              ref='heads/qa/word-candidate-phase-'+label
+              request('/git/refs',dict(ref='refs/'+ref,sha=commit))
+              check(request('/git/ref/'+ref)['object']['sha']==commit)
+              # Read every saved immutable blob back and verify the bytes before announcing storage.
+              for item in tree:
+                  result=request('/git/blobs/'+item['sha'])
+                  check(result['encoding']=='base64' and base64.b64decode(result['content'])==files[item['path']])
+              print('PROBE_PRIVATE_STORED')
+              print('PROBE_CANDIDATE_PHASE_OBSERVATION_COMPLETE' if complete else 'PROBE_PARTIAL_RECEIPT')
+              check(complete)
+          token=os.environ.pop('CAPTURE_WRITE','')
+          if not token:sys.exit('MISSING')
+          try:main(token)
+          except http.HTTPError as e:sys.exit('STORE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_STORE_OR_PHASE_INCOMPLETE')
+          PY
+      - name: Remove all private runner inputs and evidence
+        if: always()
+        shell: bash
+        run: |
+          adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/word-input" "$RUNNER_TEMP/word-avd" "$RUNNER_TEMP/sessions-word-candidate-retry"
+          rm -f "$RUNNER_TEMP/word-candidate.apk" "$RUNNER_TEMP/word-prepare.log" "$RUNNER_TEMP/word-private.log" "$RUNNER_TEMP/word-emu.log" "$RUNNER_TEMP/word-diagnostics" "$RUNNER_TEMP/word-device.json"

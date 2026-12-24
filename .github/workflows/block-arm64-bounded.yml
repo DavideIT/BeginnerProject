@@ -1,4 +1,4 @@
-name: Replay exact archived ARM64 candidate API35 diagnostic
+name: Strict archived Block API35 shared guest diagnostic
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -6,196 +6,36 @@ on:
 permissions: {}
 concurrency: block-arm64-bounded
 jobs:
-  replay-arm:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Replay repaired ARM candidate API35'
+  score:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Score archived Block API35 candidate'
     environment: android-lab
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 18
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     steps:
-      - name: Read exact already repaired signed APK and pinned API35 original reference
+      - name: Fetch immutable private scorer
         env:
           APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
         run: |
           set -eu
           umask 077
-          mkdir -p "$RUNNER_TEMP/block/results"
-          cd "$RUNNER_TEMP/block"
+          mkdir -p "$RUNNER_TEMP/block-score"
+          cd "$RUNNER_TEMP/block-score"
           base='https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry'
           curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
-          for name in read_repaired.py read_reference35.py replay_api35.py; do
-            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/$name?ref=4b322409da2d22eacd5bea6d205269327185a23a" -o "$name"
-          done
-          python3 -m py_compile transport.py read_repaired.py read_reference35.py replay_api35.py
-          python3 read_repaired.py test.apk
-          python3 read_reference35.py fetch "$PWD"
-      - name: Boot exact API35 ARM guest with bounded infrastructure diagnostics
-        shell: bash
-        run: |
-          set -eu
-          umask 077
-          cd "$RUNNER_TEMP/block"
-          exec 3> >(tee boot-stages.txt)
-          phase=HOST_ARCH
-          trap 'echo "PROBE_$phase" >&3' ERR
-          exec >private-boot.log 2>&1
-          test "$(uname -m)" = aarch64
-          echo DIAG_HOST_ARM64 >&3
-          phase=CGROUP
-          docker info --format '{{.CgroupVersion}}' | grep -Eq '^[12]$'
-          case "$(stat -fc %T /sys/fs/cgroup)" in
-            cgroup2fs) echo DIAG_HOST_CGROUP_V2 >&3 ;;
-            tmpfs|cgroup) echo DIAG_HOST_CGROUP_V1 >&3 ;;
-            *) exit 1 ;;
-          esac
-          phase=BINDER
-          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
-          test -d /sys/module/binder_linux
-          echo DIAG_BINDER_MODULE_READY >&3
-          phase=TOOLS
-          sudo apt-get -qq update
-          sudo apt-get -qq install -y adb python3-pil python3-numpy tesseract-ocr tesseract-ocr-eng
-          phase=REFERENCE_BOARD_GUARD
-          /usr/bin/python3 read_reference35.py visual "$PWD"
-          phase=IMAGE_PULL
-          img=redroid/redroid@sha256:81889852444606824d33eb0232fa5813bce3f0993afe871785120af0d7c991ad
-          docker pull "$img"
-          test "$(docker image inspect --format '{{.Architecture}}' "$img")" = arm64
-          echo DIAG_IMAGE_ARM64_PINNED >&3
-          phase=HOST_ISOLATION
-          test -z "$(docker ps -aq)"
-          export ANDROID_SERIAL=127.0.0.1:16555
-          adb start-server
-          # Same isolated standard-runner bridge gate used by Pixel API35.
-          phase=NETWORK_GUARD
-          test "$(docker network inspect --format '{{.EnableIPv6}}' bridge)" = false
-          test "$(docker network inspect --format '{{index .Options "com.docker.network.bridge.name"}}' bridge)" = docker0
-          test -d /sys/class/net/docker0
-          sudo iptables -C FORWARD -j DOCKER-USER
-          sudo iptables -S FORWARD | grep '^-A' | head -n1 | grep -Fx -- '-A FORWARD -j DOCKER-USER'
-          if sudo iptables -S BLOCKREF_FWD >/dev/null 2>&1 || sudo iptables -S BLOCKREF_HOST >/dev/null 2>&1; then echo DIAG_NETWORK_CHAIN_COLLISION >&3; exit 1; fi
-          touch firewall-owned
-          sudo iptables -N BLOCKREF_FWD
-          sudo iptables -A BLOCKREF_FWD -m conntrack --ctstate ESTABLISHED -j RETURN
-          sudo iptables -A BLOCKREF_FWD -j DROP
-          sudo iptables -I DOCKER-USER 1 -i docker0 -j BLOCKREF_FWD
-          sudo iptables -N BLOCKREF_HOST
-          sudo iptables -A BLOCKREF_HOST -m conntrack --ctstate ESTABLISHED -j RETURN
-          sudo iptables -A BLOCKREF_HOST -j DROP
-          sudo iptables -I INPUT 1 -i docker0 -j BLOCKREF_HOST
-          sudo iptables -S DOCKER-USER | grep '^-A' | head -n1 | grep -Fx -- '-A DOCKER-USER -i docker0 -j BLOCKREF_FWD'
-          sudo iptables -S INPUT | grep '^-A' | head -n1 | grep -Fx -- '-A INPUT -i docker0 -j BLOCKREF_HOST'
-          sudo ip6tables -I FORWARD 1 -i docker0 -m comment --comment blockref-owned -j DROP
-          sudo ip6tables -I INPUT 1 -i docker0 -m comment --comment blockref-owned -j DROP
-          sudo ip6tables -C FORWARD -i docker0 -m comment --comment blockref-owned -j DROP
-          sudo ip6tables -C INPUT -i docker0 -m comment --comment blockref-owned -j DROP
-          echo DIAG_NETWORK_GUARD_VERIFIED >&3
-          phase=CONTAINER_RUN
-          set +e
-          docker run -d --cgroupns=host --name block-arm-replay --privileged --dns 192.0.2.1 -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true > container-start.log 2>&1
-          rc=$?
-          set -e
-          if [ "$rc" != 0 ]; then
-            echo "DIAG_DOCKER_RUN_EXIT_$rc" >&3
-            if grep -qiE 'port is already allocated|address already in use|failed to bind' container-start.log; then echo DIAG_DOCKER_PORT_BIND >&3
-            elif grep -qiE 'iptables|network|bridge|endpoint' container-start.log; then echo DIAG_DOCKER_NETWORK_FAILURE >&3
-            elif grep -qiE 'permission|privilege|cgroup|binder' container-start.log; then echo DIAG_DOCKER_RUNTIME_PERMISSION >&3
-            else echo DIAG_DOCKER_START_OTHER >&3; fi
-            exit 1
-          fi
-          touch container-owned
-          echo DIAG_DOCKER_RUN_STARTED >&3
-          phase=CONTAINER_STATE
-          boot=0
-          adb_seen=0
-          for i in {1..45}; do
-            if ! docker inspect --format '{{.State.Running}}' block-arm-replay | grep -qx true; then
-              echo DIAG_CONTAINER_STOPPED >&3
-              code="$(docker inspect --format '{{.State.ExitCode}}' block-arm-replay 2>/dev/null || true)"
-              if [[ "$code" =~ ^[0-9]{1,3}$ ]]; then echo "DIAG_CONTAINER_EXIT_$code" >&3; fi
-              if docker inspect --format '{{.State.OOMKilled}}' block-arm-replay | grep -qx true; then echo DIAG_CONTAINER_OOM >&3; fi
-              docker logs --tail 200 block-arm-replay >container-private.log 2>&1 || true
-              if grep -qiE 'binder|hwbinder|vndbinder' container-private.log; then echo DIAG_CONTAINER_BINDER_MARKER >&3; fi
-              if grep -qiE 'cgroup|permission denied|operation not permitted' container-private.log; then echo DIAG_CONTAINER_PERMISSION_MARKER >&3; fi
-              if grep -qiE 'segmentation fault|fatal signal|SIGSEGV' container-private.log; then echo DIAG_CONTAINER_CRASH_MARKER >&3; fi
-              exit 1
-            fi
-            timeout 6 adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
-            if timeout 6 adb -s "$ANDROID_SERIAL" get-state | grep -qx device; then
-              if [ "$adb_seen" = 0 ]; then echo DIAG_ADB_CONNECTED >&3; adb_seen=1; fi
-              if timeout 6 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1 && timeout 6 adb -s "$ANDROID_SERIAL" shell cmd package path android | grep -q '^package:'; then boot=1; break; fi
-            fi
-            sleep 2
-          done
-          if [ "$boot" != 1 ]; then
-            if [ "$adb_seen" = 0 ]; then echo DIAG_ADB_CONNECT_TIMEOUT >&3
-            else echo DIAG_ANDROID_BOOT_TIMEOUT >&3; fi
-            exit 1
-          fi
-          phase=ABI_SDK
-          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
-          adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | grep -qw arm64-v8a
-          phase=DISPLAY
-          adb -s "$ANDROID_SERIAL" shell input keyevent 82
-          adb -s "$ANDROID_SERIAL" shell wm size 720x1280
-          adb -s "$ANDROID_SERIAL" shell wm density 320
-          adb -s "$ANDROID_SERIAL" shell settings put secure immersive_mode_confirmations confirmed
-          echo DIAG_NATIVE_BOOT_API35_ARM64 >&3
-      - name: Install exact repaired bytes and replay guarded candidate
-        shell: bash
-        run: |
-          set -eu
-          cd "$RUNNER_TEMP/block"
-          exec 3>&1
-          set +e
-          /usr/bin/python3 replay_api35.py test.apk 3cfd144323413453334c92f70276144b99f6fcee87cd772bea4ef1cc06a6b389 guard.py results > replay.diag 2>&1
-          rc=$?
-          set -e
-          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' replay.diag >&3 || true
-          test "$rc" = 0
-      - name: Shut down only owned guest
-        if: always()
-        shell: bash
-        run: |
-          set -eu
-          if [ -f "$RUNNER_TEMP/block/container-owned" ]; then
-            adb disconnect 127.0.0.1:16555 >/dev/null 2>&1 || true
-            docker rm -f block-arm-replay >/dev/null 2>&1 || true
-            test -z "$(docker ps -a --filter name='^/block-arm-replay$' --format '{{.Names}}')"
-          fi
-          if [ -f "$RUNNER_TEMP/block/firewall-owned" ]; then
-            test -z "$(docker ps -a --filter name='^/block-arm-replay$' --format '{{.Names}}')"
-            sudo iptables -D DOCKER-USER -i docker0 -j BLOCKREF_FWD 2>/dev/null || true
-            sudo iptables -D INPUT -i docker0 -j BLOCKREF_HOST 2>/dev/null || true
-            sudo iptables -F BLOCKREF_FWD 2>/dev/null || true
-            sudo iptables -X BLOCKREF_FWD 2>/dev/null || true
-            sudo iptables -F BLOCKREF_HOST 2>/dev/null || true
-            sudo iptables -X BLOCKREF_HOST 2>/dev/null || true
-            sudo ip6tables -D FORWARD -i docker0 -m comment --comment blockref-owned -j DROP 2>/dev/null || true
-            sudo ip6tables -D INPUT -i docker0 -m comment --comment blockref-owned -j DROP 2>/dev/null || true
-          fi
-      - name: Preserve exact private receipt and any verified captures
-        if: always()
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/score_shared_api35.py?ref=facb088e0ab5d5a00f756fb2af68658ec2518937" -o score_shared_api35.py
+          python3 -m py_compile transport.py score_shared_api35.py
+      - name: Measure exact existing PNGs and save private diagnostic
         env:
           APK_READ: ${{ secrets.APK_READ }}
         shell: bash
         run: |
           set -eu
           umask 077
-          cd "$RUNNER_TEMP/block"
-          test -f transport.py
-          mkdir -p results
-          python3 - <<'PY'
-          import json,re
-          from pathlib import Path
-          p=Path("results/receipt.json")
-          if p.is_file():d=json.loads(p.read_text())
-          else:d={"status":"failed","phase":"pre-replay","source":"eb6f47a05a60412d9a58e412bbc90173a3f4cf16","certified_paths":0}
-          d.update({"repaired_apk_archive":"4da2e7bf0aba50b779d861c424acb21100c8685b","expected_apk_sha256":"3cfd144323413453334c92f70276144b99f6fcee87cd772bea4ef1cc06a6b389","reference":"c8e48db7cbf4ed3b27669bd3e7ba33d64bfaf05e","planned_api":35,"cohort":"API35_native_original_board_class_only","full_phase_eligible":False,"planned_abi":"arm64-v8a","boot_attempts":1})
-          f=Path("boot-stages.txt")
-          if f.is_file():d["boot_stages"]=[x for x in f.read_text().splitlines() if re.fullmatch(r"(?:DIAG|PROBE)_[A-Z0-9_]{1,60}",x)]
-          p.write_text(json.dumps(d,indent=2,sort_keys=True))
-          PY
-          python3 transport.py store-result results
+          cd "$RUNNER_TEMP/block-score"
+          sudo apt-get -qq update > tools.log 2>&1
+          sudo apt-get -qq install -y python3-pil python3-numpy >> tools.log 2>&1
+          /usr/bin/python3 score_shared_api35.py
       - name: Remove disposable private files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/block"
+        run: rm -rf "$RUNNER_TEMP/block-score"

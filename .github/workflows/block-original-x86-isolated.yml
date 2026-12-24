@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   block-original-x86:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose Block original in isolated API35 x86 translation R3 typed manifest'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose Block original in isolated API35 x86 translation R4 exact split identity'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -31,7 +31,8 @@ jobs:
             ('android-qa/device/active-five/native-r3-admission-20261224/pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),
             ('android-qa/device/active-five/block-arm-retry/transport.py','50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35','8c30030b4dc47b5c202a68c1b61193ad28b718f9','transport.py'),
             ('android-qa/device/active-five/block-arm-retry/block_original_foreground_transition.py','50f2bf1a387fc13d7226f994f6e1ff204946d088','5f461c6b49428a5970630c92d2941fc1e5c571e0','block-original-guard.py'),
-            ('android-qa/device/active-five/block-arm-retry/block_original_x86_isolated_adapter.py','d9baaf0d59c1150111aebcf43d96c4d4a6cb74ff','575d73576dc297763e5dbb570a7c048e569fbf09','block-x86-adapter.py'),
+            ('android-qa/device/active-five/block-arm-retry/block_original_x86_isolated_adapter.py','494f0ccd693cb4158a947cb23d88251a7ad378e8','4e623fa8633f6e95f4c4c85c9c0278319a2f5782','block-x86-adapter.py'),
+            ('android-qa/device/active-five/block-arm-retry/block_split_metadata_probe.py','b2b689b1e77d76ebaac3c362cd88afacf7321c6c','be231a210fe9cadc07c1604ac6097e2f3a512030','block-split-metadata-probe.py'),
             ('android-qa/device/active-five/block-arm-retry/block_manifest_probe.py','8a636609f73f39bff864fa85fbb26be2d6c1ca0f','c6728caddc99327cda17de0622ccb8382d534f03','block-manifest-probe.py'),
             ('android-qa/device/wave18/candy-saga-launch-draft/candy_saga_x86_isolated_launch.py','fedf8e20f50d5aeb4c951a01b478d1ab3ae392f9','ace6fd4b88f30e4565a9c78ede05388a8a9ed13d','candy-sdk-parser.py'),
             ('android-qa/device/wave18/candy-saga-launch-draft/test_candy_saga_x86_foreground.py','fedf8e20f50d5aeb4c951a01b478d1ab3ae392f9','c9fbe33530e7a3d797ab903fa32c79e2fd2c4f99','candy-sdk-tests.py'),
@@ -45,6 +46,10 @@ jobs:
           assert len(b)<16000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='7fb91604c6638fe0174518a79a1647f9cdde6b01'
           assert json.loads(b)['status']=='STATIC_TYPED_MANIFEST_PROBE_COMPLETE'
           (pathlib.Path(os.environ['RUNNER_TEMP'])/'block-manifest-prior.json').write_bytes(b)
+          b=req('/contents/report.json?ref=5614984ae60400dcd35afb2a6f574b5172953f11','application/vnd.github.raw+json')
+          assert len(b)<200000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='0ddf72d975dd1835b23889430ef84431b6c73a6b' and hashlib.sha256(b).hexdigest()=='6f68e00eb5e9320909a33e9befabf851793634139102586c0fc1b8c590a6be3c'
+          assert json.loads(b)['status']=='STATIC_SPLIT_METADATA_COMPLETE' and json.loads(b)['metadata_identity_compatible_count']==21
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'block-split-metadata-prior.json').write_bytes(b)
           print('DIAG_PRIVATE_BLOCK_CODE_PINS_VERIFIED')
           PY
       - name: Host-only official x86 API35 AVD and namespace preflight without APK
@@ -77,9 +82,11 @@ jobs:
           fi
           test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"
           /usr/bin/python3 "$RUNNER_TEMP/block-manifest-probe.py" preflight
+          /usr/bin/python3 "$RUNNER_TEMP/block-split-metadata-probe.py" preflight
           /usr/bin/python3 - <<'PY'
           import hashlib,pathlib,os
           d=pathlib.Path(os.environ['ANDROID_HOME'])/'build-tools/37.0.0'
+          assert hashlib.sha256((d/'aapt').read_bytes()).hexdigest()=='8cdf40b93e34c5aab518175e9738959f8e104a8f039eda3311f3ef6fb13ae992'
           assert hashlib.sha256((d/'aapt2').read_bytes()).hexdigest()=='0f1c0e560f99db510a76ebc99ad5c3e68438f62e8e8617018a716ca4a589a699'
           assert hashlib.sha256((d/'source.properties').read_bytes()).hexdigest()=='fbd87c8567afbc6dc78e140097fcde234f4a61fa7065e85081d43e442ccd3d24'
           PY

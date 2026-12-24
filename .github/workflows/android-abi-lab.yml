@@ -4146,11 +4146,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 1}
           - {slot: 3}
           - {slot: 4}
           - {slot: 5}
-          - {slot: 8}
     steps:
       - name: Verify immutable source and reference snapshots
         env:
@@ -4168,17 +4166,19 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import os, subprocess as sp, json, urllib.request as request, base64, re
-          root='android-qa/device/active-five/'
           token=os.environ.pop('READ_TOKEN')
-          for path in ['android-qa/gate.py']+[root+name for name in ('measure.py',)]:
-              url='https://api.github.com/repositories/1478052763/contents/'+path+'?ref=c5e2c14e33b66649ff2ee9ea37ea0debb546200d'
+          def get(path,ref):
+              url='https://api.github.com/repositories/1478052763/contents/'+path+'?ref='+ref
               req=request.Request(url,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+token})
-              Path(path).parent.mkdir(exist_ok=True,parents=True)
-              with request.urlopen(req,timeout=60) as res: Path(path).write_bytes(res.read())
+              with request.urlopen(req,timeout=60) as res:return res.read()
+          plan=json.loads(get('android-qa/device/active-five/dot-20261224/plan.json','6ce794172266da0f6cc3b1220ea45e3e2e0c8a1f'))
+          Path('strict_diagnostic.py').write_bytes(get('android-qa/device/active-five/dot-20261224/strict_diagnostic.py','95debc6181058a62b70f31488c4e2ed8d4573c3d'))
+          Path('canonical.py').write_bytes(get('Factory3D/Orbita03/qa/gold_screenshot_verify.py','edaca3ad330785818063c20778bdfd0e130e6444'))
           import time,urllib.error
           slot=os.environ['SLOT']
-          ids={"1":{"fixed":"364ac3bec9623e807b363cbd966d1d33e9bd7544","original":"390b60b92c9326d5b61903c4c5addb80a55bd0e1","previous":"11bda332f4ae984d77db582966206d5f070d29f7"},"3":{"fixed":"95a5e05921c048fbeadcdb6941c827cc9197703d","original":"9153d0d8b9d8a631defee1ec1a0f30d395db1f87","previous":"9153d0d8b9d8a631defee1ec1a0f30d395db1f87"},"4":{"fixed":"30d7285c50d5a506093c9adf592f0a1921cda8c9","original":"a5f2e3414a2614add8cba6979a81651ca4b1d61f","previous":"a5f2e3414a2614add8cba6979a81651ca4b1d61f"},"5":{"fixed":"6145613882c282e6649777e206db1835282276ed","original":"3c4b4fca7976592c5453cd33a2f139f3a0f80391","previous":"3c4b4fca7976592c5453cd33a2f139f3a0f80391"},"8":{"fixed":"17d7fc39ce2491f27dec032d5019404f04ec088f","original":"4fa1bab47dff9a1b656c148b784165ef0ae19dbe","previous":"4fa1bab47dff9a1b656c148b784165ef0ae19dbe"}}[slot]
-          ref=f'qa/active-50886597363-1-{slot}'
+          ids={"3":"95a5e05921c048fbeadcdb6941c827cc9197703d","4":"30d7285c50d5a506093c9adf592f0a1921cda8c9","5":"6145613882c282e6649777e206db1835282276ed"}
+          target=plan['candidate'][slot]
+          ref=f'qa/active-51581619525-1-{slot}'
           url='https://api.github.com/repositories/1478052763/git/ref/heads/'+ref
           req=request.Request(url,headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+token})
           for i in range(31):
@@ -4189,14 +4189,14 @@ jobs:
                   if e.code!=404 or i==30:raise
                   time.sleep(12)
           names=['entry','move_600ms','move_2s','move_5s','resume','restart']
-          case=[dict(slot=int(slot),reference=ids['fixed'],candidate=candidate,tag='C',kind='fixed',states=['startup','resume']),dict(slot=int(slot),reference=ids['original'],candidate=candidate,tag='M',kind='after_resume',states=names),dict(slot=int(slot),reference=ids['original'],candidate=ids['previous'],tag='C',kind='prior_fresh',states=names)]
-          refs=sorted(set(list(ids.values())+[candidate]))
+          case=[dict(slot=int(slot),source=target['ref'],reference=ids[slot],candidate=candidate,tag='C',kind='fixed',states=['startup','resume']),dict(slot=int(slot),source=target['ref'],reference=target['motion_reference'],candidate=candidate,tag='M',kind='after_resume',states=names)]
+          refs=sorted(set([ids[slot],target['motion_reference'],candidate]))
           assert all(re.fullmatch('[a-f0-9]{40}',sha) for sha in refs)
           auth=base64.b64encode(('x-access-token:'+token).encode()).decode()
           env=dict(os.environ,GIT_CONFIG_COUNT='1',GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0='AUTHORIZATION: basic '+auth,GIT_TERMINAL_PROMPT='0')
           sp.run(['git','fetch','--no-tags','--depth=1','https://github.com/DavideIT/reskin.git',*refs],env=env,check=True,timeout=120)
           index=json.loads(sp.check_output(['git','show',candidate+':index.json']))
-          assert index['workflow']=='1871e1e89dae0247e543085d0481d7a3f9dc2400' and index['source']=='bb132b761bfdec10754cd3f12c1b92d7b1f3d56a'
+          assert index['workflow']=='2c1677b50b83a3e7b9d9e67762393fc48abad7fa' and index['source']==target['ref']
           Path('case.json').write_text(json.dumps(case))
           PY
           echo DIAG_INPUT_OK >&3
@@ -4213,8 +4213,8 @@ jobs:
             sudo apt-get -qq install -y python3-scipy python3-pil
           fi
           phase=CHECK
-          /usr/bin/python3 android-qa/device/active-five/measure.py case.json sessions/inventory.json
-          echo DIAG_MEASURED_420 >&3
+          /usr/bin/python3 strict_diagnostic.py case.json canonical.py sessions/inventory.json
+          echo DIAG_STRICT_DIAGNOSTIC_COMPLETE >&3
       - name: Save and verify private QA evidence
         if: github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
         env:

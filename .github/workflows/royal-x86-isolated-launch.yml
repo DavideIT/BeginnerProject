@@ -9,12 +9,12 @@ permissions:
   contents: read
 jobs:
   royal-original-launch:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Royal translated launch'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Royal translated launch with exact modern signer'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      SCRIPT_PIN: 16ae2da3c1ca2a51d22fed87aa6e786f66b53ef1
+      SCRIPT_PIN: eaf57fe7c3ba5b507e5bf57e33b9a99da776aac4
     steps:
       - name: Fetch pinned scripts only, no original archive
         id: scripts
@@ -42,8 +42,8 @@ jobs:
               folder=Path(os.environ['RUNNER_TEMP'])/'royal-x86-launch-tools'
               folder.mkdir(mode=0o700)
               rows=[
-                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/royal-launch-draft/royal_x86_isolated_launch.py','royal_x86_isolated_launch.py','d5f437886c9f6179ad16b6e987b9983d87b6c034'),
-                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/royal-launch-draft/test_royal_x86_foreground.py','test_royal_x86_foreground.py','96133b3647a699c017719b9581a38460b0a6fdbd')]
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/royal-launch-draft/royal_x86_isolated_launch.py','royal_x86_isolated_launch.py','6d0548ad73ad18d52402dcd721c67e22964cf160'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/royal-launch-draft/test_royal_x86_foreground.py','test_royal_x86_foreground.py','526384870c14372211ac273f1899ff513bda0a7a')]
               for ref,path,name,blob in rows:
                   require(re.fullmatch(r'[0-9a-f]{40}',ref))
                   data=fetch('/contents/'+path+'?ref='+ref)
@@ -211,7 +211,7 @@ jobs:
           echo PROBE_ROYAL_ISOLATED_LAUNCH_COMPLETE_NOT_GOLD >&3
       - name: Persist only sanitized metadata and original-focused raw frames privately
         id: save
-        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Royal translated launch'
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Royal translated launch with exact modern signer'
         env:
           CAPTURE_WRITE: ${{ secrets.APK_READ }}
         shell: bash

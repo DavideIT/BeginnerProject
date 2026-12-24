@@ -31,7 +31,8 @@ jobs:
             ('android-qa/device/active-five/native-r3-admission-20261224/pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),
             ('android-qa/device/active-five/block-arm-retry/transport.py','50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35','8c30030b4dc47b5c202a68c1b61193ad28b718f9','transport.py'),
             ('android-qa/device/active-five/block-arm-retry/block_original_foreground_transition.py','50f2bf1a387fc13d7226f994f6e1ff204946d088','5f461c6b49428a5970630c92d2941fc1e5c571e0','block-original-guard.py'),
-            ('android-qa/device/active-five/block-arm-retry/block_original_x86_isolated_adapter.py','ca4cd34fccfb53d2f9dfc924b1fcd445da610986','b70337429104f986670a951eef174a80999cbe77','block-x86-adapter.py'),
+            ('android-qa/device/active-five/block-arm-retry/block_original_x86_isolated_adapter.py','402f2fdf03810b8dc2c51d836cad68f9ceb96e7a','22f431df17314452c8b6bb85fb75bce354a47a56','block-x86-adapter.py'),
+            ('android-qa/device/active-five/block-arm-retry/block_mount_guard.py','1c7ecfaa5a14c5c33b87b6e2c0f5fb9716e55be0','0b8fb611ff2a74c5f7008c515073b87f0d266c0a','block-mount-guard.py'),
             ('android-qa/associations-native-diagnostic-20261224/state-gate/host_namespace_capability.py','cdfe320518658a660f2f49744b759dd1ad2acb56','792df8a912cbb513b1a5ffe0dd634849a589dbcf','block-hostcap.py')]
           for path,ref,sha,out in pins:
               b=req('/contents/'+path+'?ref='+ref,'application/vnd.github.raw+json')
@@ -155,14 +156,17 @@ jobs:
           test ! -S /run/systemd/resolve/io.systemd.Resolve
           test ! -S /run/dbus/system_bus_socket
           test ! -S /var/run/nscd/socket
-          test "$(findmnt -n -o FSTYPE --mountpoint /run)" = tmpfs
-          test "$(findmnt -n -o FSTYPE --mountpoint /tmp)" = tmpfs
+          /usr/bin/python3 "$RUNNER_TEMP/block-mount-guard.py" verify "$RUNNER_TEMP"
+          printf "KEEPER_VISIBLE_MOUNT_IDS_PASS\n" >>"$RUNNER_TEMP/block-x86-stages.txt"
           test ! -e /tmp/.X11-unix
           test ! -e /tmp/.ICE-unix
           test ! -e /tmp/.dbus
           test "$HOME" = "$RUNNER_TEMP/block-x86-home"
           test "$(stat -c %u:%a "$HOME")" = "$(id -u):700"
+          test "$(id -u)" != 0
           grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status
+          grep -Eq '^CapEff:[[:space:]]*0+$' /proc/self/status
+          grep -Eq '^CapPrm:[[:space:]]*0+$' /proc/self/status
           env -u ADB_SERVER_SOCKET adb start-server
           adb devices >/dev/null
           emulator -avd test -port 5554 -dns-server 127.0.0.1 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >"$RUNNER_TEMP/block-x86-emu.log" 2>&1 &
@@ -202,10 +206,9 @@ jobs:
           stage KEEPER_START
           env -u APK_READ sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
             set -eu
-            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
-            mount -t tmpfs -o mode=1777,nosuid,nodev,noexec tmpfs /tmp
-            test "$(findmnt -n -o FSTYPE --mountpoint /tmp)" = tmpfs
-            test "$(findmnt -n -o FSTYPE --mountpoint /run)" = tmpfs
+            printf "ROOT_VISIBLE_MOUNT_IDS_BEGIN\n" >>"$7/block-x86-stages.txt"
+            /usr/bin/python3 "$7/block-mount-guard.py" mount "$7" "$1" "$2"
+            printf "ROOT_VISIBLE_MOUNT_IDS_PASS\n" >>"$7/block-x86-stages.txt"
             test ! -e /tmp/.X11-unix
             test ! -e /tmp/.ICE-unix
             test ! -e /tmp/.dbus

@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   candidate-arm:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Boot first then replay exact Pixel R7 reserve action'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Boot first then replay exact Pixel R7 reserve action receipt fix'
     environment: android-lab
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
@@ -28,7 +28,7 @@ jobs:
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*a): return None
           root='https://api.github.com/repositories/1478052763/contents/android-qa/'
-          pins=[('device/active-five/native-r3-admission-20261224/pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),('pixel/pixel_r7_native_reserve_replay.py','d0fc3ab41f9648f112795340931888447c9472e8','43413e28e8c7a8b3667d71a8024a21e5f2d197e2','pixel-candidate.py')]
+          pins=[('device/active-five/native-r3-admission-20261224/pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),('pixel/pixel_r7_native_reserve_replay.py','56940bddb93ec834e2b92af975de7387562f5a1b','ded9e050bb821241aeef4f790a2a316e5a16f9d1','pixel-candidate.py')]
           for path,ref,digest,name in pins:
               label='SHARED' if name=='pixel-shared-guard.py' else 'CANDIDATE'
               try:

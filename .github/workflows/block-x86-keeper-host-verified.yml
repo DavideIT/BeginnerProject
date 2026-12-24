@@ -1,0 +1,201 @@
+# Private host-only diagnostic draft. No guest, emulator, APK or network traffic.
+name: Block x86 corrected host-only keeper capability
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/block-x86-keeper-host-verified.yml']
+permissions:
+  contents: read
+jobs:
+  keeper-host-capability:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify corrected Block host keeper isolation without guest'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify exact visible mount IDs and dropped keeper identity without guest
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          st="$RUNNER_TEMP/block-x86-stages.txt"
+          stage=PRECHECK
+          trap 'rc=$?; printf "FAIL_%s_%s\n" "$stage" "$rc" >>"$st"' ERR
+          test "$(uname -m)" = x86_64
+          test "$RUNNER_TEMP" = "$(realpath -e "$RUNNER_TEMP")"
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*|/var/run|/var/run/*) exit 1;; esac
+          ns="block-mount-$GITHUB_RUN_ID"
+          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
+          scratch="$RUNNER_TEMP/block-x86-keeper-host-home"
+          test ! -e "$scratch"
+          install -d -m 700 "$scratch"
+          stage=NAMESPACE_CREATE
+          printf '%s\n' "$stage" >>"$st"
+          sudo ip netns add "$ns"
+          cleanup() {
+            rc=$?
+            set +e
+            trap - ERR
+            stopped=false
+            if test -z "$(sudo ip netns pids "$ns")"; then
+              sudo ip netns del "$ns" && ! sudo ip netns list | grep -F "$ns" && stopped=true
+            fi
+            rm -rf "$scratch"
+            erased=false; test ! -e "$scratch" && erased=true
+            printf '{"owned_namespace_absent":%s,"owned_processes_absent":%s,"scratch_home_absent":%s}\n' "$stopped" "$stopped" "$erased" >"$RUNNER_TEMP/block-x86-cleanup.json"
+            if test "$stopped" != true || test "$erased" != true; then rc=1; fi
+            sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/block-x86-mount-report.json" 2>/dev/null || true
+            rm -f "$RUNNER_TEMP/block-mount-observer.py"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          host_netns="$(readlink /proc/self/ns/net)"
+          cat >"$RUNNER_TEMP/block-mount-observer.py" <<'PY'
+          import os,sys,pathlib,re,json,subprocess,stat
+          tmp=pathlib.Path(sys.argv[1]);host=sys.argv[2];mode=sys.argv[3]
+          out=tmp/("block-x86-mount-report.json" if mode=="root" else "block-x86-dropped-report.json")
+          report={"scope":"host_only_no_emulator_no_guest_no_original_no_game","stages":[],"mounts":{},"checks":{}}
+          def save():
+              p=out.with_suffix(".tmp");p.write_text(json.dumps(report,sort_keys=True));p.replace(out)
+          def stage(name,fn,required=True):
+              try:
+                  v=fn();report["stages"].append({"stage":name,"result":"PASS" if v is not False else "FAIL"})
+              except Exception:
+                  report["stages"].append({"stage":name,"result":"ERROR"});v=False
+              save()
+              if required and v is False:raise SystemExit(1)
+              return v
+          def cmd(*a):
+              return subprocess.run(a,capture_output=True,text=True,timeout=10)
+          def nscheck():
+              r=cmd("ip","-j","link","show")
+              if r.returncode:return False
+              links=json.loads(r.stdout)
+              return (os.readlink("/proc/self/ns/net")!=host and len(links)==1 and links[0]["ifname"]=="lo" and all((lambda q:q.returncode==0 and json.loads(q.stdout)==[])(cmd("ip","-j",f,"route","show","table","main")) for f in ("-4","-6")))
+          def mount_record(target):
+              fd=os.open(target,os.O_RDONLY|os.O_DIRECTORY|os.O_CLOEXEC)
+              try:
+                  rows=re.findall(r"(?m)^mnt_id:\s*(\d+)$",pathlib.Path(f"/proc/self/fdinfo/{fd}").read_text())
+                  if len(rows)!=1:raise ValueError()
+                  current=int(rows[0]);selected=[];at_target=0
+                  for line in pathlib.Path("/proc/self/mountinfo").read_text().splitlines():
+                      v=line.split();i=v.index("-")
+                      if v[4]==target:at_target+=1
+                      if int(v[0])==current:
+                          selected.append({"id":current,"target_exact":v[4]==target,"type":v[i+1] if v[i+1] in ("tmpfs","overlay","ext4","xfs","btrfs") else "other","source_tmpfs":v[i+2]=="tmpfs","options_present":sorted(set(v[5].split(","))&{"nosuid","nodev","noexec","rw","ro"})})
+                  if len(selected)!=1:raise ValueError()
+                  return {**selected[0],"records_on_exact_target":at_target}
+              finally:os.close(fd)
+          def before(target):
+              report["mounts"][target]={"before":mount_record(target)}
+              return True
+          def mount(target,mode):
+              p=cmd("mount","-t","tmpfs","-o",f"mode={mode},nosuid,nodev,noexec","tmpfs",target)
+              report["mounts"][target]["mount_exit"]=p.returncode
+              return p.returncode==0
+          def visible(target):
+              v=mount_record(target);report["mounts"][target]["after"]=v
+              old=report["mounts"][target]["before"]
+              return v["id"]!=old["id"] and v["target_exact"] and v["type"]=="tmpfs" and v["source_tmpfs"] and set(("nosuid","nodev","noexec"))<=set(v["options_present"])
+          def findmnt_check(target,option,tag):
+              p=cmd("findmnt","-n","-o","FSTYPE",option,target);lines=p.stdout.strip().splitlines()
+              report["checks"][tag]={"exit":p.returncode,"row_count":len(lines),"rows_all_tmpfs":bool(lines) and all(x=="tmpfs" for x in lines),"exact_single_tmpfs":p.returncode==0 and p.stdout.strip()=="tmpfs"}
+              return report["checks"][tag]["exact_single_tmpfs"]
+          def check_absent(path,kind,tag):
+              p=cmd("/usr/bin/test",kind,path)
+              report["checks"][tag]={"test_exit":p.returncode,"absent_under_exact_test":p.returncode==1}
+              return p.returncode==1
+          def ipc_absence():
+              return all(check_absent(p,k,t) for p,k,t in (("/tmp/.X11-unix","-e","x11"),("/tmp/.ICE-unix","-e","ice"),("/tmp/.dbus","-e","tmp_dbus"),("/run/systemd/resolve/io.systemd.Resolve","-S","resolver"),("/run/dbus/system_bus_socket","-S","dbus"),("/var/run/nscd/socket","-S","nscd")))
+          def drop_identity():
+              expect_uid,expect_gid=int(sys.argv[4]),int(sys.argv[5])
+              home=tmp/"block-x86-keeper-host-home";st=home.stat()
+              s=pathlib.Path("/proc/self/status").read_text()
+              return (expect_uid>0 and os.getuid()==os.geteuid()==expect_uid and os.getgid()==os.getegid()==expect_gid and re.search(r"(?m)^NoNewPrivs:\s+1$",s) is not None and re.search(r"(?m)^CapEff:\s+0+$",s) is not None and re.search(r"(?m)^CapPrm:\s+0+$",s) is not None and os.environ.get("HOME")==str(home) and not home.is_symlink() and st.st_uid==expect_uid and stat.S_IMODE(st.st_mode)==0o700 and not any(k in os.environ for k in ("APK_READ","READ_TOKEN","GITHUB_TOKEN","GH_TOKEN","SSH_AUTH_SOCK","DBUS_SESSION_BUS_ADDRESS","XDG_RUNTIME_DIR","HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","http_proxy","https_proxy","all_proxy")))
+          if mode=="dropped":
+              stage("DROPPED_IDENTITY_SCRATCH_HOME",drop_identity)
+              stage("DROPPED_NETNS_MATCH",lambda:os.readlink("/proc/self/ns/net")==sys.argv[6])
+              stage("DROPPED_MOUNTNS_MATCH",lambda:os.readlink("/proc/self/ns/mnt")==sys.argv[7])
+              stage("DROPPED_LOOPBACK_NO_ROUTES",nscheck)
+              expected={"/run":int(sys.argv[8]),"/tmp":int(sys.argv[9])}
+              def check_same(target):
+                  v=mount_record(target);report["mounts"][target]=v
+                  return v["id"]==expected[target] and v["target_exact"] and v["source_tmpfs"] and v["type"]=="tmpfs" and set(("nosuid","nodev","noexec"))<=set(v["options_present"])
+              stage("DROPPED_VISIBLE_RUN_EXACT",lambda:check_same("/run"))
+              stage("DROPPED_VISIBLE_TMP_EXACT",lambda:check_same("/tmp"))
+              stage("DROPPED_IPC_ABSENT",ipc_absence)
+              report["result"]="HOST_DROPPED_KEEPER_PASS_NO_GUEST";save();raise SystemExit(0)
+          if mode!="root":raise SystemExit(2)
+          stage("ROOT_IDENTITY",lambda:os.getuid()==0)
+          stage("LOOPBACK_NO_MAIN_ROUTES",nscheck)
+          stage("RUN_BEFORE",lambda:before("/run"))
+          stage("TMP_BEFORE",lambda:before("/tmp"))
+          stage("MOUNT_RUN",lambda:mount("/run","0755"))
+          stage("MOUNT_TMP",lambda:mount("/tmp","1777"))
+          stage("VISIBLE_RUN_NEW_TMPFS",lambda:visible("/run"))
+          stage("VISIBLE_TMP_NEW_TMPFS",lambda:visible("/tmp"))
+          stage("ROOT_IPC_ABSENT",ipc_absence)
+          stage("LOOPBACK_RECHECK",nscheck)
+          def drop():
+              uid,gid=int(sys.argv[4]),int(sys.argv[5])
+              assert uid>0
+              home=tmp/"block-x86-keeper-host-home"
+              args=["/usr/bin/setpriv","--reuid",str(uid),"--regid",str(gid),"--init-groups","--no-new-privs","/usr/bin/env","-i","HOME="+str(home),"PATH=/usr/sbin:/sbin:/usr/bin:/bin","/usr/bin/python3",str(tmp/"block-mount-observer.py"),str(tmp),host,"dropped",str(uid),str(gid),os.readlink("/proc/self/ns/net"),os.readlink("/proc/self/ns/mnt"),str(report["mounts"]["/run"]["after"]["id"]),str(report["mounts"]["/tmp"]["after"]["id"])]
+              p=subprocess.run(args,capture_output=True,timeout=30)
+              report["setpriv_exit"]=p.returncode
+              return p.returncode==0
+          stage("DROPPED_KEEPER",drop)
+          report["result"]="HOST_KEEPER_PASS_NO_GUEST";save()
+          PY
+          stage=MOUNT_OBSERVER
+          printf '%s\n' "$stage" >>"$st"
+          sudo ip netns exec "$ns" unshare --mount --propagation private /usr/bin/env -i PATH=/usr/sbin:/sbin:/usr/bin:/bin /usr/bin/python3 "$RUNNER_TEMP/block-mount-observer.py" "$RUNNER_TEMP" "$host_netns" root "$(id -u)" "$(id -g)"
+          sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/block-x86-mount-report.json"
+          stage=OBSERVATION_COMPLETE
+          printf '%s\n' "$stage" >>"$st"
+      - name: Store immutable private host-mount capability receipt
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,urllib.request as http,json,hashlib,base64,pathlib,re
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("APK_READ","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",method="GET",payload=None):
+              b=None if payload is None else json.dumps(payload).encode()
+              q=http.Request(root+path,data=b,method=method,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with opener.open(q,timeout=60) as h:return json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          tmp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          files={}
+          for source,name in (("block-x86-mount-report.json","report.json"),("block-x86-dropped-report.json","dropped.json"),("block-x86-stages.txt","stages.txt"),("block-x86-cleanup.json","cleanup.json")):
+              p=tmp/source
+              if not p.is_file():continue
+              data=p.read_bytes()
+              if name=="stages.txt":assert len(data)<16000 and all(re.fullmatch(rb"[A-Z0-9_]{1,120}",l) for l in data.splitlines())
+              else:json.loads(data);assert len(data)<16000
+              files[name]=data
+          stages=files.get("stages.txt",b"").splitlines()
+          success=b"OBSERVATION_COMPLETE" in stages and json.loads(files.get("cleanup.json",b"{}")).get("owned_namespace_absent") is True
+          files["index.json"]=json.dumps({"scope":"HOST_ONLY_corrected_keeper_capability_not_GOLD","result":"PASS" if success else "HOLD","original_archive_read":False,"original_reference_read":False,"emulator_started":False,"guest_started":False,"apk_installed":False,"app_launched":False,"input_count":0,"certified_paths":0,"gold_credit":0,"sha256":{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}},sort_keys=True).encode()
+          def blob(data):
+              sha=req("/git/blobs","POST",{"content":base64.b64encode(data).decode(),"encoding":"base64"})["sha"]
+              assert sha==hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()
+              assert base64.b64decode(req("/git/blobs/"+sha)["content"])==data
+              return sha
+          entries=[{"path":n,"mode":"100644","type":"blob","sha":blob(v)} for n,v in files.items()]
+          tree=req("/git/trees","POST",{"tree":entries})["sha"]
+          commit=req("/git/commits","POST",{"message":"[skip ci] Corrected host-only keeper receipt","tree":tree,"parents":[]})["sha"]
+          label=os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"];assert re.fullmatch(r"\d+-1",label)
+          ref="heads/qa/block-x86-keeper-host-"+label
+          req("/git/refs","POST",{"ref":"refs/"+ref,"sha":commit})
+          assert req("/git/ref/"+ref)["object"]["sha"]==commit
+          print("DIAG_BLOCK_HOST_KEEPER_PRIVATE_STORED")
+          PY

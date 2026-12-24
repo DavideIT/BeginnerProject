@@ -1,0 +1,98 @@
+# Inert private draft; synthetic integration tests only, no original or GOLD.
+name: Exact tiled SSIM manifest integration synthetic tests
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/tiled-ssim-screen.yml']
+permissions:
+  contents: read
+jobs:
+  arithmetic:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test exact tiled SSIM reviewed manifest integration'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch pinned private arithmetic sources only
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("READ_TOKEN","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",raw=False):
+              q=http.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with opener.open(q,timeout=60) as h:return h.read() if raw else json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          folder=pathlib.Path(os.environ["RUNNER_TEMP"])/"tiled-ssim-screen";folder.mkdir(mode=0o700)
+          pins=[
+            ("Factory3D/Orbita03/qa/strict-ssim-cache/exact_tiled_ssim.py","255831f0e1ba8ff6d766ddfd1d5c95498ef2af41","136d0ea21c1cc6e66207f59ee8c386d10729fdf3","exact_tiled_ssim.py"),
+            ("Factory3D/Orbita03/qa/strict-ssim-cache/tiled_ssim_screen.py","0893c023fea257c4761aa67d05078aef2641c8c2","5601aa7c054fb9c583920b18e23ef5c44d0e1c76","tiled_ssim_screen.py"),
+            ("Factory3D/Orbita03/qa/strict-ssim-cache/test_tiled_ssim_screen.py","be33c7821f324f8764ae3678e0d2d48805df4164","980d5bf54bd9e6437e233d43b344e31c3dfb2174","test_tiled_ssim_screen.py"),
+            ("Factory3D/Orbita03/qa/strict-ssim-cache/fast_ssim.py","976b6a620d2d7d91ba9ff9f4ad07986698d9fedf","e6890b7d877eafa132b1412e6557e4b0e78dea1f","prior_fast_ssim.py"),
+            ("Factory3D/Orbita03/qa/gold_screenshot_verify.py","edaca3ad330785818063c20778bdfd0e130e6444","c101c959e2879bdebe0634204bd472f6bcc31725","gold_screenshot_verify.py")]
+          for path,ref,expected,name in pins:
+              data=req("/contents/"+path+"?ref="+ref,True)
+              assert len(data)<250000 and hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()==expected
+              compile(data,name,"exec");(folder/name).write_bytes(data)
+          print("DIAG_EXACT_TILE_CODE_PIN_PASS")
+          PY
+      - name: Synthetic reviewed-manifest CLI controls; no original PNG retrieval
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! /usr/bin/python3 -c 'import numpy,PIL' >/dev/null 2>&1; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y python3-numpy python3-pil >/dev/null
+          fi
+          /usr/bin/python3 -I - <<'PY'
+          import os,pathlib,subprocess,re,json,sys
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"tiled-ssim-screen"
+          env={"PATH":"/usr/bin:/bin","HOME":str(root),"OPENBLAS_NUM_THREADS":"1","MKL_NUM_THREADS":"1","OMP_NUM_THREADS":"1"}
+          p=subprocess.run(["/usr/bin/python3","-B","test_tiled_ssim_screen.py"],cwd=root,env=env,capture_output=True,timeout=90)
+          txt=(p.stdout+p.stderr).decode(errors="replace");m=re.findall(r"(?m)^Ran (\d+) tests? in [0-9.]+s$",txt)
+          d={"exit":p.returncode,"count":int(m[0]) if len(m)==1 else 0,"passed":p.returncode==0 and len(m)==1 and m[0]=="7" and re.search(r"(?m)^OK$",txt) is not None}
+          (root/"tests.json").write_text(json.dumps(d,sort_keys=True))
+          print("DIAG_EXACT_TILE_SYNTHETIC_"+("PASS" if d["passed"] else "HOLD"))
+          if not d["passed"]:raise SystemExit(1)
+          PY
+      - name: Preserve immutable private arithmetic-only receipt
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,base64,urllib.request as http,pathlib,re
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("APK_READ","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",method="GET",payload=None):
+              b=None if payload is None else json.dumps(payload).encode()
+              q=http.Request(root+path,data=b,method=method,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with opener.open(q,timeout=60) as h:return json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          folder=pathlib.Path(os.environ["RUNNER_TEMP"])/"tiled-ssim-screen";files={}
+          for p in folder.glob("*.png"):p.unlink()
+          for n in ("tests.json",):
+              p=folder/n
+              if not p.is_file():continue
+              data=p.read_bytes();assert len(data)<64000;json.loads(data);files[n]=data
+          files["index.json"]=json.dumps({"scope":"synthetic reviewed manifest CLI integration only, no original, promotion or native certification","gold_credit":0,"png_scratch_absent":not any(folder.glob("*.png")),"sha256":{n:hashlib.sha256(v).hexdigest() for n,v in files.items()}},sort_keys=True).encode()
+          entries=[]
+          for name,b in files.items():
+              sha=req("/git/blobs","POST",{"content":base64.b64encode(b).decode(),"encoding":"base64"})["sha"]
+              assert sha==hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()
+              assert base64.b64decode(req("/git/blobs/"+sha)["content"])==b
+              entries.append({"path":name,"mode":"100644","type":"blob","sha":sha})
+          tree=req("/git/trees","POST",{"tree":entries})["sha"]
+          commit=req("/git/commits","POST",{"message":"[skip ci] Tiled SSIM manifest integration synthetic receipt","tree":tree,"parents":[]})["sha"]
+          label=os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"];assert re.fullmatch(r"\d+-1",label)
+          ref="heads/qa/tiled-ssim-screen-"+label
+          req("/git/refs","POST",{"ref":"refs/"+ref,"sha":commit})
+          assert req("/git/ref/"+ref)["object"]["sha"]==commit
+          print("DIAG_TILE_SCREEN_PRIVATE_RECEIPT_STORED")
+          PY

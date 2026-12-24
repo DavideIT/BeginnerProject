@@ -1,0 +1,114 @@
+name: Harvest exact static signature profiles only
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/harvest-static-signature-profiles.yml'
+permissions:
+  contents: read
+jobs:
+  harvest-static-signature:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Inspect Harvest exact signature profiles'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      SCRIPT_PIN: 30e8cbdeb742d2cc6c1fa8654179dc2d15c9b32b
+    steps:
+      - name: Fetch pinned static-only scripts
+        id: scripts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'harvest-signature-tools'
+              folder.mkdir(mode=0o700)
+              rows=[
+                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/harvest_static_signature_profiles.py','harvest_static_signature_profiles.py','a6b755cf6a11dbb14783c8dc990a8f4ac6f58c9c'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/test_harvest_signature_profiles.py','test_harvest_signature_profiles.py','0a25758c0fdcb215d054f3937a8edeec53cf8917'),
+                ('ecd1448e1efce68b3c0b45d0f99ca92d4859340f','android-qa/device/active-five/harvest_original_second_tap.py','harvest_archive.py','fe2bfe292fc3de39362133ac2573c092ed0d3729')]
+              for ref,path,name,blob in rows:
+                  require(re.fullmatch(r'[0-9a-f]{40}',ref))
+                  data=fetch('/contents/'+path+'?ref='+ref)
+                  raw=base64.b64decode(data['content'])
+                  require(data['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha']==blob)
+                  (folder/name).write_bytes(raw)
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_STATIC_SCRIPT_FETCH_FAILED')
+          print('PROBE_HARVEST_STATIC_SCRIPTS_PINNED')
+          PY
+      - name: Prepare exact build-tools 37.0.0 and synthetic parser controls
+        id: tools
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/harvest-signature-tools"
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >tools.log 2>&1
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          /usr/bin/python3 -m py_compile *.py
+          /usr/bin/python3 -m unittest test_harvest_signature_profiles
+          echo PROBE_SIGNATURE_PARSER_CONTROLS_PASS >&3
+          sdkmanager --install 'build-tools;37.0.0' | tail -c 320
+          test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          echo PROBE_STATIC_TOOLS_READY >&3
+      - name: Verify and materialize exact authorized archive splits only
+        id: fetch
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/harvest-signature-tools"
+          exec 3>&1
+          trap 'echo PROBE_EXACT_ARCHIVE_FETCH_FAILED >&3' ERR
+          /usr/bin/python3 harvest_static_signature_profiles.py fetch "$RUNNER_TEMP/harvest-signature-input" >fetch.log 2>&1
+          echo PROBE_EXACT_ARCHIVED_SPLITS_VERIFIED >&3
+      - name: Inspect static minSDK and each exact APK signer under default and API35 profiles
+        id: inspect
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/harvest-signature-tools"
+          exec 3>&1
+          trap 'echo PROBE_STATIC_SIGNATURE_INSPECTION_FAILED >&3' ERR
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          /usr/bin/python3 harvest_static_signature_profiles.py inspect "$RUNNER_TEMP/harvest-signature-input" >inspect.log 2>&1
+          echo PROBE_STATIC_SIGNATURE_PROFILE_EVIDENCE_COMPLETE_NOT_ADMITTED >&3
+      - name: Persist sanitized static evidence only, never APKs
+        id: save
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Inspect Harvest exact signature profiles'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/harvest-signature-tools"
+          /usr/bin/python3 harvest_static_signature_profiles.py store "$RUNNER_TEMP/harvest-signature-input"
+      - name: Remove original APK scratch and static tools
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/harvest-signature-input" "$RUNNER_TEMP/harvest-signature-tools"

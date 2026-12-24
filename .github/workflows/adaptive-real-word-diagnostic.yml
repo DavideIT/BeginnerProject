@@ -1,0 +1,99 @@
+# Inactive private draft, one authorized offline diagnostic benchmark. No emulator or APK.
+name: Benchmark actual Word diagnostic adaptive exact-once scoring
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/adaptive-real-word-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  word-real-batch:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Benchmark actual Word diagnostic adaptive exact-once scoring'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Fetch exact private scripts only
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("READ_TOKEN","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def fetch(path="",raw=False):
+              q=http.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with opener.open(q,timeout=60) as h:return h.read() if raw else json.loads(h.read())
+          d=fetch();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          folder=Path(os.environ["RUNNER_TEMP"])/"adaptive-word-real-tools";folder.mkdir(mode=0o700)
+          rows=[
+            ('913cae6f2c3c2bc163d9b259cfb598941f21746f','Factory3D/Orbita03/qa/productivity-stack/adaptive_score_rows.py','adaptive_score_rows.py','187fb0cb37b6d18ee9f6f899c5360709092dff1e'),
+            ('913cae6f2c3c2bc163d9b259cfb598941f21746f','Factory3D/Orbita03/qa/productivity-stack/test_adaptive_score_rows.py','test_adaptive_score_rows.py','d41476c5cc6fb0aab88035079d6b322c7f02bca7'),
+            ('913cae6f2c3c2bc163d9b259cfb598941f21746f','Factory3D/Orbita03/qa/productivity-stack/benchmark_adaptive_word.py','benchmark_adaptive_word.py','d0dedb254346e40e9d77b480483f609864558d2f'),
+            ('19683a133f6b73f0360bec0436c01e481338cac8','Factory3D/Orbita03/qa/productivity-stack/adaptive_offline_batches.py','adaptive_offline_batches.py','d7462adab0c1fc912cd6cb67cd1332fa664c07e0'),
+            ('19683a133f6b73f0360bec0436c01e481338cac8','Factory3D/Orbita03/qa/productivity-stack/test_adaptive_offline_batches.py','test_adaptive_offline_batches.py','2b8f8d38771b89040cc460eeda0dbc6857f99a36'),
+            ('edaca3ad330785818063c20778bdfd0e130e6444','Factory3D/Orbita03/qa/gold_screenshot_verify.py','gold_screenshot_verify.py','c101c959e2879bdebe0634204bd472f6bcc31725'),
+            ('edaca3ad330785818063c20778bdfd0e130e6444','Factory3D/Orbita03/qa/gold_e2e_benchmark.py','gold_e2e_benchmark.py','2557ae74926d573dd98a3ed12a6f58ed404d3a95'),
+            ('edaca3ad330785818063c20778bdfd0e130e6444','Factory3D/Orbita03/qa/gold_measurement.py','gold_measurement.py','4b4a60cda81ad27efce6c5e407b6cb403445213e')
+          ]
+          for ref,path,name,blob in rows:
+              assert re.fullmatch(r"[a-f0-9]{40}",ref)
+              raw=fetch("/contents/"+path+"?ref="+ref,True)
+              assert len(raw)<262144 and hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()==blob
+              compile(raw,name,"exec");(folder/name).write_bytes(raw)
+          print("DIAG_REAL_ADAPTIVE_SCRIPTS_PINNED")
+          PY
+      - name: Synthetic controls only before any screenshot fetch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/adaptive-word-real-tools"
+          sudo apt-get -qq update >tools.log 2>&1
+          sudo apt-get install -y python3-numpy python3-pil >>tools.log 2>&1
+          export PYTHONNOUSERSITE=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+          /usr/bin/python3 -m unittest test_adaptive_offline_batches test_adaptive_score_rows >tests.log 2>&1
+          grep -Eq '^Ran 13 tests? in [0-9.]+s$' tests.log
+          grep -qx OK tests.log
+          echo DIAG_REAL_ADAPTIVE_13_CONTROLS_PASS
+      - name: Fetch only exact authorized existing Android screenshot bytes privately
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/adaptive-word-real-tools"
+          /usr/bin/python3 benchmark_adaptive_word.py fetch "$RUNNER_TEMP/adaptive-word-real"
+          echo DIAG_REAL_ADAPTIVE_REFERENCE_PINS_PASS
+      - name: Compute serial oracle and optional adaptive exact-once score parity offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/adaptive-word-real-tools"
+          host_ns="$(readlink /proc/self/ns/net)"
+          sudo unshare --net bash -c '
+            set -eu
+            test "$(readlink /proc/self/ns/net)" != "$4"
+            test "$(ip -o link show | wc -l)" = 1
+            test -z "$(ip -4 route show table main)" && test -z "$(ip -6 route show table main)"
+            cd "$3/adaptive-word-real-tools"
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$3/adaptive-word-real-tools" RUNNER_TEMP="$3" PYTHONNOUSERSITE=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 /usr/bin/python3 -B benchmark_adaptive_word.py benchmark "$3/adaptive-word-real"
+          ' _ "$(id -u)" "$(id -g)" "$RUNNER_TEMP" "$host_ns"
+          echo DIAG_REAL_ADAPTIVE_PARITY_PASS
+      - name: Persist private sanitized receipt even HOLD, no images or APKs
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Benchmark actual Word diagnostic adaptive exact-once scoring'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/adaptive-word-real-tools"
+          /usr/bin/python3 benchmark_adaptive_word.py store "$RUNNER_TEMP/adaptive-word-real"
+      - name: Clean exact screenshots and temporary scripts
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/adaptive-word-real" "$RUNNER_TEMP/adaptive-word-real-tools"

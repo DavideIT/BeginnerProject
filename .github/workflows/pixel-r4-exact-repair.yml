@@ -1,0 +1,72 @@
+name: Pixel R4 exact archived geometry candidate static repair only
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/pixel-r4-exact-repair.yml]
+permissions:
+  contents: read
+concurrency:
+  group: pixel-r4-exact-static-repair
+  cancel-in-progress: false
+jobs:
+  exact-repair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Repair exact archived Pixel R4 candidate'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch immutable private repair scripts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 - <<'PY'
+          import hashlib, os, pathlib, urllib.request, urllib.error, sys
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a): return None
+          root='https://api.github.com/repositories/1478052763/contents/android-qa/'
+          pins=[
+            ('device/active-five/native-r3-admission-20261224/pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),
+            ('pixel/pixel_r4_arm_static.py','5228aec80aa6ccdfda61e181942e117a7ce8140c','5458b5f396720a411a1bf72a673b36758dee3c68','pixel-candidate.py'),
+            ('device/active-five/native-r3-admission-20261224/vendor/axml-parser.py','3c62fdb1b564bc20850a4e15daba8de4ca4fbdd4','58ecce59a79395501567c5454cad348573583b59','pixel-parser.py'),
+            ('pixel/pixel_r4_exact_repair.py','61e1907d2d306f8a80e9e53bbb66f6c5df234f48','b2f228dbcfc954d459df8558ba3ee9dcf870d8a5','pixel-exact-repair.py')]
+          for path,ref,digest,name in pins:
+              label=name.upper().replace('-','_').replace('.','_')
+              try:
+                  req=urllib.request.Request(root+path+'?ref='+ref,headers={'Authorization':'Bearer '+os.environ['READ_TOKEN'],'Accept':'application/vnd.github.raw+json'})
+                  with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as r:b=r.read()
+              except urllib.error.HTTPError as e:sys.exit('PROBE_SCRIPT_'+label+'_HTTP_'+str(e.code))
+              except Exception:sys.exit('PROBE_SCRIPT_'+label+'_FETCH')
+              if hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()!=digest:sys.exit('PROBE_SCRIPT_'+label+'_BLOB_MISMATCH')
+              f=pathlib.Path(os.environ['RUNNER_TEMP'])/name
+              try:compile(b,str(f),'exec')
+              except SyntaxError:sys.exit('PROBE_SCRIPT_'+label+'_SYNTAX')
+              try:f.write_bytes(b)
+              except OSError:sys.exit('PROBE_SCRIPT_'+label+'_WRITE')
+              print('DIAG_SCRIPT_'+label+'_PIN_VERIFIED')
+          PY
+      - name: Verify entire archive and repair manifest only after signature gate
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 "$RUNNER_TEMP/pixel-exact-repair.py" repair
+      - name: Archive admitted repaired APK or private negative receipt
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test -f "$RUNNER_TEMP/pixel-exact-repair.py"
+          python3 "$RUNNER_TEMP/pixel-exact-repair.py" store
+      - name: Purge private candidate repair workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/pixel-candidate" "$RUNNER_TEMP/pixel-candidate.py" "$RUNNER_TEMP/pixel-parser.py" "$RUNNER_TEMP/pixel-shared-guard.py" "$RUNNER_TEMP/pixel-exact-repair.py"

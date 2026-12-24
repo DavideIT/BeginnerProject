@@ -17,7 +17,7 @@ jobs:
     env:
       PREFLIGHT_API: '30'
       PREFLIGHT_GPU: swangle
-      PREFLIGHT_CODE_COMMIT: 0010d6483851d3aaefdbc94c46feca609b612f56
+      PREFLIGHT_CODE_COMMIT: 430cd87ef972825f66780278bd154276dab67919
     steps:
       - name: Fetch immutable sanitized generic preflight tools only
         id: code
@@ -36,7 +36,7 @@ jobs:
           repo='https://api.github.com/repos/DavideIT/reskin'
           def get(path):
             with op.open(urllib.request.Request(repo+path,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+tok,'User-Agent':'public-synthetic-renderer-admission'}),timeout=90) as r:return r.read()
-          ref=os.environ['PREFLIGHT_CODE_COMMIT'];pins={"store_receipt.py":"94e2059007ada43ac9e63d4e0dc2125c17f22234","probe.gd":"e3703885bc3863576fa3175c37accc218e664b93","build_synthetic.py":"7850a12a5fe7c94549d6a01555a505b7e51bd58d","public_tools.sh":"825242f81ce0e9e08844a08c3103f29ecae2b1d5","build_probe.sh":"1e6a2628c8998963515e649e108f0473b73b599e","isolated_probe.sh":"4b62d78d1e925d99f9fefd3f033e1f9b834154de","capture_probe.py":"578d35e5cce6e9c5b9bd70eccd0be427cdd629f3"}
+          ref=os.environ['PREFLIGHT_CODE_COMMIT'];pins={"store_receipt.py":"94e2059007ada43ac9e63d4e0dc2125c17f22234","probe.gd":"e3703885bc3863576fa3175c37accc218e664b93","build_synthetic.py":"7850a12a5fe7c94549d6a01555a505b7e51bd58d","public_tools.sh":"825242f81ce0e9e08844a08c3103f29ecae2b1d5","build_probe.sh":"1e6a2628c8998963515e649e108f0473b73b599e","isolated_probe.sh":"4b62d78d1e925d99f9fefd3f033e1f9b834154de","capture_probe.py":"8265feab03d066411585398261163d3419c274df"}
           assert re.fullmatch('[a-f0-9]{40}',ref) and len(pins)==7
           out=Path(os.environ['RUNNER_TEMP'])/'renderer-admission-scripts';out.mkdir(mode=0o700)
           try:
@@ -98,6 +98,11 @@ jobs:
           for name in ['emulator-gpu-help.log','emulator-version.log']:
             f=t/name
             if f.is_file():r['public_tooling'][name+'_sha256']=hashlib.sha256(f.read_bytes()).hexdigest()
+          f=t/'emulator-version.log'
+          if f.is_file():
+            import re
+            match=re.search(r'^Pkg.Revision\s*=\s*([0-9.]+)',f.read_text(errors='replace'),re.M)
+            if match:r['public_tooling']['emulator_revision']=match.group(1)
           r['code_commit']=os.environ['PREFLIGHT_CODE_COMMIT'];r['run_id']=os.environ['GITHUB_RUN_ID'];r['outcomes']={k:os.environ[k] for k in ['TOOL_OUTCOME','BUILD_OUTCOME','CAPTURE_OUTCOME']};r['private_source_admitted']=bool(r.get('pass')) and all(v=='success' for v in r['outcomes'].values())
           if not r['private_source_admitted']:r['status']='N_D';r['pass']=False
           p.write_text(json.dumps(r,indent=2))

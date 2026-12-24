@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   approved-os-validation-only:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Validate Android OS endpoints after local proxy proof'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Validate Android OS approved exact HTTP fallback once'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -36,8 +36,8 @@ jobs:
           assert len(b)<20000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='792df8a912cbb513b1a5ffe0dd634849a589dbcf'
           (base/'assoc-host-ns-probe.py').write_bytes(b)
           for name,ref,sha,out in [
-              ('os_validation_broker_v2.py','dfff95043dd5539c008ebbd66ae2e1d20accd42e','ae062afa577bb83ddb9a111fb016c415adaaf894','osv-broker.py'),
-              ('os_validation_approved_guest_v2.py','6ce86a9f876bfdaa5a7dcbf0a73162270ab5a80f','bf4f962a560ccb3f5a82611d7de41ff3c6f30672','osv-guest.py')]:
+              ('os_validation_broker_v3.py','f428ac75d43d30ff90bc0d07caa9a2410f259685','17153975aade4d29948da0c658b375b646e86d89','osv-broker.py'),
+              ('os_validation_approved_guest_v3.py','cc038271ea5dc17444605889a0eb14d3d3921f7e','b0b878fcbf81d07b227f1bc2b6f8046dbe0b1cf4','osv-guest.py')]:
               p='/contents/android-qa/associations-native-diagnostic-20261224/state-gate/'+name+'?ref='+ref
               b=get(p,'application/vnd.github.raw+json')
               assert len(b)<30000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha
@@ -245,19 +245,28 @@ jobs:
               assert od['scope']=='approved_os_only_android_validation' and all(od[k] is False for k in ('original_archive_read','original_app_installed','candidate_installed','game_started','guest_upstream_dns_allowed')) and od['certified_paths']==0 and od['ssim'] is None
               files['os-validation.json']=ob
           admission_order_verified=None
+          fallback_contacted=False
+          outbound_connection_counts={}
           bp=rootdir/'osv-broker.json'
           if bp.is_file():
               assert not bp.is_symlink() and bp.stat().st_size<16384
               bb=bp.read_bytes();bd=json.loads(bb)
               assert bd['scope']=='approved_os_validation_host_port_only' and bd['no_tls_mitm'] is True and bd['no_payload_logged'] is True and bd['game_installed'] is False
-              assert bd['allowed_http_hosts']==['connectivitycheck.gstatic.com','play.googleapis.com'] and bd['allowed_tls_host']=='www.google.com'
+              assert bd['allowed_http_hosts']==['connectivitycheck.gstatic.com','play.googleapis.com','www.google.com'] and bd['allowed_http_paths']=={'connectivitycheck.gstatic.com':'/generate_204','play.googleapis.com':'/generate_204','www.google.com':'/gen_204'} and bd['allowed_tls_host']=='www.google.com'
+              assert bd['limits']['connections']==6 and bd['limits']['per_host']==2 and bd['limits']['www_google_http80']==1 and bd['limits']['www_google_https443']==1
               assert all(e.get('host') in (None,'connectivitycheck.gstatic.com','play.googleapis.com','www.google.com') for e in bd['events'])
               for e in bd['events']:
-                  if e.get('host')=='www.google.com' and 'port' in e:assert e['port']==443
+                  if e.get('host')=='www.google.com' and 'port' in e:assert e['port'] in (80,443)
                   elif e.get('host') in ('connectivitycheck.gstatic.com','play.googleapis.com') and 'port' in e:assert e['port']==80
+                  if e.get('approved_http_path') is not None:assert e.get('port')==80 and e['approved_http_path']==bd['allowed_http_paths'][e['host']]
+              for e in bd['events']:
+                  if e.get('phase')=='OUTBOUND_CONNECT_START':
+                      k=e['host']+':'+str(e['port']);outbound_connection_counts[k]=outbound_connection_counts.get(k,0)+1
+                      if k=='www.google.com:80':fallback_contacted=True
+              cap_ok=sum(outbound_connection_counts.values())<=6 and all(v<=2 for v in outbound_connection_counts.values()) and outbound_connection_counts.get('www.google.com:80',0)<=1 and outbound_connection_counts.get('www.google.com:443',0)<=1
               if any(e.get('phase','').startswith('OUTBOUND_') for e in bd['events']):
                   first_out=next(i for i,e in enumerate(bd['events']) if e.get('phase','').startswith('OUTBOUND_'))
-                  admission_order_verified=bool(op.is_file() and od.get('actual_local_proxy_use_confirmed') is True and od.get('derived_observer_confirmed') is True and od.get('broker_armed_after_guards') is True and any(e.get('phase')=='LOCAL_SCOPE_PROBE' for e in bd['events'][:first_out]) and any(e.get('phase')=='ARM_CONFIRMED' for e in bd['events'][:first_out]))
+                  admission_order_verified=bool(cap_ok and op.is_file() and od.get('actual_local_proxy_use_confirmed') is True and od.get('derived_observer_confirmed') is True and od.get('broker_armed_after_guards') is True and any(e.get('phase')=='LOCAL_SCOPE_PROBE' for e in bd['events'][:first_out]) and any(e.get('phase')=='ARM_CONFIRMED' for e in bd['events'][:first_out]))
               files['broker.json']=bb
           im=rootdir/'os-validation-image.json'
           if im.is_file():
@@ -270,7 +279,7 @@ jobs:
               assert not sp.is_symlink() and sp.stat().st_size<8192
               sb=sp.read_bytes();assert all(re.fullmatch(rb'[A-Z0-9_]{1,100}',l) for l in sb.splitlines())
               files['harness-stages.txt']=sb
-          files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'host_probe_commit':'cdfe320518658a660f2f49744b759dd1ad2acb56','host_probe_blob':'792df8a912cbb513b1a5ffe0dd634849a589dbcf','broker_commit':'dfff95043dd5539c008ebbd66ae2e1d20accd42e','broker_blob':'ae062afa577bb83ddb9a111fb016c415adaaf894','guest_commit':'6ce86a9f876bfdaa5a7dcbf0a73162270ab5a80f','guest_blob':'bf4f962a560ccb3f5a82611d7de41ff3c6f30672','scope':'Approved OS only; exact three hosts/ports, no original/archive/app','outbound_admission_order_verified':admission_order_verified,'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items() if k!='index.json'}}).encode()
+          files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'host_probe_commit':'cdfe320518658a660f2f49744b759dd1ad2acb56','host_probe_blob':'792df8a912cbb513b1a5ffe0dd634849a589dbcf','broker_commit':'f428ac75d43d30ff90bc0d07caa9a2410f259685','broker_blob':'17153975aade4d29948da0c658b375b646e86d89','guest_commit':'cc038271ea5dc17444605889a0eb14d3d3921f7e','guest_blob':'b0b878fcbf81d07b227f1bc2b6f8046dbe0b1cf4','scope':'Approved OS only; exact four endpoint scopes on three hosts, no original/archive/app','fallback_http80_connect_attempted':fallback_contacted,'outbound_connection_counts':outbound_connection_counts,'outbound_admission_order_verified':admission_order_verified,'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items() if k!='index.json'}}).encode()
           entries=[]
           for name,data in files.items():
               sha=req('/git/blobs',{'content':base64.b64encode(data).decode(),'encoding':'base64'})['sha']

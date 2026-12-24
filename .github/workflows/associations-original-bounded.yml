@@ -19,7 +19,7 @@ jobs:
         include:
           - {slot: 3, api: 35}
     steps:
-      - name: Fetch and verify a single isolated input
+      - name: Fetch original identity and lightweight archived guard fixtures
         env:
           SLOT: ${{ matrix.slot }}
           READ_TOKEN: ${{ secrets.APK_READ }}
@@ -54,23 +54,16 @@ jobs:
               (dst/'probe.py').write_bytes(data)
               (dst/'gate.py').write_bytes(get('android-qa/gate.py'))
               adapter='android-qa/associations-native-diagnostic-20261224/state-gate/original_guarded.py'
-              (dst/'original_guarded.py').write_bytes(get(adapter,'d62ce3d6e1acbcd54ee025bf45499fb50c1f733d'))
+              (dst/'original_guarded.py').write_bytes(get(adapter,'9788b5c41dd6ec61f5fe328e5f83e714f46ecaa4'))
               images=dst/'reference';images.mkdir()
               ir='9153d0d8b9d8a631defee1ec1a0f30d395db1f87'
               pins=json.loads(get('index.json',ir))['sha256']
-              for name in ['A/000.png','B/000.png','A/002.png','B/004.png']:
+              for name in ['A/000.png','B/000.png','A/002.png','B/004.png','A/001.png','B/002.png','A/005.png','B/005.png']:
                   b=get(name,ir);assert hashlib.sha256(b).hexdigest()==pins[name]
                   (images/name.replace('/','')).write_bytes(b)
-              def part(i):
-                  path=pkg+'/%03d.part'%i
-                  b=get(root+path)
-                  assert len(b)==index['parts'][i]['bytes'] and hashlib.sha256(b).hexdigest()==index['parts'][i]['sha256']
-                  (dst/path).write_bytes(b)
-              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(45)))
-              source['archive_parts_verified']=True
               source['expected_splits']=index['apk_sha256']
               (base/'source.json').write_text(json.dumps(source))
-              (base/'health.json').write_text(json.dumps({'scope':'original_only','result':'HOLD','failure':'BEFORE_INSTALL','ssim':None,'certified_paths':0}))
+              (base/'health.json').write_text(json.dumps({'scope':'original_only','result':'HOLD','failure':'FIXTURE_PREFLIGHT_PENDING','ssim':None,'certified_paths':0}))
           try:fetch()
           except urllib.error.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
           except Exception:sys.exit('PROBE_INTEGRITY')
@@ -81,14 +74,63 @@ jobs:
         run: |
           set -eu
           exec 3>&1
+          phase=TOOLS
+          trap 'echo "DIAG_ORIGINAL_PREFLIGHT_$phase" >&3' ERR
           exec >"$RUNNER_TEMP/private.log" 2>&1
           src="$RUNNER_TEMP/input"
           curl -fsSL --retry 4 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/lab/replay.py" -o "$src/replay.py"
+          phase=APT
           sudo apt-get -qq update
           sudo apt-get install -y python3-scipy python3-pil tesseract-ocr
+          phase=COMPILE
           /usr/bin/python3 -m py_compile "$src/original_guarded.py"
-          (cd "$src" && /usr/bin/python3 -c 'from original_guarded import fixture; fixture("reference")')
-          echo DIAG_ARCHIVE_FIXTURE_PASS >&3
+          phase=FIXTURE
+          /usr/bin/python3 - "$src" "$RUNNER_TEMP/sessions/fixture.json" >&3 <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,sys.argv[1])
+          try:
+              from original_guarded import fixture
+              result=fixture(Path(sys.argv[1])/'reference',Path(sys.argv[2]))
+              print('DIAG_ARCHIVE_FIXTURE_PASS_'+str(len(result['fixtures'])))
+          except RuntimeError as e:
+              code=str(e)
+              import re
+              print('DIAG_'+code if re.fullmatch(r'ARCHIVE_FIXTURE_[A-Z0-9_]{1,120}',code) else 'DIAG_ARCHIVE_FIXTURE_RUNTIME')
+              raise SystemExit(1)
+          except Exception as e:
+              print('DIAG_ARCHIVE_FIXTURE_EXCEPTION_'+type(e).__name__.upper())
+              raise SystemExit(1)
+          PY
+      - name: Fetch 45 original archive parts only after fixture pass
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 - <<'PY'
+          import os,json,hashlib,urllib.request,pathlib,sys
+          from concurrent.futures import ThreadPoolExecutor
+          token=os.environ['READ_TOKEN'];assert token
+          dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
+          base=dst.parent/'sessions'
+          assert json.loads((base/'fixture.json').read_text())['result']=='PASS'
+          pkg='com.hitappsgames.wordsolitaire'
+          index=json.loads((dst/(pkg+'.json')).read_text())
+          ref='eb6cab0178c1fdbd6684a15a8c9e40672a98558c'
+          source=json.loads((base/'source.json').read_text())
+          def part(i):
+              path=pkg+'/%03d.part'%i
+              req=urllib.request.Request('https://api.github.com/repositories/1478052763/contents/archive/android/2026-12-20/'+path+'?ref='+ref,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
+              with urllib.request.urlopen(req,timeout=80) as h:b=h.read()
+              assert len(b)==index['parts'][i]['bytes'] and hashlib.sha256(b).hexdigest()==index['parts'][i]['sha256']
+              (dst/path).write_bytes(b)
+          try:
+              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(45)))
+              source['archive_parts_verified']=True
+              (base/'source.json').write_text(json.dumps(source))
+              (base/'health.json').write_text(json.dumps({'scope':'original_only','result':'HOLD','failure':'BEFORE_INSTALL','ssim':None,'certified_paths':0}))
+          except Exception:sys.exit('PROBE_ARCHIVE_PART_INTEGRITY')
+          print('DIAG_ARCHIVE_PARTS_VERIFIED')
+          PY
       - name: Boot, install and replay Android actions
         shell: bash
         env:
@@ -234,6 +276,10 @@ jobs:
               report=base/'health.json'
               check(report.is_file() and not report.is_symlink() and report.stat().st_size<65536)
               files['health.json']=report.read_bytes()
+              fixture=base/'fixture.json'
+              if fixture.is_file():
+                  check(not fixture.is_symlink() and fixture.stat().st_size<65536)
+                  files['fixture.json']=fixture.read_bytes()
               source=base/'source.json'
               check(source.is_file() and not source.is_symlink() and source.stat().st_size<16384)
               info=json.loads(source.read_text());check(info['scope']=='original-only' and info['package']=='com.hitappsgames.wordsolitaire')

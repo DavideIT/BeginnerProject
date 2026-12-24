@@ -9,13 +9,13 @@ permissions:
   contents: read
 jobs:
   native-word-back:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture current Word Search retained native state'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture current Word Search archived APK native state'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       SLOT: '5'
-      SCRIPT_SOURCE: fff0931229da7ad5b8917b836c30d1d44383cb9e
+      SCRIPT_SOURCE: bdc54417f5ab68bba9f8af00a3ae2cfd0860c1e3
       CORE_SOURCE: 98c58a22738b53236de1b4f8944eba6f80efecfd
       SCORE_SOURCE: edaca3ad330785818063c20778bdfd0e130e6444
     steps:
@@ -45,7 +45,7 @@ jobs:
               folder=Path(os.environ['RUNNER_TEMP'])/'word-current-native-tools'
               folder.mkdir(mode=0o700)
               rows=[
-                ('fff0931229da7ad5b8917b836c30d1d44383cb9e','android-qa/device/wordsearch_current_native.py','wordsearch_current_native.py','44674a1bed22558b5f5392b82431b01a34980639'),
+                ('bdc54417f5ab68bba9f8af00a3ae2cfd0860c1e3','android-qa/device/wordsearch_current_native.py','wordsearch_current_native.py','1addc70695277aeaf9fcc1b5e04bf562778f0dfd'),
                 ('c050d9db16bf21523288813658d42608d2ca01a8','android-qa/device/wordsearch_back_local.py','wordsearch_back_local.py','28c3f0d2f19ac96a482cc64a74f40d846d3d73ef'),
                 ('905da19b228aac36e7bf31e93eb101f4d0021190','android-qa/device/active-five/block-arm-retry/repair_manifest.py','repair_manifest.py','58ecce59a79395501567c5454cad348573583b59'),
                 ('bb132b761bfdec10754cd3f12c1b92d7b1f3d56a','android-qa/device/first_move.py','first_move.py','258b77927a08364087f7551d4c0e7194a5bf9084'),
@@ -70,7 +70,7 @@ jobs:
           except Exception:sys.exit('PROBE_SCRIPT_FETCH_FAILED')
           print('PROBE_NATIVE_SCRIPTS_PINNED')
           PY
-      - name: Prepare standard runner tools and pinned exporter
+      - name: Prepare standard runner tools and pin existing replay
         id: tools
         shell: bash
         run: |
@@ -82,13 +82,20 @@ jobs:
           exec >tools.log 2>&1
           sudo apt-get -qq update
           sudo apt-get install -y python3-scipy python3-pil python3-numpy tesseract-ocr unzip
-          curl -fsSL --retry 3 'https://raw.githubusercontent.com/DavideIT/BeginnerProject/2c1677b50b83a3e7b9d9e67762393fc48abad7fa/lab/export.sh' -o export-original.sh
-          echo '79c7c161add9b71948f5df14044b58cca856abb25b45ca8198ad386610a082b9  export-original.sh' | sha256sum -c
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/DavideIT/BeginnerProject/20d56c325af489826ad126aa1a5de34cd9e31be1/lab/replay.py' -o replay.py
           test "$(git hash-object replay.py)" = c2e562685d2d48622c3166a7c2e427578431c506
           /usr/bin/python3 -m py_compile *.py
           echo PROBE_NATIVE_TOOLS_READY >&3
-      - name: Verify unchanged retained source and exact original reference
+      - name: Qualify KVM and SDK separately; no archive fetch yet
+        id: preflight
+        shell: bash
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          cd "$RUNNER_TEMP/word-current-native-tools"
+          /usr/bin/python3 wordsearch_current_native.py toolprobe "$RUNNER_TEMP/word-current-native"
+          echo PROBE_KVM_SDK_PREFLIGHT_PASS
+      - name: Restore exact already-archived current APK and verify fresh signature
         id: fetch
         env:
           READ_TOKEN: ${{ secrets.APK_READ }}
@@ -97,41 +104,6 @@ jobs:
           set -eu
           cd "$RUNNER_TEMP/word-current-native-tools"
           /usr/bin/python3 wordsearch_current_native.py fetch "$RUNNER_TEMP/word-current-native"
-      - name: One fresh x86 export, exact unsigned manifest guard and first signing
-        id: build
-        shell: bash
-        run: |
-          set -eu
-          cd "$RUNNER_TEMP/word-current-native-tools"
-          exec 3>&1
-          phase=UNSIGNED
-          trap 'echo "PROBE_$phase" >&3' ERR
-          exec >build.log 2>&1
-          export EXACT_DIR="$RUNNER_TEMP/word-current-native"
-          python3 - <<'PY'
-          from pathlib import Path
-          s=Path("export-original.sh").read_text()
-          anchor='test -s unsigned.apk\n'
-          assert s.count(anchor)==1
-          assert s.count('architectures/x86_64=true')==1 and s.count('architectures/arm64-v8a=false')==1
-          s=s.split(anchor)[0]+anchor+'cp "$work/unsigned.apk" "$EXACT_DIR/unsigned.apk"\n'
-          Path("export-unsigned.sh").write_text(s)
-          PY
-          bash export-unsigned.sh "$EXACT_DIR/project" "$EXACT_DIR/never-created.apk"
-          test -s "$EXACT_DIR/unsigned.apk"
-          test ! -e "$EXACT_DIR/never-created.apk"
-          phase=STATIC
-          /usr/bin/python3 presign_core.py "$EXACT_DIR"
-          echo PROBE_EXACT_PRESIGN_STATIC_PASS >&3
-      - name: Persist new static diagnostic APK privately and reconstruct exact bytes
-        id: stage
-        env:
-          WRITE_TOKEN: ${{ secrets.APK_READ }}
-        shell: bash
-        run: |
-          set -eu
-          cd "$RUNNER_TEMP/word-current-native-tools"
-          /usr/bin/python3 wordsearch_current_native.py stage "$RUNNER_TEMP/word-current-native"
       - name: Boot candidate-only API30 inside host default-deny network namespace
         id: capture
         shell: bash
@@ -144,12 +116,13 @@ jobs:
           phase=TOOLS
           stage() { phase="$1"; printf '%s\n' "$phase" >>"$folder/isolation-stages.txt"; }
           trap 'echo "PROBE_$phase" >&3; printf "FAIL_%s\n" "$phase" >>"$folder/isolation-stages.txt"' ERR
-          test -c /dev/kvm
-          sudo setfacl -m u:"$USER":rw /dev/kvm
-          emulator -accel-check | grep -Eq 'KVM.*(usable|installed)'
-          # Tool downloads complete before any namespace or guest is launched.
+          stage CAPTURE_PREFLIGHT_READY
+          python3 -I - "$folder/tool-probe.json" "$folder/archive-fetch.json" <<'PY'
+          import json,sys
+          p=json.load(open(sys.argv[1]));a=json.load(open(sys.argv[2]))
+          assert p['status']=='KVM_SDK_PREFLIGHT_PASS' and a['status']=='EXACT_CURRENT_APK_READY'
+          PY
           img="system-images;android-30;google_apis;x86_64"
-          sdkmanager --install "$img" emulator | tail -c 320
           stage HOST_AVD
           export ANDROID_AVD_HOME="$folder/avd"
           mkdir -p "$ANDROID_AVD_HOME" "$folder/isolated-home"
@@ -230,7 +203,7 @@ jobs:
           echo PROBE_NATIVE_ISOLATED_DIAGNOSTIC_COMPLETE >&3
       - name: Compare fresh candidate against exact archived original, diagnostic only
         id: score
-        if: always() && steps.stage.outcome == 'success'
+        if: always() && steps.fetch.outcome == 'success'
         shell: bash
         run: |
           set -eu
@@ -238,7 +211,7 @@ jobs:
           /usr/bin/python3 wordsearch_current_native.py score "$RUNNER_TEMP/word-current-native"
       - name: Preserve all candidate raw frames and positive or HOLD receipt privately
         id: save
-        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture current Word Search retained native state'
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture current Word Search archived APK native state'
         env:
           WRITE_TOKEN: ${{ secrets.APK_READ }}
         shell: bash

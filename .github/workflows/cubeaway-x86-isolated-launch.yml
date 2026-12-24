@@ -9,13 +9,13 @@ permissions:
   contents: read
 jobs:
   cubeaway-original-launch:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated CubeAway translated launch'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated CubeAway translated launch R2 manifest correction'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       SLOT: '18'
-      SCRIPT_PIN: 8d68780b5933419f32a822c3844a631e3ff48ebc
+      SCRIPT_PIN: 7781d868d96a5e6309a6a730efb41c0eccbffd50
     steps:
       - name: Fetch pinned scripts only, no original archive
         id: scripts
@@ -44,8 +44,8 @@ jobs:
               folder.mkdir(mode=0o700)
               rows=[
                 (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/cubeaway-launch-draft/cubeaway_archive.py','cubeaway_archive.py','64300ca510cd1f0edb9c5d9b2d8e06e3b2261ab7'),
-                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/cubeaway-launch-draft/cubeaway_x86_isolated_launch.py','cubeaway_x86_isolated_launch.py','00fd40d7bfb71293b54a047f167a4775a782e5e8'),
-                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/cubeaway-launch-draft/test_cubeaway_x86_foreground.py','test_cubeaway_x86_foreground.py','ec12b34d5cd147a03a700af3af93f79add0c6153')]
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/cubeaway-launch-draft/cubeaway_x86_isolated_launch.py','cubeaway_x86_isolated_launch.py','f3a3eca03bebdcfa1e5d69aced1c0db3d580a787'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/cubeaway-launch-draft/test_cubeaway_x86_foreground.py','test_cubeaway_x86_foreground.py','396a24da89db1fae144b6154452da2bda5f67f94')]
               for ref,path,name,blob in rows:
                   require(re.fullmatch(r'[0-9a-f]{40}',ref))
                   data=fetch('/contents/'+path+'?ref='+ref)
@@ -201,7 +201,7 @@ jobs:
           echo PROBE_CUBEAWAY_ISOLATED_LAUNCH_COMPLETE_NOT_GOLD >&3
       - name: Persist only sanitized metadata and original-focused raw frames privately
         id: save
-        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated CubeAway translated launch'
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated CubeAway translated launch R2 manifest correction'
         env:
           CAPTURE_WRITE: ${{ secrets.APK_READ }}
         shell: bash

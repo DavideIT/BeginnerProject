@@ -1,0 +1,128 @@
+name: Pixel targeted linked-shot solver QA
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/pixel-interleaved-solver-qa.yml']
+permissions: {}
+jobs:
+  pixel-interleaved-solver:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Pixel linked-shot solver'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - name: Fetch only private preserved subset, pinned source and harness
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          umask 077
+          mkdir -p "$RUNNER_TEMP/pixel-qa-tests"
+          cd "$RUNNER_TEMP/pixel-qa-tests"
+          python3 -I - <<'PY'
+          import hashlib,json,os,pathlib,re,urllib.request as http,sys
+          root="https://api.github.com/repos/DavideIT/reskin"
+          source="84a6897b8ef1185a996e6d3a4a434f5053a5188a"
+          subset="9632027f7f2e39a3de7534ad5d50be7de712d848"
+          harness="5e6d13946bb68744f5cea932322ed8334571f95f"
+          token=os.environ.pop("READ_TOKEN","")
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def get(path="",ref=None):
+              url=root+path if ref is None else root+"/contents/"+path+"?ref="+ref
+              req=http.Request(url,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if ref else "application/vnd.github+json"})
+              with http.build_opener(NoRedirect).open(req,timeout=60) as r:return r.read()
+          def need(ok):
+              if not ok:raise ValueError()
+          def guard():
+              d=json.loads(get());need(d["id"]==1478052763 and d["private"] is True and d["visibility"]=="private" and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and not d["fork"])
+          def blob(b):return hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()
+          try:
+              need(token and os.environ["GITHUB_REPOSITORY"]=="DavideIT/BeginnerProject" and os.environ["GITHUB_ACTOR"]=="DavideIT" and os.environ["GITHUB_TRIGGERING_ACTOR"]=="DavideIT" and os.environ["GITHUB_REF"]=="refs/heads/qa/android-abi-lab-20261220" and os.environ["GITHUB_RUN_ATTEMPT"]=="1")
+              guard()
+              p=pathlib.Path("subset");p.mkdir()
+              raw=get("manifest.json",subset);need(blob(raw)=="44f6446fd81d4d15fe4b6ece4d51ef957cdb8ecd")
+              m=json.loads(raw);need(m["format_compatible_count"]==440 and m["baseline_first54_byte_identical"] is True)
+              (p/"manifest.json").write_bytes(raw)
+              for n in ("qa-subset-002.json",):
+                  b=get(n,subset);need(hashlib.sha256(b).hexdigest()==m["files_sha256"][n]);(p/n).write_bytes(b)
+              p=pathlib.Path("project");p.mkdir()
+              expected={"project.godot":"d02173a7f74d633b931c12ae7357637adc9fade1","levels.json":"0475f699121167d43da86d43c9203e26b88b25b1","moves.json":"77882a69a3817b8d360b8e9cb07f9d1849d21372","rules.gd":"f5399ef84a1575f84795a12d083c7f004f391dae","controls.gd":"0635a6607d02547c53165febd1a0966c9523a9f6","config.gd":"f13df1e627bb2ac2ee0c1e0bce7e029aa5182f8e","persistence.gd":"eb5decb0b06f0e6f04c8b43e2b83ae033a6fedd6","pointer_guard.gd":"c0809c411ed0c0456da7605dd9d9faa2de3d0942","round.gd":"0c8c660ebcde2e8a4309091b51a1845c02e22a1e","main.tscn":"891924dc31447e9a221bf4c7c1dcd72ecc834f83","main.gd":"ab52a84adecb0852d9c093a31042d04d0956f4ac","renderer.gd":"b1c7f5588e82dd4fddcbc2bc6f8dee46d6a10a92","animation.gd":"42cdd2ddfcae8726b9c7c7645b27a01bc1aa660f"}
+              for n,h in expected.items():
+                  b=get("android-qa/pixel/"+n,source);need(blob(b)==h);(p/n).write_bytes(b)
+              b=get("android-qa/pixel/solve.py",source);need(blob(b)=="033e1bd516969bfefc83445d5a9efcb0c1613589");pathlib.Path("solve.py").write_bytes(b)
+              (p/"qa_subset_replay.gd").write_bytes(get("android-qa/pixel/qa_interleaved_replay.gd",harness))
+              for n in ("solver_interleaved_qa.py","qa_interleaved_batch.py"):
+                  pathlib.Path(n).write_bytes(get("android-qa/pixel/"+n,harness))
+              rb=get("qa-report.json","55c2fd9c09a69c5095b2cdc710e703d77f9a3b9a");need(blob(rb)=="61ed9cb015dc4965c5439a27769b19d9a5b1df62");pathlib.Path("old-report.json").write_bytes(rb)
+              pathlib.Path("qa_subset_batch.py").write_bytes(get("android-qa/pixel/qa_subset_batch.py",harness))
+              guard()
+          except Exception:sys.exit("PROBE_PIXEL_QA_FETCH_FAILED")
+          print("DIAG_PIXEL_QA_SOURCE_VERIFIED")
+          PY
+      - name: Install pinned Godot engine only
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/pixel-qa-tests"
+          python3 -m py_compile qa_subset_batch.py solve.py solver_interleaved_qa.py qa_interleaved_batch.py
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
+          unzip -qo engine.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+      - name: Compare old trace and exact linked-shot model; test solver-only fixes
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/pixel-qa-tests"
+          export XDG_DATA_HOME="$PWD/data" XDG_CONFIG_HOME="$PWD/config" XDG_CACHE_HOME="$PWD/cache"
+          set +e
+          timeout 1000 python3 qa_interleaved_batch.py "$PWD/subset" "$PWD/project" "$PWD/godot" "$PWD/work" "$PWD/old-report.json" "$PWD/qa-report.json" > batch.log 2>&1
+          rc=$?
+          set -e
+          grep -E '^(DIAG|PROBE)_PIXEL_MODEL_[A-Z0-9_]{1,70}$' batch.log || true
+          test "$rc" = 0
+          grep -qx DIAG_PIXEL_MODEL_REPORT_READY batch.log
+      - name: Preserve complete or partial private QA results
+        if: always()
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 -I - <<'PY'
+          import base64,hashlib,json,os,pathlib,re,sys,urllib.request as http
+          token=os.environ.pop("WRITE_TOKEN","")
+          root="https://api.github.com/repos/DavideIT/reskin"
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def request(path="",obj=None):
+              req=http.Request(root+path,data=None if obj is None else json.dumps(obj).encode(),headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with http.build_opener(NoRedirect).open(req,timeout=60) as r:return json.load(r)
+          def req(ok):
+              if not ok:raise ValueError()
+          def guard():
+              d=request();req(d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"])
+          try:
+              req(token and os.environ["GITHUB_REPOSITORY"]=="DavideIT/BeginnerProject" and os.environ["GITHUB_ACTOR"]=="DavideIT" and os.environ["GITHUB_TRIGGERING_ACTOR"]=="DavideIT" and os.environ["GITHUB_REF"]=="refs/heads/qa/android-abi-lab-20261220" and os.environ["GITHUB_RUN_ATTEMPT"]=="1")
+              guard()
+              p=pathlib.Path(os.environ["RUNNER_TEMP"])/"pixel-qa-tests/qa-report.json"
+              report=json.loads(p.read_bytes()) if p.is_file() and not p.is_symlink() and 0<p.stat().st_size<4*1024*1024 else {"status":"failed_before_report","certified_paths":0,"gold_gates_passed":0}
+              req(report.get("certified_paths")==0 and report.get("gold_gates_passed")==0)
+              complete=report.get("status")=="complete" and len(report.get("per_id",[]))==3
+              raw=json.dumps(report,indent=2,allow_nan=False).encode()
+              blobs=[]
+              for name,data in {"qa-report.json":raw,"receipt.json":json.dumps({"workflow":os.environ["GITHUB_SHA"],"complete":complete,"report_sha256":hashlib.sha256(raw).hexdigest(),"scope":"isolated actual headless rules; no native, commercial, or GOLD certification"}).encode()}.items():
+                  sha=request("/git/blobs",{"content":base64.b64encode(data).decode(),"encoding":"base64"})["sha"]
+                  rb=request("/git/blobs/"+sha);req(rb["encoding"]=="base64" and base64.b64decode(rb["content"])==data)
+                  blobs.append({"path":name,"mode":"100644","type":"blob","sha":sha})
+              guard();tree=request("/git/trees",{"tree":blobs})["sha"]
+              commit=request("/git/commits",{"message":"[skip ci] private Pixel QA source replay","tree":tree,"parents":[]})["sha"]
+              ref="refs/heads/qa/pixel-interleaved-"+os.environ["GITHUB_RUN_ID"]+"-1"
+              req(re.fullmatch(r"refs/heads/qa/pixel-interleaved-[0-9]+-1",ref))
+              request("/git/refs",{"ref":ref,"sha":commit})
+              req(request("/git/ref/"+ref.removeprefix("refs/"))["object"]["sha"]==commit)
+          except Exception:sys.exit("PROBE_PIXEL_QA_PRIVATE_STORE_FAILED")
+          print("PROBE_PRIVATE_STORED")
+          if not complete:sys.exit("PROBE_PIXEL_QA_INCOMPLETE")
+          PY
+      - name: Purge private working material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/pixel-qa-tests"

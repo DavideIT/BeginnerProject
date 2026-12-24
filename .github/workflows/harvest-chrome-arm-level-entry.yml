@@ -1,0 +1,256 @@
+# Private inactive template. Exact signed ARM candidate, known GIOCA and GIOCA1 navigation only; no original/gameplay/phase/score.
+# Only coordinator may install on public branch after zero-spend check.
+name: Harvest ARM64 exact actual Map and level-entry evidence only
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/harvest-chrome-arm-level-entry.yml']
+permissions: {}
+concurrency:
+  group: harvest-chrome-arm-level-entry
+  cancel-in-progress: false
+jobs:
+  harvest-arm64-boot-route:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe Harvest ARM64 exact Map level entry only'
+    environment: android-lab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 22
+    env:
+      HARVEST_SECOND_TAP_PIN: b71b39adcceb6f23d2253e21d86e83036223f8e8
+      HARVEST_SECOND_TAP_BLOB: 4543ec9ac8d97c1b76ec70a85585c9a8f1e0c570
+    steps:
+      - name: Fetch and compile immutable private native candidate adapter only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >harvest-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_HARVEST_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' harvest-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_HARVEST_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_HARVEST_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['HARVEST_SECOND_TAP_PIN']
+              blob=os.environ['HARVEST_SECOND_TAP_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/harvest_chrome_arm_level_entry.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('harvest_chrome_arm_level_entry.py').write_bytes(script)
+              print('DIAG_HARVEST_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_HARVEST_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile harvest_chrome_arm_level_entry.py
+          echo DIAG_HARVEST_COMPILE_OK
+          safe_fetch_markers
+      - name: Prepare ARM64 Android tools and isolated guest
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3> >(tee "$RUNNER_TEMP/harvest-arm-boot-stage.txt")
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/harvest-arm-private-boot.log" 2>&1
+          test "$(uname -m)" = aarch64
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y adb python3-pil python3-numpy apksigner
+          img=redroid/redroid@sha256:81889852444606824d33eb0232fa5813bce3f0993afe871785120af0d7c991ad
+          docker pull "$img"
+          export ANDROID_SERIAL=127.0.0.1:16555
+          adb start-server
+          # Dedicated runner: default bridge is the known working Redroid path.
+          # Fail closed unless Docker's IPv4 forwarding and host-input gates can
+          # be verified before guest launch. No existing container is touched.
+          phase=NETWORK_GUARD
+          existing="$(docker ps -aq)"
+          test -z "$existing"
+          test "$(docker network inspect --format '{{.EnableIPv6}}' bridge)" = false
+          bridge="$(docker network inspect --format '{{index .Options "com.docker.network.bridge.name"}}' bridge)"
+          test "$bridge" = docker0
+          test -d /sys/class/net/docker0
+          sudo iptables -C FORWARD -j DOCKER-USER
+          sudo iptables -S FORWARD | grep '^-A' | head -n1 | grep -Fx -- '-A FORWARD -j DOCKER-USER'
+          if sudo iptables -S HARVESTREF_FWD >/dev/null 2>&1 || sudo iptables -S HARVESTREF_HOST >/dev/null 2>&1; then echo DIAG_NETWORK_CHAIN_COLLISION >&3; exit 1; fi
+          touch "$RUNNER_TEMP/harvest-arm-firewall-owned"
+          # These chains return to the original policy only for replies to an
+          # inbound connection (ADB). All guest-originated new connections to
+          # Internet, LAN or host are dropped. No host network changes outside
+          # the isolated Docker bridge, restored only after guest removal.
+          sudo iptables -N HARVESTREF_FWD
+          sudo iptables -A HARVESTREF_FWD -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -A HARVESTREF_FWD -j DROP
+          sudo iptables -I DOCKER-USER 1 -i docker0 -j HARVESTREF_FWD
+          sudo iptables -N HARVESTREF_HOST
+          sudo iptables -A HARVESTREF_HOST -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -A HARVESTREF_HOST -j DROP
+          sudo iptables -I INPUT 1 -i docker0 -j HARVESTREF_HOST
+          # Verify placement and contents, not merely rule creation.
+          sudo iptables -S DOCKER-USER | grep '^-A' | head -n1 | grep -Fx -- '-A DOCKER-USER -i docker0 -j HARVESTREF_FWD'
+          sudo iptables -S INPUT | grep '^-A' | head -n1 | grep -Fx -- '-A INPUT -i docker0 -j HARVESTREF_HOST'
+          sudo iptables -C HARVESTREF_FWD -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -C HARVESTREF_FWD -j DROP
+          sudo iptables -C HARVESTREF_HOST -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -C HARVESTREF_HOST -j DROP
+          # IPv6 bridge network is disabled; block guest ingress/forward if
+          # IPv6 is supported on host anyway, including link-local host access.
+          sudo ip6tables -I FORWARD 1 -i docker0 -m comment --comment harvestref-owned -j DROP
+          sudo ip6tables -I INPUT 1 -i docker0 -m comment --comment harvestref-owned -j DROP
+          sudo ip6tables -C FORWARD -i docker0 -m comment --comment harvestref-owned -j DROP
+          sudo ip6tables -C INPUT -i docker0 -m comment --comment harvestref-owned -j DROP
+          echo DIAG_NETWORK_GUARD_VERIFIED >&3
+          phase=CONTAINER_RUN
+          # Explicitly set non-routable DNS endpoint, not host DNS. No public
+          # package retrieval occurs. Bridge firewall already in force.
+          if ! docker run -d --cidfile "$RUNNER_TEMP/harvest-arm-owned.cid" --cgroupns=host --name harvest-candidate --privileged --dns 192.0.2.1 -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true >"$RUNNER_TEMP/harvest-arm-container-start.log" 2>&1; then
+            echo DIAG_DOCKER_RUN_FAILED >&3
+            # Public classification only. Never print raw runtime stderr.
+            if grep -qiE 'port is already allocated|address already in use|failed to bind' "$RUNNER_TEMP/harvest-arm-container-start.log"; then echo DIAG_DOCKER_PORT_BIND >&3
+            elif grep -qiE 'iptables|network|bridge|endpoint' "$RUNNER_TEMP/harvest-arm-container-start.log"; then echo DIAG_DOCKER_NETWORK_FAILURE >&3
+            elif grep -qiE 'permission|privilege|cgroup|binder' "$RUNNER_TEMP/harvest-arm-container-start.log"; then echo DIAG_DOCKER_RUNTIME_PERMISSION >&3
+            else echo DIAG_DOCKER_START_OTHER >&3; fi
+            exit 1
+          fi
+          cid="$(cat "$RUNNER_TEMP/harvest-arm-owned.cid")"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Id}}' harvest-candidate)" = "$cid"
+          echo DIAG_DOCKER_RUN_STARTED >&3
+          phase=CONTAINER_STATE
+          boot=0
+          adb_seen=0
+          for i in {1..45}; do
+            if ! docker inspect --format '{{.State.Running}}' harvest-candidate | grep -qx true; then
+              echo DIAG_CONTAINER_STOPPED >&3
+              code="$(docker inspect --format '{{.State.ExitCode}}' harvest-candidate 2>/dev/null || true)"
+              if [[ "$code" =~ ^[0-9]{1,3}$ ]]; then echo "DIAG_CONTAINER_EXIT_$code" >&3; fi
+              exit 1
+            fi
+            timeout 6 adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
+            if timeout 6 adb -s "$ANDROID_SERIAL" get-state | grep -qx device; then
+              if [ "$adb_seen" = 0 ]; then echo DIAG_ADB_CONNECTED >&3; adb_seen=1; fi
+              if timeout 6 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1 && timeout 6 adb -s "$ANDROID_SERIAL" shell cmd package path android | grep -q '^package:'; then boot=1; break; fi
+            fi
+            sleep 2
+          done
+          if [ "$boot" != 1 ]; then
+            if [ "$adb_seen" = 0 ]; then echo DIAG_ADB_CONNECT_TIMEOUT >&3
+            else echo DIAG_ANDROID_BOOT_TIMEOUT >&3; fi
+            exit 1
+          fi
+          phase=ABI_SDK
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | grep -qw arm64-v8a
+          # Previously proven candidate host bridge egress guard; no guest
+          # root/route/radio changes. Known system screen unlock only.
+          sudo iptables -C DOCKER-USER -i docker0 -j HARVESTREF_FWD
+          sudo iptables -C INPUT -i docker0 -j HARVESTREF_HOST
+          sudo ip6tables -C FORWARD -i docker0 -m comment --comment harvestref-owned -j DROP
+          sudo ip6tables -C INPUT -i docker0 -m comment --comment harvestref-owned -j DROP
+          adb -s "$ANDROID_SERIAL" shell input keyevent 82
+          adb -s "$ANDROID_SERIAL" shell settings put secure immersive_mode_confirmations confirmed
+          echo DIAG_NATIVE_BOOT >&3
+      - name: Fetch exact signed candidate after owned host-isolated boot proof
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 harvest_chrome_arm_level_entry.py fetch | tee harvest-arm-candidate-fetch-stage.txt
+          grep -qx DIAG_HARVEST_ARM_CANDIDATE_FETCH_COMPLETE harvest-arm-candidate-fetch-stage.txt
+      - name: Install exact candidate, prove Welcome and exact Map; two known navigation taps only
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 harvest_chrome_arm_level_entry.py run | tee harvest-arm-candidate-run-stage.txt
+          grep -qx DIAG_HARVEST_ARM_CANDIDATE_LEVEL_ENTRY_EVIDENCE_ONLY harvest-arm-candidate-run-stage.txt
+      - name: Preserve sanitized exact level-entry candidate screenshots and checkpoint metrics
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 harvest_chrome_arm_level_entry.py collect
+      - name: Stop exact owned container before firewall removal
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if [ -f "$RUNNER_TEMP/harvest-arm-firewall-owned" ]; then
+            adb disconnect 127.0.0.1:16555 >/dev/null 2>&1 || true
+            if [ -f "$RUNNER_TEMP/harvest-arm-owned.cid" ]; then
+              cid="$(cat "$RUNNER_TEMP/harvest-arm-owned.cid")"
+              [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+              test "$(docker inspect --format '{{.Id}}' harvest-candidate)" = "$cid"
+              docker rm -f "$cid" >/dev/null 2>&1
+            fi
+            # If ownership is uncertain or any container remains, fail closed;
+            # keep deny firewall intact, never touch an unrelated container.
+            test -z "$(docker ps -aq)"
+            sudo iptables -D DOCKER-USER -i docker0 -j HARVESTREF_FWD 2>/dev/null || true
+            sudo iptables -D INPUT -i docker0 -j HARVESTREF_HOST 2>/dev/null || true
+            sudo iptables -F HARVESTREF_FWD 2>/dev/null || true
+            sudo iptables -X HARVESTREF_FWD 2>/dev/null || true
+            sudo iptables -F HARVESTREF_HOST 2>/dev/null || true
+            sudo iptables -X HARVESTREF_HOST 2>/dev/null || true
+            sudo ip6tables -D FORWARD -i docker0 -m comment --comment harvestref-owned -j DROP 2>/dev/null || true
+            sudo ip6tables -D INPUT -i docker0 -m comment --comment harvestref-owned -j DROP 2>/dev/null || true
+          fi
+      - name: Persist private level-entry evidence only, no game input or scores
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 -m py_compile harvest_chrome_arm_level_entry.py
+          /usr/bin/python3 harvest_chrome_arm_level_entry.py store
+      - name: Remove disposable logs and diagnostic working material
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/harvest-arm-candidate-level-entry"
+          rm -f "$RUNNER_TEMP/harvest_chrome_arm_level_entry.py" "$RUNNER_TEMP/harvest-private-fetch.log" "$RUNNER_TEMP"/harvest-arm-*.log "$RUNNER_TEMP/harvest-arm-boot-stage.txt" "$RUNNER_TEMP"/harvest-arm-candidate-*-stage.txt "$RUNNER_TEMP/harvest-arm-owned.cid" "$RUNNER_TEMP/harvest-arm-firewall-owned"

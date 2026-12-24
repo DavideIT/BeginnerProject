@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   static:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Build exact Pixel R7 presign ARM64'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Build exact Pixel R7 presign ARM64 verified helper'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -33,7 +33,7 @@ jobs:
             ('device/active-five/block-arm-retry/repair_manifest.py','905da19b228aac36e7bf31e93eb101f4d0021190','58ecce59a79395501567c5454cad348573583b59','repair_manifest.py'),
             ('device/godot_presign_exact_core.py','f903741c87dcabec7b7181264484415ec84a5120','fb82052457f92d44d8e3af4aeda6831407d7a669','godot_presign_exact_core.py'),
             ('device/godot_presign_exact_adapter.py','6e06f6f4f5684084fc325fa762c3f0683807796e','274d4be6ad064c0f12c53009891978e08973c7fb','godot_presign_exact_adapter.py'),
-            ('pixel/pixel_r7_presign_caller.py','1045fa319b33d71bf9fc98cd2454f47dc4bc032c','0b88748545605d31d784f557ad5b53f300b16044','pixel-r7-presign-caller.py')]
+            ('pixel/pixel_r7_presign_caller.py','703729a004e9a03b3a2d86b2ef419f760a98eb84','be6226d99733004f548c26d3a2c2cc7f07cee13c','pixel-r7-presign-caller.py')]
           for path,ref,digest,name in pins:
               label=name.upper().replace('-','_').replace('.','_')
               try:

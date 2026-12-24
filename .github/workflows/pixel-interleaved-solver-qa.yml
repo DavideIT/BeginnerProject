@@ -24,7 +24,7 @@ jobs:
           root="https://api.github.com/repos/DavideIT/reskin"
           source="84a6897b8ef1185a996e6d3a4a434f5053a5188a"
           subset="9632027f7f2e39a3de7534ad5d50be7de712d848"
-          harness="5e6d13946bb68744f5cea932322ed8334571f95f"
+          harness="94491ab5c2d429f193d83d26da00b22ab09b7a42"
           token=os.environ.pop("READ_TOKEN","")
           class NoRedirect(http.HTTPRedirectHandler):
               def redirect_request(self,*a):return None
@@ -64,7 +64,24 @@ jobs:
         run: |
           set -eu
           cd "$RUNNER_TEMP/pixel-qa-tests"
-          python3 -m py_compile qa_subset_batch.py solve.py solver_interleaved_qa.py qa_interleaved_batch.py
+          if ! python3 -m py_compile qa_subset_batch.py solve.py solver_interleaved_qa.py qa_interleaved_batch.py > compile.log 2>&1; then
+            printf '%s\n' '{"status":"failed","stage":"COMPILE","per_id":[],"certified_paths":0,"gold_gates_passed":0}' > qa-report.json
+            echo PROBE_PIXEL_MODEL_COMPILE_FAILED
+            exit 1
+          fi
+          set +e
+          python3 qa_interleaved_batch.py --preflight > preflight.log 2>&1
+          rc=$?
+          set -e
+          grep -E '^(DIAG|PROBE)_PIXEL_MODEL_[A-Z0-9_]{1,70}$' preflight.log || true
+          if [ "$rc" != 0 ]; then
+            if [ ! -f qa-report.json ]; then
+              printf '%s\n' '{"status":"failed","stage":"PREFLIGHT","per_id":[],"certified_paths":0,"gold_gates_passed":0}' > qa-report.json
+            fi
+            echo PROBE_PIXEL_MODEL_PREFLIGHT_FAILED
+            exit 1
+          fi
+          grep -qx DIAG_PIXEL_MODEL_SYNTHETIC_PASS preflight.log
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
           echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
           unzip -qo engine.zip
@@ -80,7 +97,13 @@ jobs:
           rc=$?
           set -e
           grep -E '^(DIAG|PROBE)_PIXEL_MODEL_[A-Z0-9_]{1,70}$' batch.log || true
-          test "$rc" = 0
+          if [ "$rc" != 0 ]; then
+            if [ ! -f qa-report.json ]; then
+              printf '%s\n' '{"status":"failed","stage":"TERMINAL_OR_TIMEOUT","per_id":[],"certified_paths":0,"gold_gates_passed":0}' > qa-report.json
+            fi
+            echo PROBE_PIXEL_MODEL_BATCH_FAILED
+            exit 1
+          fi
           grep -qx DIAG_PIXEL_MODEL_REPORT_READY batch.log
       - name: Preserve complete or partial private QA results
         if: always()

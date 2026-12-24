@@ -1,4 +1,4 @@
-name: Build admitted Block palette ARM64 candidate
+name: Repair exact archived Block palette ARM64 candidate
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -7,10 +7,10 @@ permissions: {}
 concurrency: block-arm64-bounded
 jobs:
   build-palette-arm:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Build admitted Block palette ARM candidate'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Repair archived Block palette candidate'
     environment: android-lab
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 12
     outputs:
       commit: ${{ steps.publish.outputs.commit }}
       digest: ${{ steps.publish.outputs.digest }}
@@ -33,9 +33,11 @@ jobs:
           for name in identity_palette.py prepare_palette_apk.py publish_palette_apk.py; do
             curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/$name?ref=9bd7da2caab01020b0c93d98c3a5cece7043af0b" -o "$name"
           done
-          python3 -m py_compile transport.py repair_manifest.py materialize_palette_native.py identity_palette.py prepare_palette_apk.py publish_palette_apk.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/repair_palette_quarantine.py?ref=99b503891f75af3d01a6dba639d177026e8130ef" -o repair_palette_quarantine.py
+          python3 -m py_compile transport.py repair_manifest.py materialize_palette_native.py identity_palette.py prepare_palette_apk.py publish_palette_apk.py repair_palette_quarantine.py
           python3 materialize_palette_native.py project failure/source.json
-      - name: Cross-export exact admitted ARM64-only source
+          python3 repair_palette_quarantine.py fetch
+      - name: Repair exact archived ARM64 candidate without export
         shell: bash
         run: |
           set -eu
@@ -44,18 +46,7 @@ jobs:
           exec 3>&1
           phase=TOOLS
           trap 'echo "PROBE_PALETTE_NATIVE_$phase" >&3' ERR
-          exec >private-export.log 2>&1
-          curl -fsSL --retry 3 'https://raw.githubusercontent.com/DavideIT/BeginnerProject/cf2bca86e2f1567d5ec0feab86b3548b54681bc2/lab/export.sh' -o export.sh
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path("export.sh");s=p.read_text()
-          for old,new in (("architectures/arm64-v8a=false","architectures/arm64-v8a=true"),("architectures/x86_64=true","architectures/x86_64=false"),("lib/x86_64/","lib/arm64-v8a/")):
-              assert s.count(old)==1
-              s=s.replace(old,new)
-          p.write_text(s)
-          PY
-          phase=EXPORT
-          bash export.sh project "$PWD/raw.apk"
+          exec >private-repair.log 2>&1
           phase=RAW_IDENTITY
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
           set +e
@@ -68,7 +59,7 @@ jobs:
           # signature metadata must prove structurally repairable, or stop.
           phase=PREPARE
           set +e
-          python3 prepare_palette_apk.py raw.apk prepared.apk failure/source.json project failure/raw-identity.json "$tools" failure/package.json > prepare.diag 2>&1
+          python3 repair_palette_quarantine.py prepare "$tools" > prepare.diag 2>&1
           rc=$?
           set -e
           grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' prepare.diag >&3 || true
@@ -99,8 +90,9 @@ jobs:
           set -eu
           umask 077
           cd "$RUNNER_TEMP/block-palette-arm"
-          python3 publish_palette_apk.py final test.apk failure/source.json failure/raw-identity.json failure/package.json failure/identity.json
-      - name: Preserve failed variant receipts and exact quarantine if available
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
+          python3 repair_palette_quarantine.py final "$tools"
+      - name: Preserve failed repair receipts privately
         if: failure()
         env:
           APK_READ: ${{ secrets.APK_READ }}
@@ -113,9 +105,6 @@ jobs:
           mkdir -p failure
           printf '%s\n' '{"status":"failed","source":"d16b6d081ad7156cc617690ca4d056a4be332116","android":false,"gold_credit":0,"certified_paths":0}' > failure/receipt.json
           python3 publish_palette_apk.py failure failure
-          if [ -s raw.apk ] && [ -s failure/source.json ] && [ -s failure/raw-identity.json ]; then
-            python3 publish_palette_apk.py quarantine raw.apk failure/source.json failure/raw-identity.json failure/package.json
-          fi
       - name: Purge private staging and signing keys
         if: always()
         run: rm -rf "$RUNNER_TEMP/block-palette-arm"

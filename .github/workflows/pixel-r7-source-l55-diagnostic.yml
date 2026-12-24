@@ -1,0 +1,100 @@
+name: Pixel R7 exact authored source L55 diagnostic only
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/pixel-r7-source-l55-diagnostic.yml]
+permissions:
+  contents: read
+jobs:
+  source-l55:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Test exact Pixel R7 source L55 isolated diagnostic'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Fetch pinned private source-only diagnostic scripts
+        id: code
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 -I - <<'PY'
+          import hashlib,json,os,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          root="https://api.github.com/repos/DavideIT/reskin"
+          token=os.environ.pop("READ_TOKEN","");assert token
+          opener=http.build_opener(NoRedirect)
+          def fetch(path="",raw=False):
+              req=http.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with opener.open(req,timeout=60) as r:b=r.read()
+              return b if raw else json.loads(b)
+          d=fetch();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["full_name"]=="DavideIT/reskin" and not d["fork"]
+          tmp=Path(os.environ["RUNNER_TEMP"])/"pixel-l55-tools";tmp.mkdir(mode=0o700)
+          ref="51077fb73b8d8de9eeb01f4c08548d6cbb6aa053"
+          for name,expected in [["source_l55.py","1acfe26e31b6cb2fa9525a9be2387da95ad43a35"],["integration.json","662a5885d89434f1e9801dd0bc7878198fa51c7a"],["native_l55.gd","e3bc2a37eda2e3efd8b1149af1a2e93134c593d1"]]:
+              b=fetch("/contents/android-qa/pixel/r7-source-l55-diagnostic-draft/"+name+"?ref="+ref,True)
+              assert hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()==expected
+              if name.endswith(".py"):compile(b,name,"exec")
+              (tmp/name).write_bytes(b)
+          print("DIAG_EXACT_PRIVATE_SOURCE_SCRIPT_PINS")
+          PY
+      - name: Restore exact existing authorized private source and retained candidate code only
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 "$RUNNER_TEMP/pixel-l55-tools/source_l55.py" fetch
+          cp "$RUNNER_TEMP/pixel-l55-tools/integration.json" "$RUNNER_TEMP/pixel-l55-tools/native_l55.gd" "$RUNNER_TEMP/pixel-l55-source-qa/"
+      - name: Prepare reviewed Godot 4.8 standard headless engine (no templates/export)
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/pixel-l55-source-qa"
+          curl -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
+          unzip -qo engine.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod 700 godot
+          rm engine.zip
+      - name: Offline isolated source-only baseline+L55 test
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/pixel-l55-source-qa"
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          ns="pixel-l55-${GITHUB_RUN_ID}"
+          sudo ip netns add "$ns"
+          trap 'sudo ip netns pids "$ns" | xargs -r sudo kill -TERM || true; sudo ip netns del "$ns" || true' EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          host="$(readlink /proc/self/ns/net)"
+          mkdir -m700 "$folder/home"
+          sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
+            set -eu
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3/home" XDG_DATA_HOME="$3/home/.local/share" XDG_CONFIG_HOME="$3/home/.config" XDG_CACHE_HOME="$3/home/.cache" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" /usr/bin/python3 "$4/pixel-l55-tools/source_l55.py" run
+          ' _ "$(id -u)" "$(id -g)" "$folder" "$RUNNER_TEMP" "$host"
+      - name: Persist sanitized private source diagnostic receipt only
+        if: always() && !cancelled() && steps.code.outcome == 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          test -f "$RUNNER_TEMP/pixel-l55-source-qa/receipt.json"
+          python3 "$RUNNER_TEMP/pixel-l55-tools/source_l55.py" store
+      - name: Purge private scratch (never transfer original/source fixture)
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/pixel-l55-source-qa" "$RUNNER_TEMP/pixel-l55-tools"

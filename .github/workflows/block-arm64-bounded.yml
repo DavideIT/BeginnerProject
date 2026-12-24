@@ -1,4 +1,4 @@
-name: Block procedural gradient local native admission
+name: Block central procedural gradient local admission
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -7,7 +7,7 @@ permissions: {}
 concurrency: block-arm64-bounded
 jobs:
   local-palette:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Measure local Block gradient admission'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Measure local Block central gradient admission'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -23,8 +23,8 @@ jobs:
           cd "$RUNNER_TEMP/block-palette"
           api='https://api.github.com/repositories/1478052763/contents'
           curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$api/android-qa/device/active-five/block-arm-retry/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$api/android-qa/block-independent-20261224/audit/gradient_run.py?ref=ed6a23343dad3103b9b45279e091f5683dcfa82a" -o gradient_run.py
-          python3 -m py_compile transport.py gradient_run.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$api/android-qa/block-independent-20261224/audit/center_gradient_run.py?ref=c335b62eb9010fe1597c95d076f4e84937a62052" -o center_gradient_run.py
+          python3 -m py_compile transport.py center_gradient_run.py
       - name: Install checked local native renderer and headless tools
         shell: bash
         run: |
@@ -44,7 +44,7 @@ jobs:
           mv Godot_v4.8-stable_linux.x86_64 godot
           chmod +x godot
           echo DIAG_PALETTE_GODOT_PIN_VERIFIED >&3
-      - name: Verify source variants, render local fixtures and score fixed RGB board and held-out strips
+      - name: Verify source variants, render local fixtures and score exact central strips and protected pixels
         env:
           APK_READ: ${{ secrets.APK_READ }}
         shell: bash
@@ -52,7 +52,7 @@ jobs:
           set -eu
           umask 077
           cd "$RUNNER_TEMP/block-palette"
-          /usr/bin/python3 gradient_run.py "$PWD/experiment" "$PWD/godot"
+          /usr/bin/python3 center_gradient_run.py "$PWD/experiment" "$PWD/godot"
       - name: Purge private staging
         if: always()
         run: rm -rf "$RUNNER_TEMP/block-palette"

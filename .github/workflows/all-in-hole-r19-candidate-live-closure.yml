@@ -1,0 +1,134 @@
+name: All in Hole R19 actual candidate only packed closure capture
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/all-in-hole-r19-candidate-live-closure.yml]
+permissions:
+  contents: read
+concurrency:
+  group: all-in-hole-r19-candidate-live-closure
+  cancel-in-progress: false
+jobs:
+  all-hole-r19-candidate:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture exact R19 native candidate after exported closure repair'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PREFLIGHT_API: '30'
+      PREFLIGHT_GPU: swangle
+      PREFLIGHT_CODE_COMMIT: 858950b13e0dc0eaf0360548627b3cd37bba4abc
+      EXACT_PAIRED_RUNNER_REF: 838cc2d85c96b44dbcd686faef02a6ef039525c5
+      AHOLE_R19_REVIEW_APPROVED: '1'
+    steps:
+      - name: Fetch immutable sanitized QA tools only, no original or game source
+        id: code
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I - <<'PY'
+          import os,hashlib,json,re,urllib.request,sys
+          from pathlib import Path
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self,*a):return None
+          op=urllib.request.build_opener(NoRedirect);tok=os.environ.pop('READ_TOKEN','');assert tok
+          repo='https://api.github.com/repos/DavideIT/reskin'
+          def get(path):
+            with op.open(urllib.request.Request(repo+path,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+tok,'User-Agent':'all-hole-r19-candidate'}),timeout=90)as r:return r.read()
+          groups=[
+            ('renderer-admission-scripts','Factory3D/AndroidQA/shared-render-preflight/',os.environ['PREFLIGHT_CODE_COMMIT'],{"build_probe.sh":"1e6a2628c8998963515e649e108f0473b73b599e","build_synthetic.py":"7850a12a5fe7c94549d6a01555a505b7e51bd58d","capture_probe.py":"51e910eb12e245a4ff9a25f3adf1d35e76bef089","isolated_probe.sh":"4b62d78d1e925d99f9fefd3f033e1f9b834154de","probe.gd":"e3703885bc3863576fa3175c37accc218e664b93","public_tools.sh":"825242f81ce0e9e08844a08c3103f29ecae2b1d5","shader_log_classifier.py":"9d66b0193798b2483acf54d7c915274b957817e7","test_shader_log_classifier.py":"e41f4858c9150b3132a014d189ad0dc806489fee"}),
+            ('android-v41-gate','android-qa/replica-registry/visual-baseline-20261224/android-capture-v4/','3e7b539637c0bf42036aa3de5e67fda7e078c599',{'capture_admission.py':'68d2caf3691dd8e280bda39decd0a70759a2ee2c'}),
+            ('ahole-r19-candidate-scripts','android-qa/all-in-hole/native-source-export-closure-r19-20261225/runner/',os.environ['EXACT_PAIRED_RUNNER_REF'],{"closure_in_isolation.py":"4a1af341a899ba5a6649842e9c226d1a7b96c0e7","repair_candidate_axml.py":"2c2988c19ae21cad9544d9d88de5a493615fce37","candidate_host_after_gate.sh":"d0f5a7663a574d16543f1f0c04f4d63e1b8c1fb3","inspect_candidate.py":"f7551802a5a7b72b771e48d2c1e02962dfb9705d","isolated_pair_supervisor.sh":"151c1a3824722eec2f053d0eddb8b74a624a3e3f","build_android.sh":"e3b4fb27825912244d4a6dbf24843d0dd59fa3c6","test_launch_diagnostics.py":"e7376d08f0e6c5988c872ab32811464559b6922d","launch_diagnostics.py":"98f75a3ff370b766c8e815d8af2b3715ce8169bf","fetch_private.py":"9bcd28051e64e78be465e7faf519d73885f9ada9","store_inspection.py":"1b0c0066acb19fcd85204786c8d3e2afae4a494d"}),
+            ('ahole-r19-candidate-scripts','Factory3D/AndroidQA/shared-export-closure-v1/','ffb8d92ddeeadc601d5420dd335298981cb6bd3b',{'export_closure.py':'3c94478ad7f90eaa0a7b02b6df84096b09093344'}),
+            ('ahole-r19-candidate-scripts','Factory3D/AndroidQA/shared-launcher-gate-v1/','9c2f906cd3bae1d9aad16e2cab75dfe0da1c203c',{'launcher_gate.py':'ba369251997b55dd7fe8f19fd8766a6bdc2b5564','axml_read.py':'c09fcd17c4b057ed76bacf130fd44a9425834f80'})]
+          try:
+            with op.open(urllib.request.Request(repo,headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+tok}),timeout=60)as r:d=json.load(r)
+            assert d['private'] is True and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork']
+            for folder,prefix,ref,pins in groups:
+              assert re.fullmatch('[a-f0-9]{40}',ref)
+              out=Path(os.environ['RUNNER_TEMP'])/folder;out.mkdir(mode=0o700,exist_ok=True)
+              for name,digest in pins.items():
+                assert '/' not in name and re.fullmatch('[a-f0-9]{40}',digest)
+                b=get('/contents/'+prefix+name+'?ref='+ref)
+                assert len(b)<131072 and hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()==digest
+                (out/name).write_bytes(b)
+          except urllib.error.HTTPError as e:sys.exit('AHOLE_QA_TOOLS_FETCH_HTTP_'+str(e.code))
+          except Exception:sys.exit('AHOLE_QA_TOOLS_PIN_HOLD')
+          print('AHOLE_QA_TOOLS_PIN_PASS')
+          PY
+          /usr/bin/python3 "$RUNNER_TEMP/ahole-r19-candidate-scripts/test_launch_diagnostics.py"
+      - name: Public tools, actual GPU mode support, no user source fetch
+        id: tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/renderer-admission-tools";mkdir "$folder" "$folder/config" "$folder/data" "$folder/cache"
+          export JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}" XDG_DATA_HOME="$folder/data" XDG_CONFIG_HOME="$folder/config" XDG_CACHE_HOME="$folder/cache"
+          sudo apt-get -qq update > "$folder/apt.log" 2>&1
+          sudo apt-get -qq install -y acl zstd python3-pil python3-numpy liblz4-1 patch unzip >> "$folder/apt.log" 2>&1
+          bash "$RUNNER_TEMP/renderer-admission-scripts/public_tools.sh" "$folder"
+          # Public exact ARM ASTC decoder only; private original ASTC5 source remains on host.
+          curl -fL --retry 2 --max-time 120 'https://github.com/ARM-software/astc-encoder/releases/download/5.7.1/astcenc-5.7.1-linux-x64.zip' -o "$folder/astcenc.zip" > "$folder/decoder-public.log" 2>&1
+          printf '%s  %s\n' f1d576f0801e7701548da78d782f4bf70dfde3673a238d1a2ac0ebd3511b2f37 "$folder/astcenc.zip" | sha256sum -c
+          unzip -jo "$folder/astcenc.zip" bin/astcenc-sse2 -d "$folder" >/dev/null
+          chmod 700 "$folder/astcenc-sse2"
+          printf '%s  %s\n' 8a29b9e8f4bde32c9cb3abf25a62f56fb83613c16de871c32e9c76e361c323f1 "$folder/astcenc-sse2" | sha256sum -c
+          rm "$folder/astcenc.zip"
+      - name: Compile synthetic Godot 3D probe, no user material or game export
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/renderer-admission-tools";out="$RUNNER_TEMP/renderer-admission-output";mkdir "$out"
+          test -f "$folder/PUBLIC_TOOLS_PREFLIGHT_PASS"
+          export JAVA_HOME="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}" GODOT="$folder/Godot_v4.8-stable_linux.x86_64" BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" XDG_DATA_HOME="$folder/data" XDG_CONFIG_HOME="$folder/config" XDG_CACHE_HOME="$folder/cache"
+          bash "$RUNNER_TEMP/renderer-admission-scripts/build_probe.sh" "$out"
+      - name: Same live isolated guest public colors then exact native source, actual APK closure and candidate capture
+        id: live
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/renderer-admission-output";pair="$RUNNER_TEMP/ahole-r19-candidate-scripts"
+          # The guest supervisor has no secret environment. Boot remains alive during admitted source build.
+          env -u READ_TOKEN bash "$pair/isolated_pair_supervisor.sh" "$out" swangle 30 "$RUNNER_TEMP/renderer-admission-scripts" "$RUNNER_TEMP/android-v41-gate" "$pair" "$PREFLIGHT_CODE_COMMIT" "$RUNNER_TEMP/ahole-r19-inputs/project" "$RUNNER_TEMP/renderer-admission-tools/Godot_v4.8-stable_linux.x86_64" > "$out/supervisor-private.log" 2>&1 &
+          supervisor=$!
+          trap 'touch "$out/PRIVATE_ABORT";wait "$supervisor" || true' EXIT
+          for i in $(seq 1 420);do
+            if ! kill -0 "$supervisor" 2>/dev/null;then wait "$supervisor";exit 2;fi
+            if test -s "$out/LIVE_ADMISSION_SHA256";then break;fi
+            sleep 2
+          done
+          test -s "$out/LIVE_ADMISSION_SHA256"
+          # Live V4.1 checks exact same-run boot, API30, advertised x86_64, 3D GPU swatches + actual framebuffer and no fatal shader errors.
+          echo AHOLE_LIVE_V41_BEFORE_PRIVATE_PASS
+          bash "$pair/candidate_host_after_gate.sh"
+          unset READ_TOKEN
+          wait "$supervisor"
+          trap - EXIT
+          test -s "$out/private-inspection/inspection_receipt.json"
+          echo AHOLE_R19_ACTUAL_CANDIDATE_ONLY_REVIEW_REQUIRED
+      - name: Preserve bounded private receipt and healthy exploratory frames only
+        if: always() && !cancelled() && steps.code.outcome == 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/renderer-admission-output";mkdir -p "$folder"
+          /usr/bin/python3 "$RUNNER_TEMP/ahole-r19-candidate-scripts/store_inspection.py" "$folder"
+      - name: Stop isolated guest and purge transient files
+        if: always()
+        shell: bash
+        run: |
+          ns="ahole-r19-candidate-${GITHUB_RUN_ID}"
+          if sudo ip netns list | grep -q "^$ns";then sudo ip netns pids "$ns"|xargs -r sudo kill -TERM || true;sudo ip netns del "$ns" || true;fi
+          rm -rf -- "$RUNNER_TEMP/renderer-admission-scripts" "$RUNNER_TEMP/android-v41-gate" "$RUNNER_TEMP/renderer-admission-tools" "$RUNNER_TEMP/renderer-admission-output" "$RUNNER_TEMP/ahole-r19-candidate-scripts" "$RUNNER_TEMP/ahole-r19-inputs"

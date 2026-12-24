@@ -1,0 +1,92 @@
+name: Pixel front static OCR fixture diagnosis
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/pixel-front-static-ocr-qa.yml]
+permissions: {}
+jobs:
+  pixel-front-static:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose Pixel front static OCR fixture'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch and compile exact private code only
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          umask 077
+          mkdir -p "$RUNNER_TEMP/pixel-front-static"
+          python3 -I - <<'PY'
+          import hashlib,json,os,pathlib,re,sys,urllib.request as http
+          token=os.environ.pop("READ_TOKEN","");root="https://api.github.com/repositories/1478052763"
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def get(path="",ref=None):
+              url=root+path if ref is None else root+"/contents/"+path+"?ref="+ref
+              req=http.Request(url,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if ref else "application/vnd.github+json"})
+              with http.build_opener(NoRedirect).open(req,timeout=60) as r:return r.read()
+          def blob(b):return hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()
+          def guard():
+              d=json.loads(get());assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"]
+          try:
+              assert token and os.environ["GITHUB_REPOSITORY"]=="DavideIT/BeginnerProject" and os.environ["GITHUB_ACTOR"]=="DavideIT" and os.environ["GITHUB_TRIGGERING_ACTOR"]=="DavideIT" and os.environ["GITHUB_REF"]=="refs/heads/qa/android-abi-lab-20261220" and os.environ["GITHUB_RUN_ATTEMPT"]=="1"
+              guard();base="android-qa/device/active-five/native-r3-admission-20261224/"
+              p=pathlib.Path(os.environ["RUNNER_TEMP"])/"pixel-front-static"
+              pins=[("pixel_original_front_pink_capture.py","268fcc92c57495b173b2777fb55e662519c972c2","43e679485bd29195c4c2dcc8de55b618120bc92e","original_capture.py"),("pixel_front_fixture_static_diagnose.py","710bc14b97fa1ea5d5b35b6a079f292dfcf2621e","4a3fab6d2fd8b99e4a25107ff176953ca3be1cfe","diagnose.py")]
+              for name,ref,h,dest in pins:
+                  b=get(base+name,ref);assert blob(b)==h;compile(b,dest,"exec");(p/dest).write_bytes(b)
+              failure=get("health.json","qa/pixel-original-front-pink-51623415947-1-8");assert blob(failure)=="10e27d60b5b52442e79b8ccbf150b6cf37aa1dd7"
+              d=json.loads(failure);assert d["failure_code"]=="CAPTURE_FRONT_REVIEWED_TEMPLATE_VERIFY_FAILED" and not d["sessions"]
+              guard()
+          except Exception:sys.exit("PROBE_FRONT_STATIC_CODE_OR_PIN_FAILED")
+          print("DIAG_FRONT_STATIC_CODE_VERIFIED")
+          PY
+      - name: Same Ubuntu OCR and image package recipe, no Android guest
+        run: |
+          set -eu
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-eng python3-pil python3-numpy
+      - name: Read exact archived static references and reproduce OCR conditions
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel-front-static/diagnose.py" > "$RUNNER_TEMP/front-static.log" 2>&1 || { echo PROBE_FRONT_STATIC_FAILED; exit 1; }
+          grep -qx DIAG_FRONT_STATIC_REPORT_READY "$RUNNER_TEMP/front-static.log"
+          echo DIAG_FRONT_STATIC_REPORT_READY
+      - name: Persist sanitized static diagnostic only
+        if: always()
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 -I - <<'PY'
+          import base64,hashlib,json,os,pathlib,re,sys,urllib.request as http
+          token=os.environ.pop("WRITE_TOKEN","");root="https://api.github.com/repositories/1478052763"
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def request(path="",obj=None):
+              req=http.Request(root+path,data=None if obj is None else json.dumps(obj).encode(),headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with http.build_opener(NoRedirect).open(req,timeout=60) as r:return json.load(r)
+          def guard():
+              d=request();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"]
+          try:
+              assert token and os.environ["GITHUB_REPOSITORY"]=="DavideIT/BeginnerProject" and os.environ["GITHUB_ACTOR"]=="DavideIT" and os.environ["GITHUB_TRIGGERING_ACTOR"]=="DavideIT" and os.environ["GITHUB_REF"]=="refs/heads/qa/android-abi-lab-20261220" and os.environ["GITHUB_RUN_ATTEMPT"]=="1"
+              guard();p=pathlib.Path(os.environ["RUNNER_TEMP"])/"pixel-front-static/report.json"
+              raw=p.read_bytes() if p.is_file() and 0<p.stat().st_size<262144 else json.dumps({"status":"failed_before_report","certified_paths":0,"gold_gates_passed":0}).encode()
+              d=json.loads(raw);assert d["certified_paths"]==0 and d["gold_gates_passed"]==0
+              h=request("/git/blobs",{"content":base64.b64encode(raw).decode(),"encoding":"base64"})["sha"]
+              assert base64.b64decode(request("/git/blobs/"+h)["content"])==raw
+              guard();tree=request("/git/trees",{"tree":[{"path":"report.json","mode":"100644","type":"blob","sha":h}]})["sha"]
+              commit=request("/git/commits",{"message":"[skip ci] Pixel static front OCR fixture diagnosis","tree":tree,"parents":[]})["sha"]
+              ref="refs/heads/qa/pixel-front-static-"+os.environ["GITHUB_RUN_ID"]+"-1";assert re.fullmatch(r"refs/heads/qa/pixel-front-static-[0-9]+-1",ref)
+              request("/git/refs",{"ref":ref,"sha":commit});assert request("/git/ref/"+ref.removeprefix("refs/"))["object"]["sha"]==commit
+          except Exception:sys.exit("PROBE_FRONT_STATIC_PRIVATE_STORE_FAILED")
+          print("DIAG_FRONT_STATIC_PRIVATE_STORED")
+          if d.get("status")!="complete":sys.exit("PROBE_FRONT_STATIC_INCOMPLETE")
+          PY
+      - name: Purge private static workspace
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/pixel-front-static" "$RUNNER_TEMP/front-static.log"

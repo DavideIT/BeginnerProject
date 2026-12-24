@@ -1,0 +1,88 @@
+# Inert private draft: a single CPU diagnostic on the exact authorized frame pair.
+name: Portable visual cause diagnosis private Harvest T0
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/portable-visual-diagnosis.yml']
+permissions: {}
+concurrency:
+  group: portable-visual-diagnosis
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose current Harvest T0 visual causes'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Fetch immutable private CPU pilot driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          python3 -I - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def need(v):
+              if not v:raise ValueError()
+          try:
+              token=os.environ.pop('APK_READ','');need(bool(token))
+              api='https://api.github.com/repos/DavideIT/reskin'
+              opener=http.build_opener(NoRedirect)
+              def fetch(path,raw=False):
+                  req=http.Request(api+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'})
+                  with opener.open(req,timeout=60) as r:return r.read()
+              d=json.loads(fetch(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False)
+              ref='bf7b9b4a7d3ae6209ebd88955c5125cb5cfdbc28'
+              expected='8e74f02a693f3a4a38e603d3dfc2e61cd532d0fc'
+              data=fetch('/contents/android-qa/replica-registry/visual-diagnosis-portable-20261224/pilot_driver.py?ref='+ref,True)
+              need(hashlib.sha1(('blob '+str(len(data))+'\0').encode()+data).hexdigest()==expected)
+              compile(data,'pilot_driver.py','exec')
+              Path('portable_visual_pilot.py').write_bytes(data)
+          except Exception:sys.exit('PROBE_CPU_PILOT_BOOTSTRAP_HOLD')
+          PY
+      - name: Fetch only exact authorized existing screenshots and metadata
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 portable_visual_pilot.py fetch
+      - name: Ensure standard CPU packages
+        shell: bash
+        run: |
+          set -eu
+          if ! /usr/bin/python3 -c 'import cv2,numpy,PIL,skimage' 2>/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y python3-opencv python3-numpy python3-pil python3-skimage
+          fi
+          /usr/bin/python3 -c 'import cv2,numpy,PIL,skimage'
+      - name: Synthetic controls then read-only OpenCV and separate fixed raw 7x7 score
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 portable_visual_pilot.py execute
+      - name: Store private diagnostics or hold receipt only
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 portable_visual_pilot.py store
+      - name: Clean all private screenshot scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/portable-visual-diagnosis" "$RUNNER_TEMP/portable_visual_pilot.py"

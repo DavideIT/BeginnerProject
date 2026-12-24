@@ -1,0 +1,226 @@
+name: Cube Land R31 internal native API30 same-live candidate render
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/cube-land-r31-native-live-api30.yml]
+permissions:
+  contents: read
+concurrency:
+  group: cube-land-r31-native-live-api30
+  cancel-in-progress: false
+jobs:
+  cube-land-candidate-only:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Validate Cube Land R31 internal native candidate on admitted live API30 swangle'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PREFLIGHT_API: '30'
+      PREFLIGHT_GPU: swangle
+      PREFLIGHT_CODE_COMMIT: '858950b13e0dc0eaf0360548627b3cd37bba4abc'
+      CUBE_LAND_CAPTURE_PARENT: 'cfb12f42b67900183a0ad058055d046aba7db8a4'
+      CUBE_LAND_REVIEW_APPROVED: '1'
+    steps:
+      - name: Fetch exact generic public renderer and V4.1 tooling code only
+        id: generic
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request
+          from pathlib import Path
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=urllib.request.build_opener(NoRedirect);tok=os.environ.pop('READ_TOKEN','');assert tok
+          base='https://api.github.com/repos/DavideIT/reskin'
+          def get(path,raw=False):
+              headers={'Authorization':'Bearer '+tok,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json','User-Agent':'cube-land-live-candidate-generic'}
+              with op.open(urllib.request.Request(base+path,headers=headers),timeout=90)as r:return r.read()
+          rows=[{"ref":"858950b13e0dc0eaf0360548627b3cd37bba4abc","path":"Factory3D/AndroidQA/shared-render-preflight/capture_probe.py","dest":"renderer-admission-scripts/capture_probe.py","blob":"51e910eb12e245a4ff9a25f3adf1d35e76bef089"},{"ref":"858950b13e0dc0eaf0360548627b3cd37bba4abc","path":"Factory3D/AndroidQA/shared-render-preflight/probe.gd","dest":"renderer-admission-scripts/probe.gd","blob":"e3703885bc3863576fa3175c37accc218e664b93"},{"ref":"858950b13e0dc0eaf0360548627b3cd37bba4abc","path":"Factory3D/AndroidQA/shared-render-preflight/public_tools.sh","dest":"renderer-admission-scripts/public_tools.sh","blob":"825242f81ce0e9e08844a08c3103f29ecae2b1d5"},{"ref":"858950b13e0dc0eaf0360548627b3cd37bba4abc","path":"Factory3D/AndroidQA/shared-render-preflight/isolated_probe.sh","dest":"renderer-admission-scripts/isolated_probe.sh","blob":"4b62d78d1e925d99f9fefd3f033e1f9b834154de"},{"ref":"858950b13e0dc0eaf0360548627b3cd37bba4abc","path":"Factory3D/AndroidQA/shared-render-preflight/build_probe.sh","dest":"renderer-admission-scripts/build_probe.sh","blob":"1e6a2628c8998963515e649e108f0473b73b599e"},{"ref":"858950b13e0dc0eaf0360548627b3cd37bba4abc","path":"Factory3D/AndroidQA/shared-render-preflight/build_synthetic.py","dest":"renderer-admission-scripts/build_synthetic.py","blob":"7850a12a5fe7c94549d6a01555a505b7e51bd58d"},{"ref":"858950b13e0dc0eaf0360548627b3cd37bba4abc","path":"Factory3D/AndroidQA/shared-render-preflight/shader_log_classifier.py","dest":"renderer-admission-scripts/shader_log_classifier.py","blob":"9d66b0193798b2483acf54d7c915274b957817e7"},{"ref":"858950b13e0dc0eaf0360548627b3cd37bba4abc","path":"Factory3D/AndroidQA/shared-render-preflight/store_receipt.py","dest":"renderer-admission-scripts/store_receipt.py","blob":"94e2059007ada43ac9e63d4e0dc2125c17f22234"},{"ref":"1722e7f075ec94b3045b0fd5fee898e2392ebbe9","path":"Factory3D/AndroidQA/live-guest-supervisor/live_guest_supervisor.sh","dest":"live-supervisor/live_guest_supervisor.sh","blob":"bfde3a929d6ef1bdc7a6747783552921ae44309a"},{"ref":"1722e7f075ec94b3045b0fd5fee898e2392ebbe9","path":"Factory3D/AndroidQA/live-guest-supervisor/verify_live.py","dest":"live-supervisor/verify_live.py","blob":"f89a02f607498cf859efa0a6cf1e8463444027b6"},{"ref":"1722e7f075ec94b3045b0fd5fee898e2392ebbe9","path":"Factory3D/AndroidQA/live-guest-supervisor/compose_typed_prefix.py","dest":"live-supervisor/compose_typed_prefix.py","blob":"d871095d93b674d49c41eccd66d06ce866f7a19f"},{"ref":"3e7b539637c0bf42036aa3de5e67fda7e078c599","path":"android-qa/replica-registry/visual-baseline-20261224/visual_regression.py","dest":"visual-gate/visual_regression.py","blob":"f2565488873b464e14450f7cfb6c1547a262898b"},{"ref":"3e7b539637c0bf42036aa3de5e67fda7e078c599","path":"android-qa/replica-registry/visual-baseline-20261224/android-capture-v4/android_capture_gate.py","dest":"visual-gate/android-capture-v4/android_capture_gate.py","blob":"73ad4312ddd4f33aaad6f3a7ac753da9a9ffe61b"},{"ref":"3e7b539637c0bf42036aa3de5e67fda7e078c599","path":"android-qa/replica-registry/visual-baseline-20261224/android-capture-v4/capture_admission.py","dest":"visual-gate/android-capture-v4/capture_admission.py","blob":"68d2caf3691dd8e280bda39decd0a70759a2ee2c"},{"ref":"3e7b539637c0bf42036aa3de5e67fda7e078c599","path":"android-qa/replica-registry/visual-baseline-20261224/android-capture-v4/supervisor_authority.py","dest":"visual-gate/android-capture-v4/supervisor_authority.py","blob":"efd2761d81ff2573624bf72c158eb05a927b5c1c"},{"ref":"6e48a78823c6a82949a928991be9849266851175","path":"Factory3D/AndroidQA/derived-apk-store-helper/store_candidate_apk.py","dest":"derived-apk-store/store_candidate_apk.py","blob":"e4297b285d3d923358d2b2c3a41f4772a9be893c"}]
+          root=Path(os.environ['RUNNER_TEMP']).resolve()
+          try:
+              d=json.loads(get(''));assert d['private'] is True and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork']
+              for row in rows:
+                  assert re.fullmatch('[a-f0-9]{40}',row['ref']) and re.fullmatch('[a-f0-9]{40}',row['blob'])
+                  p=root/row['dest'];assert p.resolve().is_relative_to(root) and not p.exists()
+                  b=get('/contents/'+row['path']+'?ref='+row['ref'],True)
+                  assert len(b)<131072 and hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()==row['blob']
+                  p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
+          except Exception as e:sys.exit('CUBE_LAND_GENERIC_PIN_HOLD_'+type(e).__name__)
+          print('CUBE_LAND_EXACT_GENERIC_RENDER_TOOLS_PINNED')
+          PY
+      - name: Public toolchain before any private game data
+        id: tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/renderer-admission-tools";mkdir "$folder" "$folder/config" "$folder/data" "$folder/cache"
+          export JAVA_HOME="$JAVA_HOME_17_X64" XDG_DATA_HOME="$folder/data" XDG_CONFIG_HOME="$folder/config" XDG_CACHE_HOME="$folder/cache"
+          sudo apt-get -qq update > "$folder/apt.log" 2>&1
+          sudo apt-get -qq install -y acl zstd python3-pil python3-numpy liblz4-1 patch unzip >> "$folder/apt.log" 2>&1
+          /usr/bin/python3 -c 'import numpy,ctypes.util;from PIL import Image;assert ctypes.util.find_library("lz4")'
+          bash "$RUNNER_TEMP/renderer-admission-scripts/public_tools.sh" "$folder"
+      - name: Build exact public synthetic renderer swatches
+        id: probe_build
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/renderer-admission-tools";out="$RUNNER_TEMP/renderer-admission-output";mkdir "$out"
+          test -f "$folder/PUBLIC_TOOLS_PREFLIGHT_PASS"
+          export JAVA_HOME="$JAVA_HOME_17_X64" GODOT="$folder/Godot_v4.8-stable_linux.x86_64" BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" XDG_DATA_HOME="$folder/data" XDG_CONFIG_HOME="$folder/config" XDG_CACHE_HOME="$folder/cache"
+          bash "$RUNNER_TEMP/renderer-admission-scripts/build_probe.sh" "$out"
+      - name: Actual same-live public renderer admission before any private game inputs
+        id: live
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/live-supervisor/live_guest_supervisor.sh" start "$RUNNER_TEMP/renderer-admission-output" "$RUNNER_TEMP/renderer-admission-scripts" "$RUNNER_TEMP/visual-gate/android-capture-v4" swangle 30 "$PREFLIGHT_CODE_COMMIT" 3D --required-abi x86_64
+      - name: Reverify same live admitted guest before private R31 code and exact archive recovery
+        id: source
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          bash "$RUNNER_TEMP/live-supervisor/live_guest_supervisor.sh" check "$RUNNER_TEMP/renderer-admission-output"
+          python3 -I - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request
+          from pathlib import Path
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=urllib.request.build_opener(NoRedirect);tok=os.environ.pop('READ_TOKEN','');assert tok
+          base='https://api.github.com/repos/DavideIT/reskin'
+          def get(path,raw=False):
+              headers={'Authorization':'Bearer '+tok,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json','User-Agent':'cube-land-live-private-r31-candidate'}
+              with op.open(urllib.request.Request(base+path,headers=headers),timeout=90)as r:return r.read()
+          ref='cfb12f42b67900183a0ad058055d046aba7db8a4';assert os.environ['CUBE_LAND_CAPTURE_PARENT']==ref
+          pins={"README.md":"28225be91d9e6e58f10a3c73748b84cb713d0b2e","manifest.json":"1d28f709378088b998756aef64bb3e461d60883f","prepare_camera.py":"250cc6f37796917318204a34ae2db30c6e186841","stripped_asset.py":"b8acfe11786fc9bf0ad4021ea41dead7378d2643","camera-receipt.json":"179db57f1e93730392a4164bf1b991199089218d","native-smoke.log":"6a2cdfa3c43f3181e0d098ea3bf409b413ca2ed0","fetch_private.py":"9b5114c26d477eb16c19d26b192b46f1137587eb","reconstruct.py":"e38b9a540a4b6198f7e821695eb2f554095979dd","public_preflight.sh":"ba6626fb4a47ae510caac247ec8df5368f16403e","build_android.sh":"5c0ca53cc2a33a6190b7b61d9a7f0e4b997c396f","isolated_capture.sh":"3b3fc6c40258a85cdd2d406c49551f067448d989","capture_candidate.py":"99ce204eafbcd11e143753d1705a1890694c40ca","store_capture.py":"e4aa1e54dea5f22b36c4c1fe0f0dd8e17c24881e","native/campaign.gd":"ee7d9de6cac151551d49daf01e0b6a2236c3489b","native/campaign_progress.gd":"10bad147b920a6e86e95a41052af1e36d99403e5","native/candidate.tscn":"9d6c81ddbb937dee7ac44c060821467d03aef766","native/candidate_main.gd":"ce847411e9fbe88d028932ebafddd1705150cbc4","native/candidate_qa.gd":"14d7ec000f33dc690cf22428934270f95146d539","native/continuous_campaign_qa.gd":"5f0fdfbb57c7d45c8a6b988f9f3cdb6bb3c6e731","native/dock_state.gd":"3569de3958d6451fcd80c391ad4b3fe69eb3e739","native/dock_visual.gd":"3c6f0227c2b6c49c377e8c02bae27fea01aec921","native/endgame_popup.gd":"d7d99a74c6b5ad99bc3177149e0ec6008926054e","native/export_presets.cfg":"dd3742a1690abd09c827dfd966777c95bdb1830b","native/gameplay_gates.gd":"f58c36a85010aa907e7afb61dd04aecfaffb6a04","native/gameplay_visual_qa.gd":"f701f02509ec97e6b2b02e2da5a97d980e5232c9","native/hud_qa.gd":"77efb5c518dd55bd7e2961b4827c781b944c3630","native/large_voxel_hp.gd":"b714cb21dd766f9024292efad57f115bbbb3d619","native/level_hud.gd":"c3fa014ce11610c7c81a43b1ff167bdbe3dad28f","native/popup_qa.gd":"fda64f65536eb48678479e5abc776c89fdfbea82","native/project.godot":"cfef50907165f849f4e8c35a0159322377b0d2ee","native/qa.gd":"b6568701dbae2e8d5c1c1494bb1b4d669073fad9","native/stage.gd":"795c3c50830e46ef44a944adfac6beaa8517c091","native/stage.tscn":"b1ec22d04adb9f90b5bda26e7d50854927e36401","native/visibility.gd":"9842fc8424d394aebddad0577f7e3e46f775872c","native/visual_layer.gd":"8421db2e609ce2be0180e492eb11eaa112b8a53b","trigger-proof.json":"4b0e4a1083491465400e148927ef8c7afaf83f75","repair_candidate_axml.py":"d03b6714b50e38de48221cbfee7e1dd04274f72e","repair_candidate_unit.py":"e1dfe2c287a2e594842f2f852f7ccd317c17ab19","prepare_voxel_shader.py":"375d3ae6caf16c664f0f5e8a4ed0665dc94c4730","shader-source-receipt.json":"7c8a1182d4f5cb8cf94610b2420bfd03591cc868","shader-equation-receipt.json":"23e570f92d489d971831858ba863f6605d9444c5","native/voxel_source_toon.gdshader":"7baacd9f027b52f23adf2dd8808178c4e3d41732","prepare_queue.py":"9b5085f219f78e6fb9d83ce4328fc4f3dc91cda3","queue-source-receipt.json":"ebb37b82839b50387d44aac824d19609f0fbd7fd","native/source_queue.gd":"37d75a90e6fa067ae51efa34788619568b896339","store_candidate_apk.py":"dd32076516f3267a3611ce4c8c797f0cadfd883c","prepare_blaster_morph.py":"0ce206d8ca4c049f80c95bc8ee47dfd04299167d","morph-source-receipt.json":"74f7d18445bd9570eaee64fbf0e7f685b6f57cc6","inspect_animation.py":"dd03d46404383899c2fa39dbf762ec65708e994d","animation-source-receipt.json":"e65be1ab5d448654ca2b05124631a421b4ee9d75","animation-reference-receipt.json":"95fca5982b7bf88062772dc5882d5776ce53484d","prepare_blaster_material.py":"d8433fc4671c3a332b1c90a9f23aedff4e1ec662","blaster-material-receipt.json":"719f7a70402f6ddef4e28a1076e33acc8d8b88fa","blaster-equation-receipt.json":"375f28433e501b5323df2be6814e0db051d1ac63","native/source_animation.gd":"11ec099357d2bc474d645a54537ba98a014c7f05","native/source_animation_qa.gd":"575faf885b823777534870ca017eac7ffca3da06","native/source_blaster_morph.gd":"e3e1eee71ff577dce946077d0344ea8c3cabf853","native/blaster_source_toon.gdshader":"f60f0da222835b18dfa45058b58150baace1ac59","native/blaster_source_outline.gdshader":"43e44a66c479595290a906af1122cadde3f340be"}
+          root=Path(os.environ['RUNNER_TEMP'])/'cube-land-scripts';root.mkdir(mode=0o700)
+          try:
+              d=json.loads(get(''));assert d['private'] is True and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork']
+              for name,digest in pins.items():
+                  assert re.fullmatch('[a-f0-9]{40}',digest)
+                  b=get('/contents/android-qa/cube-land/current-candidate-capture-draft-20261224/'+name+'?ref='+ref,True)
+                  assert len(b)<131072 and hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()==digest
+                  p=root/name;assert p.resolve().is_relative_to(root.resolve());p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
+          except Exception as e:sys.exit('CUBE_LAND_PRIVATE_CODE_PIN_HOLD_'+type(e).__name__)
+          print('CUBE_LAND_EXACT_R31_CODE_PINS_READY')
+          PY
+          bash "$RUNNER_TEMP/live-supervisor/live_guest_supervisor.sh" check "$RUNNER_TEMP/renderer-admission-output"
+          export PUBLIC_TOOLS_PREFLIGHT=PASS
+          /usr/bin/python3 "$RUNNER_TEMP/cube-land-scripts/fetch_private.py" "$RUNNER_TEMP/cube-land-inputs"
+      - name: Reconstruct R31 and export actual native signed x86_64 candidate
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/renderer-admission-tools";scripts="$RUNNER_TEMP/cube-land-scripts";out="$RUNNER_TEMP/cube-land-output"
+          mkdir "$out"
+          export JAVA_HOME="$JAVA_HOME_17_X64" GODOT="$folder/Godot_v4.8-stable_linux.x86_64" BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" XDG_DATA_HOME="$folder/data" XDG_CONFIG_HOME="$folder/config" XDG_CACHE_HOME="$folder/cache"
+          /usr/bin/python3 "$scripts/reconstruct.py" "$RUNNER_TEMP/cube-land-inputs" "$RUNNER_TEMP/cube-land-source" > "$out/reconstruct-private.log" 2>&1
+          grep -qx 'CUBE_LAND_NATIVE_PRIVATE_CANDIDATE_REGENERATED' "$out/reconstruct-private.log"
+          bash "$scripts/build_android.sh" "$RUNNER_TEMP/cube-land-source" "$out"
+      - name: Actual candidate-only same-live typed V4.1 pre-capture and raw Android PNG
+        id: capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/cube-land-output"
+          bash "$RUNNER_TEMP/live-supervisor/live_guest_supervisor.sh" run "$RUNNER_TEMP/renderer-admission-output" "$RUNNER_TEMP/cube-land-scripts/capture_candidate.py" "$out" "$RUNNER_TEMP/renderer-admission-output" "$RUNNER_TEMP/visual-gate/android-capture-v4" "$RUNNER_TEMP/live-supervisor" > "$out/capture-private.log" 2>&1
+          test -s "$out/capture_receipt.json"
+          cp "$RUNNER_TEMP/renderer-admission-output/renderer_admission_receipt.json" "$out/renderer-admission-receipt.json"
+          echo CUBE_LAND_ACTUAL_CANDIDATE_ONLY_CAPTURE_COMPLETE
+      - name: Archive generated signed native candidate APK in exact private CAS only
+        id: archive
+        if: always() && !cancelled() && steps.build.outcome == 'success' && steps.live.outcome == 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          CANDIDATE_APK_STORE_APPROVED: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/cube-land-output"
+          /usr/bin/python3 "$RUNNER_TEMP/derived-apk-store/store_candidate_apk.py" "$out/candidate.apk" "$out/apk_receipt.json" "$ANDROID_HOME/build-tools/35.0.0" "$out/candidate-apk-archive-receipt.json"
+      - name: Store only actual internal candidate screenshot and typed receipts privately
+        id: store
+        if: steps.capture.outcome == 'success' && steps.archive.outcome == 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 "$RUNNER_TEMP/cube-land-scripts/store_capture.py" "$RUNNER_TEMP/cube-land-output"
+      - name: Private sanitized hold if any stage fails
+        if: failure() && !cancelled()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          OUTCOME_GENERIC: ${{ steps.generic.outcome }}
+          OUTCOME_TOOLS: ${{ steps.tools.outcome }}
+          OUTCOME_PROBE: ${{ steps.probe_build.outcome }}
+          OUTCOME_LIVE: ${{ steps.live.outcome }}
+          OUTCOME_SOURCE: ${{ steps.source.outcome }}
+          OUTCOME_BUILD: ${{ steps.build.outcome }}
+          OUTCOME_CAPTURE: ${{ steps.capture.outcome }}
+          OUTCOME_ARCHIVE: ${{ steps.archive.outcome }}
+          OUTCOME_STORE: ${{ steps.store.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I - <<'PY'
+          import hashlib,base64,json,os,re,sys,urllib.request
+          from pathlib import Path
+          token=os.environ.pop('CAPTURE_WRITE','');assert token
+          run=os.environ['GITHUB_RUN_ID'];assert re.fullmatch('[0-9]{1,20}',run)
+          parent=os.environ['CUBE_LAND_CAPTURE_PARENT'];assert re.fullmatch('[a-f0-9]{40}',parent)
+          assert os.environ.get('GITHUB_REPOSITORY')=='DavideIT/BeginnerProject' and os.environ.get('GITHUB_REF')=='refs/heads/qa/android-abi-lab-20261220' and os.environ.get('GITHUB_ACTOR')=='DavideIT' and os.environ.get('GITHUB_TRIGGERING_ACTOR')=='DavideIT' and os.environ.get('GITHUB_RUN_ATTEMPT')=='1'
+          r={'status':'NATIVE_ANDROID_R31_CANDIDATE_ONLY_HOLD','run_id':run,'original_installs':0,'candidate_screenshot_verified':False,'original_pair':False,'ssim':None,'gold':False}
+          for k in ('GENERIC','TOOLS','PROBE','LIVE','SOURCE','BUILD','CAPTURE','ARCHIVE','STORE'):
+              v=os.environ.get('OUTCOME_'+k,'');assert v in ('success','failure','cancelled','skipped','')
+              r[k.lower()]=v
+          root=Path(os.environ['RUNNER_TEMP']);out=root/'cube-land-output';probe=root/'renderer-admission-output'
+          for path,key in ((probe/'renderer_admission_receipt.json','synthetic_renderer'),(probe/'admission.json','live_admission'),(out/'build_receipt.json','build_hold'),(out/'apk_receipt.json','signed_candidate'),(out/'candidate-apk-archive-receipt.json','candidate_cas'),(out/'before-capture-admission.json','before_capture')):
+              if path.is_file():
+                  b=path.read_bytes();assert len(b)<131072
+                  r[key]=json.loads(b);r[key+'_sha256']=hashlib.sha256(b).hexdigest()
+          if (out/'capture-stage.txt').is_file():
+              v=(out/'capture-stage.txt').read_text().strip();assert re.fullmatch('[A-Z0-9_]{1,80}',v);r['capture_stage']=v
+          for p in (out/'reconstruct-private.log',out/'capture-private.log'):
+              if p.is_file():r[p.name]={'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size}
+          b=json.dumps(r,sort_keys=True,indent=2).encode()
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=urllib.request.build_opener(NoRedirect);base='https://api.github.com/repos/DavideIT/reskin'
+          def api(path,body=None):
+              req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),headers={'Accept':'application/vnd.github+json','Content-Type':'application/json','Authorization':'Bearer '+token,'User-Agent':'cube-land-candidate-live-hold'})
+              with op.open(req,timeout=90)as rr:return json.load(rr)
+          try:
+              d=api('');assert d['private'] is True and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork']
+              blob=api('/git/blobs',{'content':base64.b64encode(b).decode(),'encoding':'base64'})['sha'];assert blob==hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()
+              tree=api('/git/commits/'+parent)['tree']['sha'];path='android-qa/cube-land/android-candidate-hold-'+run+'/hold-receipt.json'
+              tree=api('/git/trees',{'base_tree':tree,'tree':[{'path':path,'mode':'100644','type':'blob','sha':blob}]})['sha']
+              commit=api('/git/commits',{'message':'[skip ci] Cube Land R31 candidate-only actual sanitized hold','tree':tree,'parents':[parent]})['sha']
+              assert api('/git/refs',{'ref':'refs/heads/qa/cube-land-android-candidate-hold-'+run,'sha':commit})['object']['sha']==commit
+              assert api('/contents/'+path+'?ref='+commit)['sha']==blob
+          except Exception as e:sys.exit('CUBE_LAND_PRIVATE_HOLD_STORE_'+type(e).__name__)
+          print('CUBE_LAND_PRIVATE_HOLD_PERSISTED',commit)
+          PY
+      - name: Stop exact owned live guest
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/renderer-admission-output/owned-netns" ];then
+            bash "$RUNNER_TEMP/live-supervisor/live_guest_supervisor.sh" stop "$RUNNER_TEMP/renderer-admission-output"
+          fi
+      - name: Purge private and public work folders
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/renderer-admission-scripts" "$RUNNER_TEMP/renderer-admission-output" "$RUNNER_TEMP/renderer-admission-tools" "$RUNNER_TEMP/live-supervisor" "$RUNNER_TEMP/visual-gate" "$RUNNER_TEMP/derived-apk-store" "$RUNNER_TEMP/cube-land-scripts" "$RUNNER_TEMP/cube-land-inputs" "$RUNNER_TEMP/cube-land-source" "$RUNNER_TEMP/cube-land-output"

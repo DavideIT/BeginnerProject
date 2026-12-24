@@ -1,0 +1,107 @@
+name: Word Search back chrome local paired gate
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/wordsearch-back-local.yml'
+permissions:
+  contents: read
+jobs:
+  local-back:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Measure Word Search back chrome'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DIAG_SOURCE: c050d9db16bf21523288813658d42608d2ca01a8
+      SCORE_SOURCE: edaca3ad330785818063c20778bdfd0e130e6444
+    steps:
+      - name: Fetch pinned read-only local QA scripts
+        id: scripts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'word-back-tools'
+              folder.mkdir(mode=0o700)
+              rows=[(os.environ['DIAG_SOURCE'],'android-qa/device/wordsearch_back_local.py','wordsearch_back_local.py'),(os.environ['DIAG_SOURCE'],'android-qa/device/wordsearch_back_local_fixture.gd','fixture.gd')]
+              rows.extend((os.environ['SCORE_SOURCE'],'Factory3D/Orbita03/qa/'+n,n) for n in ('gold_screenshot_verify.py','gold_e2e_benchmark.py','gold_measurement.py'))
+              for ref,path,name in rows:
+                  require(re.fullmatch(r'[0-9a-f]{40}',ref))
+                  data=fetch('/contents/'+path+'?ref='+ref)
+                  raw=base64.b64decode(data['content'])
+                  require(data['encoding']=='base64' and len(raw)<131072 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha'])
+                  (folder/name).write_bytes(raw)
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_SCRIPT_FETCH_FAILED')
+          print('PROBE_LOCAL_SCRIPTS_PINNED')
+          PY
+      - name: Prepare standard local-only Godot renderer
+        id: tools
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/word-back-tools"
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >tools.log 2>&1
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y xvfb xauth libgl1-mesa-dri libglx-mesa0 python3-pil python3-numpy unzip locales
+          sudo locale-gen en_US.UTF-8
+          phase=ENGINE
+          curl -fsSL --retry 3 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o engine.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip' | sha256sum -c
+          unzip -qo engine.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          /usr/bin/python3 -m py_compile wordsearch_back_local.py gold_screenshot_verify.py gold_e2e_benchmark.py gold_measurement.py
+          echo PROBE_LOCAL_ENGINE_VERIFIED >&3
+      - name: Verify exact candidate sources, private existing frames and expected hashes
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/word-back-tools"
+          /usr/bin/python3 wordsearch_back_local.py fetch "$RUNNER_TEMP/word-back-experiment"
+      - name: Test controls and paired real candidate rendering once
+        id: run
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/word-back-tools"
+          /usr/bin/python3 wordsearch_back_local.py run "$RUNNER_TEMP/word-back-experiment" "$PWD/godot" "$PWD/fixture.gd"
+      - name: Preserve local diagnostic and full candidate frames privately
+        id: save
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Measure Word Search back chrome'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/word-back-tools"
+          /usr/bin/python3 wordsearch_back_local.py store "$RUNNER_TEMP/word-back-experiment"
+      - name: Purge private scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/word-back-tools" "$RUNNER_TEMP/word-back-experiment"

@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pixel-original:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Pixel guarded Home reference'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Pixel guarded first move'
     environment: android-lab
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 18
@@ -26,11 +26,11 @@ jobs:
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*a): return None
           p='android-qa/device/active-five/native-r3-admission-20261224/pixel_original_capture.py'
-          u='https://api.github.com/repositories/1478052763/contents/'+p+'?ref=f25ed2879b42e7ad2a4d77a06e7df259aa375c82'
+          u='https://api.github.com/repositories/1478052763/contents/'+p+'?ref=0dacdc69d42a995cbbba1cca32a80f84f3818f27'
           try:
               req=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['READ_TOKEN'],'Accept':'application/vnd.github.raw+json'})
               with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as r:b=r.read()
-              assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='a7d132e7233d5ae262030df4c73092e0cb4a5e54'
+              assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f'
               f=pathlib.Path(os.environ['RUNNER_TEMP'])/'pixel-original-capture.py'; f.write_bytes(b)
               compile(b,str(f),'exec')
           except Exception:sys.exit('PROBE_SCRIPT_FETCH_FAILED')

@@ -1,0 +1,72 @@
+# Inert private draft: archived pixels only; no emulator or gameplay.
+name: Visual eligibility evidence pack
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/visual-eligibility-evidence-pack.yml]
+permissions: {}
+jobs:
+  classify:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Classify archived visual pairs before any strict score'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Fetch exact immutable private classifier and existing adapters
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir -m700 "$RUNNER_TEMP/visual-eligibility"
+          cd "$RUNNER_TEMP/visual-eligibility"
+          python3 - <<'PY'
+          import hashlib,json,os,urllib.request as h
+          from pathlib import Path
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoRedirect)
+          root='https://api.github.com/repos/DavideIT/reskin'
+          token=os.environ.pop('READ_TOKEN','')
+          assert token
+          def get(path,raw=False):
+              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+              with op.open(h.Request(root+path,headers=headers),timeout=60) as r:return r.read()
+          d=json.loads(get(''))
+          assert d['id']==1478052763 and d['owner']['id']==19571992 and d['private'] is True and d['full_name']=='DavideIT/reskin' and not d['fork']
+          items=[
+            ('android-qa/omega/visual-eligibility-supervisor-20261225/visual_eligibility.py','61bee30be4afdc86b26774b1ac6448aca6fb3317','d126b2b491c2a0a88cf9a4c6d6b4eec4ce414ffa'),
+            ('android-qa/omega/visual-eligibility-supervisor-20261225/test_visual_eligibility.py','61bee30be4afdc86b26774b1ac6448aca6fb3317','7ae980ba8dca928fe6fe9deb311edcfb3c9b65ef'),
+            ('android-qa/omega/visual-eligibility-supervisor-20261225/audit_archived_visual_pairs.py','61bee30be4afdc86b26774b1ac6448aca6fb3317','895de789867ace8a13489db457e9d4c2c69205c6'),
+            ('android-qa/omega/reference-intake-metadata-draft-20261224/reference_metadata.py','57e954121555f451cbdc979a2d84031e8f1fb587','3cec1e66bd7e0a81b9e09d85be6c8f3079083896'),
+            ('android-qa/omega/reference-intake-metadata-draft-20261224/test_reference_metadata.py','57e954121555f451cbdc979a2d84031e8f1fb587','642c3a39bd94f6f0c54e8f077b86ad4230665e6a'),
+            ('android-qa/device/portfolio-pair-comparison-20261224/android_pair_compositor.py','091260579dd55f7f3c99192f421a143ec4168000','68ecee51be3df8cbee7394eb109f982d909af20f'),
+            ('android-qa/device/portfolio-pair-comparison-20261224/test_android_pair_compositor.py','091260579dd55f7f3c99192f421a143ec4168000','9ce21001423e60f17ffbc06a1ddf0c9c0b583899')]
+          for path,ref,expected in items:
+              b=get('/contents/'+path+'?ref='+ref,True)
+              assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==expected
+              name=Path(path).name;compile(b,name,'exec');Path(name).write_bytes(b)
+          print('DIAG_VISUAL_ELIGIBILITY_CODE_EXACT')
+          PY
+      - name: Run existing and new synthetic controls
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/visual-eligibility"
+          python3 -m unittest -v test_reference_metadata test_android_pair_compositor test_visual_eligibility >synthetic.log 2>&1 || { echo PROBE_VISUAL_ELIGIBILITY_SYNTHETIC_FAILED; exit 1; }
+          grep -E '^Ran [0-9]+ tests? in ' synthetic.log | tail -1
+          grep -qx OK synthetic.log
+      - name: Classify four exact archival pairs and store private evidence pack
+        env:
+          PAIR_PRIVATE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/visual-eligibility"
+          python3 audit_archived_visual_pairs.py
+      - name: Cleanup private scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/visual-eligibility"

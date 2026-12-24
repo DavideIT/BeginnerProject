@@ -1,0 +1,90 @@
+name: Harvest exact triple gated ARM64 candidate build
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/harvest-triple-gated-build.yml]
+permissions:
+  contents: read
+concurrency:
+  group: harvest-triple-gated-build
+  cancel-in-progress: false
+jobs:
+  static:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Build exact Harvest triple after archived local gate and variant restore'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Fetch exact private triple driver, shared role preflight and reviewed export/static primitives
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, urllib.request, urllib.error, sys
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a): return None
+          api='https://api.github.com/repos/DavideIT/reskin'
+          req=urllib.request.Request(api,headers={'Authorization':'Bearer '+os.environ['APK_READ'],'Accept':'application/vnd.github+json'})
+          with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as h:d=json.loads(h.read())
+          assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and not d['fork']
+          root=api+'/contents/android-qa/'
+          pins=[
+            ('device/shared-preflight-supervisor-20261225/preflight.py','4ff5d7a4d6e9fd5742c254083b2313dcfdf92ad9','c814d79a9b2141fbadc38cc52eb05a5e8bae82bd','preflight.py'),
+            ('device/shared-preflight-supervisor-20261225/artifact_preflight.py','4ff5d7a4d6e9fd5742c254083b2313dcfdf92ad9','2d839d209c06c189568354b728e7b3100909be04','artifact_preflight.py'),
+            ('device/shared-preflight-supervisor-20261225/integration_artifacts.py','4ff5d7a4d6e9fd5742c254083b2313dcfdf92ad9','03d8395d01a60ecbb8aa040d67f208ae7fe2c623','integration_artifacts.py'),
+            ('device/active-five/block-arm-retry/repair_manifest.py','905da19b228aac36e7bf31e93eb101f4d0021190','58ecce59a79395501567c5454cad348573583b59','repair_manifest.py'),
+            ('device/godot_presign_exact_core.py','f903741c87dcabec7b7181264484415ec84a5120','fb82052457f92d44d8e3af4aeda6831407d7a669','godot_presign_exact_core.py'),
+            ('device/godot_presign_exact_adapter.py','6e06f6f4f5684084fc325fa762c3f0683807796e','274d4be6ad064c0f12c53009891978e08973c7fb','godot_presign_exact_adapter.py'),
+            ('device/active-five/harvest_chrome_arm_quarantine_driver.py','140fd2677ca96b7becc73726ef4f5ea14168b0ef','86caf69d08c7def293c9c031d6be9298d41066de','harvest_quarantine_primitives.py'),
+            ('device/active-five/harvest_arm_landscape_first_sign.py','d4fb223c530872cb6d3f82ac9344c01588a5cf30','07f4b7937c66c566d325146e9b5515943b1466a1','harvest_landscape_primitives.py'),
+            ('device/active-five/harvest_triple_gated_build.py','cdda84a184178bd5bd1ca999ff36403a946e5b83','4e25d52af1c55bac8e65d2e8e3b4f16c8b4b48df','harvest-triple-gated-build-driver.py')]
+          for path,ref,digest,name in pins:
+              label=name.upper().replace('-','_').replace('.','_')
+              try:
+                  req=urllib.request.Request(root+path+'?ref='+ref,headers={'Authorization':'Bearer '+os.environ['APK_READ'],'Accept':'application/vnd.github.raw+json'})
+                  with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as r:b=r.read()
+              except urllib.error.HTTPError as e:sys.exit('PROBE_SCRIPT_'+label+'_HTTP_'+str(e.code))
+              except Exception:sys.exit('PROBE_SCRIPT_'+label+'_FETCH')
+              if hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()!=digest:sys.exit('PROBE_SCRIPT_'+label+'_BLOB_MISMATCH')
+              f=pathlib.Path(os.environ['RUNNER_TEMP'])/name
+              try:compile(b,str(f),'exec')
+              except SyntaxError:sys.exit('PROBE_SCRIPT_'+label+'_SYNTAX')
+              try:f.write_bytes(b)
+              except OSError:sys.exit('PROBE_SCRIPT_'+label+'_WRITE')
+              print('DIAG_SCRIPT_'+label+'_PIN_VERIFIED')
+          PY
+          python3 "$RUNNER_TEMP/harvest-triple-gated-build-driver.py" fetch
+      - name: Run exact independent cold restore proof on triple variant before export
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y xvfb xauth
+          fi
+          python3 "$RUNNER_TEMP/harvest-triple-gated-build-driver.py" execute
+      - name: One unsigned ARM64 export; exact known landscape five edits before first signature
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 "$RUNNER_TEMP/harvest-triple-gated-build-driver.py" package
+      - name: Persist exact signed static candidate with private byte readback or sanitized HOLD
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test -f "$RUNNER_TEMP/harvest-triple-gated-build-driver.py"
+          python3 "$RUNNER_TEMP/harvest-triple-gated-build-driver.py" store
+      - name: Purge private candidate packaging workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/harvest-triple-gated-build" "$RUNNER_TEMP/harvest-triple-gated-build-driver.py" "$RUNNER_TEMP/repair_manifest.py" "$RUNNER_TEMP/godot_presign_exact_core.py" "$RUNNER_TEMP/godot_presign_exact_adapter.py" "$RUNNER_TEMP/harvest_quarantine_primitives.py" "$RUNNER_TEMP/harvest_landscape_primitives.py" "$RUNNER_TEMP/preflight.py" "$RUNNER_TEMP/artifact_preflight.py" "$RUNNER_TEMP/integration_artifacts.py"

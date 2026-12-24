@@ -27,7 +27,7 @@ jobs:
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*a): return None
           root='https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/native-r3-admission-20261224/'
-          pins=[('pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),('pixel_candidate_arm64.py','3034ad74d68d90c4686d29cc6c0cfdbc2843d4df','cfcd0b33d1a49398218220a037bc54bd6fb8e4d0','pixel-candidate.py')]
+          pins=[('pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),('pixel_candidate_arm64.py','672b7fc2f2e0e2bb5f69936aaaac557679ac7f4c','77e38c63618e28a6287f9bf85f01d3d228138a55','pixel-candidate.py')]
           for path,ref,digest,name in pins:
               label='SHARED' if name=='pixel-shared-guard.py' else 'CANDIDATE'
               try:
@@ -87,7 +87,7 @@ jobs:
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*a): return None
           root='https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/native-r3-admission-20261224/'
-          pins=[('pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),('pixel_candidate_arm64.py','3034ad74d68d90c4686d29cc6c0cfdbc2843d4df','cfcd0b33d1a49398218220a037bc54bd6fb8e4d0','pixel-candidate.py')]
+          pins=[('pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),('pixel_candidate_arm64.py','672b7fc2f2e0e2bb5f69936aaaac557679ac7f4c','77e38c63618e28a6287f9bf85f01d3d228138a55','pixel-candidate.py')]
           for path,ref,digest,name in pins:
               label='SHARED' if name=='pixel-shared-guard.py' else 'CANDIDATE'
               try:

@@ -10,13 +10,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pair:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Inspect Pixel triple retained generated resource semantics'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Inspect Pixel triple retained generated resource semantics R2 exact roles'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      WORD_GRID_PIN: e68ba856d22c4ef902ad6764f0e8022ae0dabdd4
-      WORD_GRID_BLOB: 0ecced3095eb3803df43acdb75b6f861ca4e7464
+      WORD_GRID_PIN: 4ee8b95f1f6cf04b8bd18a40a34200455b6f4ee9
+      WORD_GRID_BLOB: 52b25b6c64adddd339106fcfb7441a68b37ef906
     steps:
       - name: Fetch and compile immutable private paired regression driver only
         env:

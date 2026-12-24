@@ -3748,13 +3748,13 @@ jobs:
               dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
               dst.mkdir(mode=0o700)
               from urllib.parse import quote
-              plan=json.loads(get('android-qa/device/active-five/dot-20261224/harvest-fix-plan.json','26fde8a0141e20355a765ea91aa3341c194dcfef'))
+              plan=json.loads(get('android-qa/device/active-five/dot-20261224/harvest-gradient-plan.json','9fe00727ade2640b392e8cb5563fcca5fbd391c6'))
               target=plan['candidate'][str(slot)]
               candidate_ref=target['ref']
               folder=target['folder']
               if not re.fullmatch('[a-f0-9]{40}',candidate_ref):raise ValueError()
               if not re.fullmatch('android-qa/(?:[a-z]+|(?:block-independent-20261224|associations-native-diagnostic-20261224)/candidate)',folder):raise ValueError()
-              (dst/'source.json').write_text(json.dumps({'slot':slot,'source':candidate_ref,'folder':folder,'scope':target['track'],'admission':target['admission'],'reference':target['motion_reference'],'api':target['api'],'candidate_abi':'x86_64','plan_commit':'26fde8a0141e20355a765ea91aa3341c194dcfef'}))
+              (dst/'source.json').write_text(json.dumps({'slot':slot,'source':candidate_ref,'folder':folder,'scope':target['track'],'admission':target['admission'],'reference':target['motion_reference'],'api':target['api'],'candidate_abi':'x86_64','plan_commit':'9fe00727ade2640b392e8cb5563fcca5fbd391c6'}))
               def source(path,local):
                   api='https://api.github.com/repositories/'+str(repository_id)+'/contents/'
                   req=urllib.request.Request(api+path+'?ref='+candidate_ref,headers={'Authorization':'Bearer '+token})

@@ -1,0 +1,120 @@
+# Private inactive template: retained artifact host-only proof, no export, signing, native or original.
+name: Pixel Flow triple retained generated resource semantics
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/pixel-triple-retained-resource-proof.yml']
+permissions: {}
+concurrency:
+  group: pixel-triple-retained-resource-proof
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Inspect Pixel triple retained generated resource semantics'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      WORD_GRID_PIN: e68ba856d22c4ef902ad6764f0e8022ae0dabdd4
+      WORD_GRID_BLOB: 0ecced3095eb3803df43acdb75b6f861ca4e7464
+    steps:
+      - name: Fetch and compile immutable private paired regression driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >pixel-retained-resource-proof-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_WORD_GRID_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' pixel-retained-resource-proof-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_WORD_GRID_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_WORD_GRID_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['WORD_GRID_PIN']
+              blob=os.environ['WORD_GRID_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/pixel-triple-retained-resource-proof-draft-20261225/pixel_retained_resource_proof.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('pixel_retained_resource_proof.py').write_bytes(script)
+              print('DIAG_WORD_GRID_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_WORD_GRID_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile pixel_retained_resource_proof.py
+          echo DIAG_WORD_GRID_COMPILE_OK
+          safe_fetch_markers
+      - name: Fetch exact sealed source retained ARM and six actual generated metadata files
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_retained_resource_proof.py" fetch
+      - name: Prepare exact existing Godot 4.8 headless reader only
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/pixel-triple-retained-resource-proof"
+          curl --proto '=https' -fsSL --retry 3 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o engine.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip' | sha256sum -c
+          unzip -qo engine.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod 700 godot
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  godot' | sha256sum -c
+      - name: Verify actual RSRC node_id and sparsepack path-keyed metadata then headless scene state
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_retained_resource_proof.py" compare
+      - name: Preserve only private typed proof with immutable evidence references
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_retained_resource_proof.py" store
+      - name: Remove disposable private reader workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/pixel-triple-retained-resource-proof"
+          rm -f "$RUNNER_TEMP/pixel_retained_resource_proof.py" "$RUNNER_TEMP/pixel-retained-resource-proof-private-fetch.log"

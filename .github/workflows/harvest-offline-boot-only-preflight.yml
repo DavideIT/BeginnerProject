@@ -1,0 +1,140 @@
+# Private, INACTIVE workflow template. Boot-only: no APK archive fetch,
+# no package install/launch, no private token, no screenshots or app data.
+name: Harvest boot-only offline isolation preflight
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+permissions: {}
+concurrency: harvest-offline-preflight
+jobs:
+  harvest-offline-preflight:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Check Harvest offline guest isolation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Boot the same API35 disposable guest and diagnose network only
+        shell: bash
+        run: |
+          set -eu
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >harvest-offline-preflight.log 2>&1
+          cleanup() {
+            rc=$?
+            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+            grep -E '^(DIAG_HARVEST_OFFLINE_PREFLIGHT \{.*\}|PROBE_HARVEST_OFFLINE_[A-Z0-9_]{1,60})$' harvest-offline-preflight.log >&3 || true
+            rm -f harvest-offline-preflight.log harvest-offline-preflight-emu.log
+            rm -rf "$RUNNER_TEMP/harvest-offline-preflight-avd"
+            echo "DIAG_HARVEST_OFFLINE_EXIT_$rc" >&3
+          }
+          trap cleanup EXIT
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          img='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install "$img" emulator | tail -c 320
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/harvest-offline-preflight-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n harvest -k "$img" -p "$ANDROID_AVD_HOME/harvest.avd" -f
+          test -f "$ANDROID_AVD_HOME/harvest.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/harvest.avd" > "$ANDROID_AVD_HOME/harvest.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/harvest.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/harvest.avd/config.ini"
+          adb start-server
+          emulator -avd harvest -port 5554 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >harvest-offline-preflight-emu.log 2>&1 &
+          emupid=$!
+          sleep 6
+          kill -0 "$emupid"
+          timeout 100 adb -s emulator-5554 wait-for-device
+          timeout 300 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
+          adb -s emulator-5554 shell wm size 720x1280
+          adb -s emulator-5554 shell wm density 320
+          /usr/bin/python3 - <<'PY'
+          import json,os,re,subprocess,sys,time
+          SERIAL='emulator-5554'
+          PKG='net.supertreat.solitaire'
+          def adb(*args):
+              p=subprocess.run(['adb','-s',SERIAL,*args],capture_output=True,timeout=60)
+              return (p.returncode==0,p.stdout.decode(errors='replace').strip())
+          def sh(*args):return adb('shell',*args)
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          def setting(name):
+              ok,value=sh('settings','get','global',name)
+              return value if ok and value in ['0','1','null','2'] else 'other' if ok else 'error'
+          def route_count(family):
+              ok,value=sh('ip',family,'route','show','table','all')
+              if not ok:return None
+              return sum(1 for line in value.splitlines() if 'default' in line.split() and line.split()[0] not in ('unreachable','prohibit','blackhole','throw'))
+          def snapshot(stage):
+              ok,addresses=sh('ip','-o','addr','show','scope','global')
+              global_count=len([v for v in addresses.splitlines() if v.strip()]) if ok else None
+              ok,connectivity=sh('dumpsys','connectivity')
+              active='none' if ok and re.search(r'^\s*Active default network:\s*(none|null)\s*$',connectivity,re.I|re.M) else 'present_or_unknown' if ok else 'error'
+              ok,wifi=sh('cmd','wifi','status')
+              wifi_service='disabled' if ok and re.search(r'Wi-?Fi\s+is\s+disabled',wifi,re.I) else 'enabled' if ok and re.search(r'Wi-?Fi\s+is\s+enabled',wifi,re.I) else 'unknown'
+              ok,phone=sh('dumpsys','telephony.registry')
+              states=[int(x) for x in re.findall(r'\bmDataConnectionState=(-?\d+)\b',phone)] if ok else []
+              tel='disconnected' if states and all(x==0 for x in states) else 'present_or_unknown'
+              d={'stage':stage,'airplane_mode_on':setting('airplane_mode_on'),'wifi_on':setting('wifi_on'),'mobile_data':setting('mobile_data'),
+                 'global_addresses':global_count,'routable_v4_defaults':route_count('-4'),'routable_v6_defaults':route_count('-6'),
+                 'active_default_network':active,'wifi_service':wifi_service,'cell_data_state':tel}
+              d['route_isolation']=(global_count==0 and d['routable_v4_defaults']==0 and d['routable_v6_defaults']==0 and active=='none')
+              d['strict_guard']=(d['airplane_mode_on']=='1' and d['wifi_on']=='0' and d['mobile_data']=='0' and d['route_isolation'])
+              return d
+          def emit(d):
+              print('DIAG_HARVEST_OFFLINE_PREFLIGHT '+json.dumps(d,separators=(',',':'),allow_nan=False),flush=True)
+          def commands():
+              for cmd in [('cmd','connectivity','airplane-mode','enable'),('svc','wifi','disable'),('svc','data','disable')]:
+                  ok,_=sh(*cmd);need(ok,'RADIO_COMMAND')
+          def wait_guard(stage):
+              for i in range(20):
+                  d=snapshot(stage)
+                  if d['strict_guard']:return d
+                  time.sleep(.75)
+              return snapshot(stage)
+          def main():
+              need(sh('getprop','ro.kernel.qemu')==(True,'1'),'NOT_EMULATOR')
+              need(sh('getprop','sys.boot_completed')==(True,'1'),'BOOT')
+              need(sh('getprop','ro.build.version.sdk')==(True,'35'),'SDK')
+              devices=subprocess.check_output(['adb','devices'],timeout=20).decode().splitlines()
+              need([x.split()[0] for x in devices[1:] if x.strip()]==[SERIAL],'SINGLE_SERIAL')
+              ok,packages=sh('pm','list','packages',PKG)
+              need(ok and ('package:'+PKG) not in packages.splitlines(),'ORIGINAL_MUST_BE_ABSENT')
+              emit(snapshot('before_radio_commands'))
+              commands()
+              standard=wait_guard('after_standard_radio_commands')
+              emit(standard)
+              if standard['strict_guard']:
+                  emit({'stage':'decision','strict_guard':True,'original_absent':True,'apk_fetched':False,'original_launched':False,'mode':'standard_radio_off'})
+                  return 0
+              # Only if actual route isolation already holds and radio/data
+              # effective services are verifiably off do we test explicit
+              # desired-setting reassertion on THIS disposable guest.
+              # Never use settings writes to override a connected/routed guest.
+              possible=(standard['airplane_mode_on']=='1' and standard['route_isolation']
+                        and standard['wifi_service']=='disabled' and standard['cell_data_state']=='disconnected')
+              if not possible:
+                  emit({'stage':'decision','strict_guard':False,'original_absent':True,'apk_fetched':False,'original_launched':False,
+                        'mode':'hold','reason':'effective isolation or radio-off proof incomplete; no setting override'})
+                  return 1
+              for name in ['wifi_on','mobile_data']:
+                  if standard[name]!='0':
+                      ok,_=sh('settings','put','global',name,'0');need(ok,'REASSERT_SETTING')
+              commands()
+              explicit=wait_guard('after_offline_setting_reassertion')
+              emit(explicit)
+              passed=(explicit['strict_guard'] and explicit['wifi_service']=='disabled' and explicit['cell_data_state']=='disconnected')
+              emit({'stage':'decision','strict_guard':passed,'original_absent':True,'apk_fetched':False,'original_launched':False,
+                    'mode':'reasserted_offline_settings' if passed else 'hold'})
+              return 0 if passed else 1
+          try:sys.exit(main())
+          except Exception as exc:
+              reason=str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_HARVEST_OFFLINE_'+reason,flush=True)
+              sys.exit(1)
+          PY

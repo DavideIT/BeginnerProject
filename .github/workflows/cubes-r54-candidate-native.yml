@@ -36,8 +36,8 @@ jobs:
           def get(path):
             with op.open(urllib.request.Request(repo+path,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+tok,'User-Agent':'cubes-r54-candidate-qa'}),timeout=90) as r:return r.read()
           # Root fills immutable private commit and exact draft Git blob SHA1 pins.
-          ref='0d894eeac04b92cc8510423e1273f222320c3c09';pins={"capture_candidate.py":"b969d20012cc1baf165beeadbbf1ac11f10f9076","manifest.json":"99d37dfed0d4b6575528a0631128235d5fb340a9","public_preflight.sh":"6fe6c3ba378f14cadf4eb89a008165e62e47470f","isolated_capture.sh":"86c1e7e9de17d5c41a8a7ded3d96c375b33637f7","Android-preset.cfg":"d78adac17f5c2ab6d52c3277fc8d213523fde3c5","build_android.sh":"966fd26e1115c0a8cb2c02337b110a1a91ea28d0","fetch_private.py":"9cae7b08b41370e19d6d6c5777d8f8151209c5aa","store_capture.py":"8a4920cabe50af592f3d9ad70c1efe924b246c4d","reconstruct.py":"3de212a3377c740e8fa1be00b8f7097cc9ccfca7"}
-          assert re.fullmatch('[a-f0-9]{40}',ref) and len(pins)==9
+          ref='9ecb4b086d56c97069c8c2e826f29718ce4c55c0';pins={"capture_candidate.py":"c7f79af9ed8b45f70f319b760435b1c1b8b7cffb","manifest.json":"99d37dfed0d4b6575528a0631128235d5fb340a9","public_preflight.sh":"6fe6c3ba378f14cadf4eb89a008165e62e47470f","isolated_capture.sh":"86c1e7e9de17d5c41a8a7ded3d96c375b33637f7","Android-preset.cfg":"d78adac17f5c2ab6d52c3277fc8d213523fde3c5","build_android.sh":"9d2c380db58c7a570b88b00cdbf262d9e31f6b93","fetch_private.py":"9cae7b08b41370e19d6d6c5777d8f8151209c5aa","store_capture.py":"8a4920cabe50af592f3d9ad70c1efe924b246c4d","reconstruct.py":"3de212a3377c740e8fa1be00b8f7097cc9ccfca7","render_probe54.gd":"32ad7562d53730387ee694a869b954465731f116"}
+          assert re.fullmatch('[a-f0-9]{40}',ref) and len(pins)==10
           out=Path(os.environ['RUNNER_TEMP'])/'cubes-r54-scripts';out.mkdir(mode=0o700)
           try:
             with op.open(urllib.request.Request(repo,headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+tok}),timeout=60) as r:d=json.load(r)

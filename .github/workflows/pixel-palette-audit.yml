@@ -1,0 +1,145 @@
+name: Pixel palette metadata audit
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/pixel-palette-audit.yml']
+permissions: {}
+jobs:
+  pixel-palette:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Audit archived Pixel palette'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Fetch immutable private inputs and verify archive
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          umask 077
+          mkdir -p "$RUNNER_TEMP/pixel-palette"
+          cd "$RUNNER_TEMP/pixel-palette"
+          python3 -I - <<'PY'
+          import hashlib,json,os,pathlib,re,urllib.request as http,sys,subprocess
+          from concurrent.futures import ThreadPoolExecutor
+          ROOT="https://api.github.com/repos/DavideIT/reskin"
+          REF="84a6897b8ef1185a996e6d3a4a434f5053a5188a"
+          AUDIT="72be476ae6db84f0180fcd4240a82c24f7464920"
+          PKG="com.loomgames.pixelflow"
+          token=os.environ.pop("READ_TOKEN","")
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def get(path="",ref=None):
+              url=ROOT+path if ref is None else ROOT+"/contents/"+path+"?ref="+ref
+              req=http.Request(url,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if ref else "application/vnd.github+json"})
+              with http.build_opener(NoRedirect).open(req,timeout=90) as r:return r.read()
+          def require(x):
+              if not x:raise ValueError()
+          def guard():
+              d=json.loads(get())
+              require(d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"])
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          try:
+              require(token and os.environ["GITHUB_REPOSITORY"]=="DavideIT/BeginnerProject" and os.environ["GITHUB_ACTOR"]=="DavideIT" and os.environ["GITHUB_TRIGGERING_ACTOR"]=="DavideIT" and os.environ["GITHUB_REF"]=="refs/heads/qa/android-abi-lab-20261220" and os.environ["GITHUB_RUN_ATTEMPT"]=="1")
+              guard()
+              raw=get("archive/android/2026-12-20/"+PKG+".json",REF)
+              idx=json.loads(raw)
+              require(hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()=="dc342b3f7ff83397486715a6698869a5fcb52f18")
+              require(idx["package"]==PKG and idx["version"]=="0.40.4" and str(idx["code"])=="830" and idx["sha256"]=="35455b28f82a7b5e9a76f85e69f5d5394f7634be6091b503f92f24c8adb6cc67" and idx["bytes"]==339140348 and len(idx["parts"])==54)
+              expected_base="db1b409cd35fe6c7a64214e7400b1ee5e65a5b09f24a8e1b5738589b3c3c3a15"
+              require(idx["apk_sha256"]["com.loomgames.pixelflow.apk"]==expected_base and re.fullmatch(r"[0-9a-f]{64}",expected_base))
+              require(all(re.fullmatch(r"[0-9a-f]{64}",v) for v in idx["apk_sha256"].values()) and all(re.fullmatch(r"[0-9a-f]{64}",p["sha256"]) for p in idx["parts"]))
+              pathlib.Path("archive-index.json").write_bytes(raw)
+              pathlib.Path("palette_metadata_scan.py").write_bytes(get("android-qa/pixel/palette_metadata_scan.py",AUDIT))
+              compile_job=subprocess.run([sys.executable,"-m","py_compile","palette_metadata_scan.py"],capture_output=True,timeout=30)
+              if compile_job.returncode:
+                  pathlib.Path("catalog-report.json").write_text(json.dumps({"status":"failed","stage":"COMPILE","failure_type":"CompileFailed","certified_paths":0,"gold_gates_passed":0}))
+                  sys.exit("PROBE_PIXEL_PALETTE_COMPILE_FAILED")
+              fixture=subprocess.run([sys.executable,"palette_metadata_scan.py","--preflight"],capture_output=True,timeout=45,text=True)
+              for line in fixture.stdout.splitlines():
+                  if re.fullmatch(r"(DIAG|PROBE)_PIXEL_PALETTE_[A-Z0-9_]{1,70}",line):print(line,flush=True)
+              if fixture.returncode:
+                  if not pathlib.Path("catalog-report.json").exists():pathlib.Path("catalog-report.json").write_text(json.dumps({"status":"failed","stage":"PREFLIGHT","failure_type":"PreflightFailed","certified_paths":0,"gold_gates_passed":0}))
+                  sys.exit("PROBE_PIXEL_PALETTE_PREFLIGHT_FAILED")
+              def fetch(i):
+                  p=idx["parts"][i]
+                  require(p["file"]=="%03d.part"%i and 0<p["bytes"]<=6291456)
+                  b=get("archive/android/2026-12-20/"+PKG+"/"+p["file"],REF)
+                  require(len(b)==p["bytes"] and sha(b)==p["sha256"])
+                  pathlib.Path(p["file"]).write_bytes(b)
+              with ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(fetch,range(54)))
+              digest=hashlib.sha256()
+              with open("archive.xapk","wb") as out:
+                  for i in range(54):
+                      p=pathlib.Path("%03d.part"%i);b=p.read_bytes();digest.update(b);out.write(b);p.unlink()
+              require(digest.hexdigest()==idx["sha256"] and pathlib.Path("archive.xapk").stat().st_size==idx["bytes"])
+              guard()
+          except Exception:sys.exit("PROBE_PIXEL_PALETTE_FETCH_FAILED")
+          print("DIAG_PIXEL_PALETTE_ARCHIVE_VERIFIED")
+          PY
+      - name: Run bounded metadata scanner
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/pixel-palette"
+          python3 -m py_compile palette_metadata_scan.py
+          set +e
+          timeout 600 python3 palette_metadata_scan.py archive.xapk catalog-report.json > scan.log 2>&1
+          rc=$?
+          set -e
+          grep -E '^(DIAG|PROBE)_PIXEL_PALETTE_[A-Z0-9_]{1,70}$' scan.log || true
+          if [ "$rc" != 0 ]; then
+            if [ ! -f catalog-report.json ]; then
+              printf '%s\n' '{"status":"failed","stage":"TIMEOUT_OR_TERMINAL","certified_paths":0,"gold_gates_passed":0}' > catalog-report.json
+            fi
+            echo PROBE_PIXEL_PALETTE_SCAN_FAILED
+            exit 1
+          fi
+          grep -qx DIAG_PIXEL_PALETTE_REPORT_READY scan.log
+      - name: Publish only private metadata or terminal failure receipt
+        if: always()
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 -I - <<'PY'
+          import base64,hashlib,json,os,pathlib,re,sys,urllib.request as http
+          token=os.environ.pop("WRITE_TOKEN","")
+          root="https://api.github.com/repos/DavideIT/reskin"
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def request(path="",obj=None):
+              req=http.Request(root+path,data=None if obj is None else json.dumps(obj).encode(),headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with http.build_opener(NoRedirect).open(req,timeout=60) as r:return json.load(r)
+          def req(ok):
+              if not ok:raise ValueError()
+          def guard():
+              d=request();req(d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"])
+          try:
+              req(token and os.environ["GITHUB_REPOSITORY"]=="DavideIT/BeginnerProject" and os.environ["GITHUB_ACTOR"]=="DavideIT" and os.environ["GITHUB_TRIGGERING_ACTOR"]=="DavideIT" and os.environ["GITHUB_REF"]=="refs/heads/qa/android-abi-lab-20261220" and os.environ["GITHUB_RUN_ATTEMPT"]=="1")
+              guard()
+              p=pathlib.Path(os.environ["RUNNER_TEMP"])/"pixel-palette/catalog-report.json"
+              present=p.is_file() and not p.is_symlink() and 0<p.stat().st_size<4*1024*1024
+              report=json.loads(p.read_bytes()) if present else {"status":"failed_before_report","certified_paths":0,"gold_gates_passed":0}
+              req(report.get("certified_paths")==0 and report.get("gold_gates_passed")==0)
+              complete=present and report.get("status")=="complete"
+              raw=json.dumps(report,indent=2,allow_nan=False).encode()
+              blobs=[]
+              for name,data in {"catalog-report.json":raw,"receipt.json":json.dumps({"workflow":os.environ["GITHUB_SHA"],"complete":complete,"report_sha256":hashlib.sha256(raw).hexdigest(),"scope":"catalog metadata only; no APK, media, gameplay or GOLD admissions"}).encode()}.items():
+                  sha=request("/git/blobs",{"content":base64.b64encode(data).decode(),"encoding":"base64"})["sha"]
+                  readback=request("/git/blobs/"+sha)
+                  req(readback["encoding"]=="base64" and base64.b64decode(readback["content"])==data)
+                  blobs.append({"path":name,"mode":"100644","type":"blob","sha":sha})
+              guard()
+              tree=request("/git/trees",{"tree":blobs})["sha"]
+              commit=request("/git/commits",{"message":"[skip ci] private Pixel palette metadata","tree":tree,"parents":[]})["sha"]
+              ref="refs/heads/qa/pixel-palette-"+os.environ["GITHUB_RUN_ID"]+"-1"
+              req(re.fullmatch(r"refs/heads/qa/pixel-palette-[0-9]+-1",ref))
+              request("/git/refs",{"ref":ref,"sha":commit})
+              req(request("/git/ref/"+ref.removeprefix("refs/"))["object"]["sha"]==commit)
+          except Exception:sys.exit("PROBE_PIXEL_PALETTE_PRIVATE_STORE_FAILED")
+          print("PROBE_PRIVATE_STORED")
+          if not complete:sys.exit("PROBE_PIXEL_PALETTE_INCOMPLETE")
+          PY
+      - name: Purge private working material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/pixel-palette"

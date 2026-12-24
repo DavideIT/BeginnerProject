@@ -1,0 +1,180 @@
+# Private host-only diagnostic draft. No guest, emulator, APK or network traffic.
+name: Block x86 host mount capability
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/block-x86-mount-capability.yml']
+permissions:
+  contents: read
+jobs:
+  mount-capability:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose Block host mount assertions without guest'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Observe actual mount visibility and exact predicates without guest
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          st="$RUNNER_TEMP/block-x86-stages.txt"
+          stage=PRECHECK
+          trap 'rc=$?; printf "FAIL_%s_%s\n" "$stage" "$rc" >>"$st"' ERR
+          test "$(uname -m)" = x86_64
+          test "$RUNNER_TEMP" = "$(realpath -e "$RUNNER_TEMP")"
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*|/var/run|/var/run/*) exit 1;; esac
+          ns="block-mount-$GITHUB_RUN_ID"
+          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
+          stage=NAMESPACE_CREATE
+          printf '%s\n' "$stage" >>"$st"
+          sudo ip netns add "$ns"
+          cleanup() {
+            rc=$?
+            set +e
+            trap - ERR
+            stopped=false
+            if test -z "$(sudo ip netns pids "$ns")"; then
+              sudo ip netns del "$ns" && ! sudo ip netns list | grep -F "$ns" && stopped=true
+            fi
+            printf '{"owned_namespace_absent":%s,"owned_processes_absent":%s}\n' "$stopped" "$stopped" >"$RUNNER_TEMP/block-x86-cleanup.json"
+            if test "$stopped" != true; then rc=1; fi
+            sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/block-x86-mount-report.json" 2>/dev/null || true
+            rm -f "$RUNNER_TEMP/block-mount-observer.py"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          host_netns="$(readlink /proc/self/ns/net)"
+          cat >"$RUNNER_TEMP/block-mount-observer.py" <<'PY'
+          import os,sys,pathlib,re,json,subprocess
+          out=pathlib.Path(sys.argv[1])/"block-x86-mount-report.json";host=sys.argv[2]
+          report={"scope":"host_only_no_emulator_no_guest_no_original_no_game","stages":[],"mounts":{},"checks":{}}
+          def save():
+              p=out.with_suffix(".tmp");p.write_text(json.dumps(report,sort_keys=True));p.replace(out)
+          def stage(name,fn,required=True):
+              try:
+                  v=fn();report["stages"].append({"stage":name,"result":"PASS" if v is not False else "FAIL"})
+              except Exception:
+                  report["stages"].append({"stage":name,"result":"ERROR"});v=False
+              save()
+              if required and v is False:raise SystemExit(1)
+              return v
+          def cmd(*a):
+              return subprocess.run(a,capture_output=True,text=True,timeout=10)
+          def nscheck():
+              r=cmd("ip","-j","link","show")
+              if r.returncode:return False
+              links=json.loads(r.stdout)
+              return (os.readlink("/proc/self/ns/net")!=host and len(links)==1 and links[0]["ifname"]=="lo" and all((lambda q:q.returncode==0 and json.loads(q.stdout)==[])(cmd("ip","-j",f,"route","show","table","main")) for f in ("-4","-6")))
+          def mount_record(target):
+              fd=os.open(target,os.O_RDONLY|os.O_DIRECTORY|os.O_CLOEXEC)
+              try:
+                  rows=re.findall(r"(?m)^mnt_id:\s*(\d+)$",pathlib.Path(f"/proc/self/fdinfo/{fd}").read_text())
+                  if len(rows)!=1:raise ValueError()
+                  current=int(rows[0]);selected=[];at_target=0
+                  for line in pathlib.Path("/proc/self/mountinfo").read_text().splitlines():
+                      v=line.split();i=v.index("-")
+                      if v[4]==target:at_target+=1
+                      if int(v[0])==current:
+                          selected.append({"id":current,"target_exact":v[4]==target,"type":v[i+1] if v[i+1] in ("tmpfs","overlay","ext4","xfs","btrfs") else "other","source_tmpfs":v[i+2]=="tmpfs","options_present":sorted(set(v[5].split(","))&{"nosuid","nodev","noexec","rw","ro"})})
+                  if len(selected)!=1:raise ValueError()
+                  return {**selected[0],"records_on_exact_target":at_target}
+              finally:os.close(fd)
+          def before(target):
+              report["mounts"][target]={"before":mount_record(target)}
+              return True
+          def mount(target,mode):
+              p=cmd("mount","-t","tmpfs","-o",f"mode={mode},nosuid,nodev,noexec","tmpfs",target)
+              report["mounts"][target]["mount_exit"]=p.returncode
+              return p.returncode==0
+          def visible(target):
+              v=mount_record(target);report["mounts"][target]["after"]=v
+              old=report["mounts"][target]["before"]
+              return v["id"]!=old["id"] and v["target_exact"] and v["type"]=="tmpfs" and v["source_tmpfs"] and set(("nosuid","nodev","noexec"))<=set(v["options_present"])
+          def findmnt_check(target,option,tag):
+              p=cmd("findmnt","-n","-o","FSTYPE",option,target);lines=p.stdout.strip().splitlines()
+              report["checks"][tag]={"exit":p.returncode,"row_count":len(lines),"rows_all_tmpfs":bool(lines) and all(x=="tmpfs" for x in lines),"exact_single_tmpfs":p.returncode==0 and p.stdout.strip()=="tmpfs"}
+              return report["checks"][tag]["exact_single_tmpfs"]
+          def check_absent(path,kind,tag):
+              p=cmd("/usr/bin/test",kind,path)
+              report["checks"][tag]={"test_exit":p.returncode,"absent_under_exact_test":p.returncode==1}
+              return p.returncode==1
+          stage("LOOPBACK_NO_MAIN_ROUTES",nscheck)
+          stage("RUN_BEFORE",lambda:before("/run"))
+          stage("TMP_BEFORE",lambda:before("/tmp"))
+          stage("MOUNT_RUN",lambda:mount("/run","0755"))
+          stage("MOUNT_TMP",lambda:mount("/tmp","1777"))
+          stage("VISIBLE_RUN_NEW_TMPFS",lambda:visible("/run"),False)
+          stage("VISIBLE_TMP_NEW_TMPFS",lambda:visible("/tmp"),False)
+          stage("ORIGINAL_FINDMNT_TMP",lambda:findmnt_check("/tmp","--mountpoint","original_tmp"),False)
+          stage("ORIGINAL_FINDMNT_RUN",lambda:findmnt_check("/run","--mountpoint","original_run"),False)
+          stage("ORIGINAL_TMP_X11_ABSENT",lambda:check_absent("/tmp/.X11-unix","-e","x11"),False)
+          stage("ORIGINAL_TMP_ICE_ABSENT",lambda:check_absent("/tmp/.ICE-unix","-e","ice"),False)
+          stage("ORIGINAL_TMP_DBUS_ABSENT",lambda:check_absent("/tmp/.dbus","-e","tmp_dbus"),False)
+          stage("ORIGINAL_RUN_RESOLVER_ABSENT",lambda:check_absent("/run/systemd/resolve/io.systemd.Resolve","-S","resolver"),False)
+          stage("ORIGINAL_RUN_DBUS_ABSENT",lambda:check_absent("/run/dbus/system_bus_socket","-S","dbus"),False)
+          stage("ORIGINAL_VAR_RUN_NSCD_ABSENT",lambda:check_absent("/var/run/nscd/socket","-S","nscd"),False)
+          stage("TOPMOST_FINDMNT_TMP",lambda:findmnt_check("/tmp","--target","target_tmp"),False)
+          stage("TOPMOST_FINDMNT_RUN",lambda:findmnt_check("/run","--target","target_run"),False)
+          stage("LOOPBACK_RECHECK",nscheck)
+          original=[s for s in report["stages"] if s["stage"].startswith("ORIGINAL_")]
+          failed=[s["stage"] for s in original if s["result"]!="PASS"]
+          strict=[s for s in report["stages"] if s["stage"].startswith(("VISIBLE_","TOPMOST_","ORIGINAL_TMP_X","ORIGINAL_TMP_ICE","ORIGINAL_TMP_DBUS","ORIGINAL_RUN_RESOLVER","ORIGINAL_RUN_DBUS","ORIGINAL_VAR_RUN"))]
+          report["first_original_failed_predicate"]=failed[0] if failed else None
+          report["failed_original_predicates"]=failed
+          report["replacement_visible_mount_and_ipc_checks_pass"]=all(s["result"]=="PASS" for s in strict)
+          report["result"]="HOST_DIAGNOSTIC_COMPLETE_NOT_GOLD"
+          save()
+          PY
+          stage=MOUNT_OBSERVER
+          printf '%s\n' "$stage" >>"$st"
+          sudo ip netns exec "$ns" unshare --mount --propagation private /usr/bin/env -i PATH=/usr/sbin:/sbin:/usr/bin:/bin /usr/bin/python3 "$RUNNER_TEMP/block-mount-observer.py" "$RUNNER_TEMP" "$host_netns"
+          sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/block-x86-mount-report.json"
+          stage=OBSERVATION_COMPLETE
+          printf '%s\n' "$stage" >>"$st"
+      - name: Store immutable private host-mount capability receipt
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,urllib.request as http,json,hashlib,base64,pathlib,re
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("APK_READ","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",method="GET",payload=None):
+              b=None if payload is None else json.dumps(payload).encode()
+              q=http.Request(root+path,data=b,method=method,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with opener.open(q,timeout=60) as h:return json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          tmp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          files={}
+          for source,name in (("block-x86-mount-report.json","report.json"),("block-x86-stages.txt","stages.txt"),("block-x86-cleanup.json","cleanup.json")):
+              p=tmp/source
+              if not p.is_file():continue
+              data=p.read_bytes()
+              if name=="stages.txt":assert len(data)<16000 and all(re.fullmatch(rb"[A-Z0-9_]{1,120}",l) for l in data.splitlines())
+              else:json.loads(data);assert len(data)<16000
+              files[name]=data
+          stages=files.get("stages.txt",b"").splitlines()
+          success=b"OBSERVATION_COMPLETE" in stages and json.loads(files.get("cleanup.json",b"{}")).get("owned_namespace_absent") is True
+          files["index.json"]=json.dumps({"scope":"HOST_ONLY_mount_capability_not_GOLD","result":"PASS" if success else "HOLD","original_archive_read":False,"original_reference_read":False,"emulator_started":False,"guest_started":False,"apk_installed":False,"app_launched":False,"input_count":0,"certified_paths":0,"gold_credit":0,"sha256":{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}},sort_keys=True).encode()
+          def blob(data):
+              sha=req("/git/blobs","POST",{"content":base64.b64encode(data).decode(),"encoding":"base64"})["sha"]
+              assert sha==hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()
+              assert base64.b64decode(req("/git/blobs/"+sha)["content"])==data
+              return sha
+          entries=[{"path":n,"mode":"100644","type":"blob","sha":blob(v)} for n,v in files.items()]
+          tree=req("/git/trees","POST",{"tree":entries})["sha"]
+          commit=req("/git/commits","POST",{"message":"[skip ci] Host-only mount capability receipt","tree":tree,"parents":[]})["sha"]
+          label=os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"];assert re.fullmatch(r"\d+-1",label)
+          ref="heads/qa/block-x86-mount-"+label
+          req("/git/refs","POST",{"ref":"refs/"+ref,"sha":commit})
+          assert req("/git/ref/"+ref)["object"]["sha"]==commit
+          print("DIAG_BLOCK_HOST_MOUNT_PRIVATE_STORED")
+          PY

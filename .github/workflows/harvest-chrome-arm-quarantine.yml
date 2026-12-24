@@ -1,0 +1,71 @@
+name: Harvest chrome exact ARM64 one-export raw quarantine and static diagnostics
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/harvest-chrome-arm-quarantine.yml]
+permissions:
+  contents: read
+concurrency:
+  group: harvest-chrome-arm-quarantine
+  cancel-in-progress: false
+jobs:
+  static:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Build exact Harvest chrome ARM64 raw quarantine'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Fetch immutable official export core/parser, exact source and paired local admission
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 - <<'PY'
+          import hashlib, os, pathlib, urllib.request, urllib.error, sys
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a): return None
+          root='https://api.github.com/repositories/1478052763/contents/android-qa/'
+          pins=[
+            ('device/active-five/block-arm-retry/repair_manifest.py','905da19b228aac36e7bf31e93eb101f4d0021190','58ecce59a79395501567c5454cad348573583b59','repair_manifest.py'),
+            ('device/godot_presign_exact_core.py','f903741c87dcabec7b7181264484415ec84a5120','fb82052457f92d44d8e3af4aeda6831407d7a669','godot_presign_exact_core.py'),
+            ('device/godot_presign_exact_adapter.py','6e06f6f4f5684084fc325fa762c3f0683807796e','274d4be6ad064c0f12c53009891978e08973c7fb','godot_presign_exact_adapter.py'),
+            ('device/active-five/harvest_chrome_arm_quarantine_driver.py','140fd2677ca96b7becc73726ef4f5ea14168b0ef','86caf69d08c7def293c9c031d6be9298d41066de','harvest-chrome-arm-quarantine-driver.py')]
+          for path,ref,digest,name in pins:
+              label=name.upper().replace('-','_').replace('.','_')
+              try:
+                  req=urllib.request.Request(root+path+'?ref='+ref,headers={'Authorization':'Bearer '+os.environ['APK_READ'],'Accept':'application/vnd.github.raw+json'})
+                  with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as r:b=r.read()
+              except urllib.error.HTTPError as e:sys.exit('PROBE_SCRIPT_'+label+'_HTTP_'+str(e.code))
+              except Exception:sys.exit('PROBE_SCRIPT_'+label+'_FETCH')
+              if hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()!=digest:sys.exit('PROBE_SCRIPT_'+label+'_BLOB_MISMATCH')
+              f=pathlib.Path(os.environ['RUNNER_TEMP'])/name
+              try:compile(b,str(f),'exec')
+              except SyntaxError:sys.exit('PROBE_SCRIPT_'+label+'_SYNTAX')
+              try:f.write_bytes(b)
+              except OSError:sys.exit('PROBE_SCRIPT_'+label+'_WRITE')
+              print('DIAG_SCRIPT_'+label+'_PIN_VERIFIED')
+          PY
+          python3 "$RUNNER_TEMP/harvest-chrome-arm-quarantine-driver.py" fetch
+      - name: One exact ARM64 unsigned export; quarantine unknown manifest, sign only unchanged valid raw
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 "$RUNNER_TEMP/harvest-chrome-arm-quarantine-driver.py" build
+      - name: Persist private raw quarantine or unchanged signed static package and immutable byte readback
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test -f "$RUNNER_TEMP/harvest-chrome-arm-quarantine-driver.py"
+          python3 "$RUNNER_TEMP/harvest-chrome-arm-quarantine-driver.py" store
+      - name: Purge private candidate packaging workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/harvest-arm-chrome-quarantine" "$RUNNER_TEMP/harvest-chrome-arm-quarantine-driver.py" "$RUNNER_TEMP/repair_manifest.py" "$RUNNER_TEMP/godot_presign_exact_core.py" "$RUNNER_TEMP/godot_presign_exact_adapter.py"

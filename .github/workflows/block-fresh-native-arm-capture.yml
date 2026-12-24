@@ -1,0 +1,240 @@
+name: Block Blast retained Godot candidate fresh native ARM64 capture
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/block-fresh-native-arm-capture.yml'
+permissions:
+  contents: read
+jobs:
+  block-fresh-native-arm-capture:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture fresh native ARM64 Block Godot candidate screenshot'
+    environment: android-lab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    env:
+      SLOT: 'blockcandidate'
+      SCRIPT_PIN: e3a7a1ca227142efbd4015e52c4561dedd7c97b0
+    steps:
+      - name: Fetch pinned scripts only, no candidate archive
+        id: scripts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'block-candidate-arm-capture-tools'
+              folder.mkdir(mode=0o700)
+              rows=[
+                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/block-fresh-native-arm-capture-draft-20261224/block_candidate_archive.py','block_candidate_archive.py','bf630877193102793b7959caccf7bd04287cf310'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/block-fresh-native-arm-capture-draft-20261224/block_candidate_arm_capture.py','block_candidate_arm_capture.py','7bc04010924e49f555925aba9a90c2c5d8d439bd'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/block-fresh-native-arm-capture-draft-20261224/test_block_candidate_foreground.py','test_block_candidate_foreground.py','8512a727789848dc893297e77b6d2306f514db9d'),
+                ('defeb7a1a4f8a9a628d5fda28f9b877d633cbf4b','android-qa/block-independent-20261224/native-internal-apk/block_snapshot_guard.py','guard.py','ac9afb3da3d64adb73e569b359bdf83594215164')]
+              for ref,path,name,blob in rows:
+                  require(re.fullmatch(r'[0-9a-f]{40}',ref))
+                  data=fetch('/contents/'+path+'?ref='+ref)
+                  raw=base64.b64decode(data['content'])
+                  require(data['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha']==blob)
+                  (folder/name).write_bytes(raw)
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_SCRIPT_FETCH_FAILED')
+          print('PROBE_BLOCKCAND_SCRIPTS_PINNED_NO_ARCHIVE')
+          PY
+      - name: Prepare ARM64 Android tools and isolated guest
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3> >(tee "$RUNNER_TEMP/block-arm-boot-stage.txt")
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/block-arm-private-boot.log" 2>&1
+          test "$(uname -m)" = aarch64
+          test ! -e /dev/snd
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y adb python3-pil python3-numpy apksigner aapt tesseract-ocr tesseract-ocr-eng
+          img=redroid/redroid@sha256:81889852444606824d33eb0232fa5813bce3f0993afe871785120af0d7c991ad
+          docker pull "$img"
+          export ANDROID_SERIAL=127.0.0.1:16555
+          adb start-server
+          # Dedicated runner: default bridge is the known working Redroid path.
+          # Fail closed unless Docker's IPv4 forwarding and host-input gates can
+          # be verified before guest launch. No existing container is touched.
+          phase=NETWORK_GUARD
+          existing="$(docker ps -aq)"
+          test -z "$existing"
+          test "$(docker network inspect --format '{{.EnableIPv6}}' bridge)" = false
+          bridge="$(docker network inspect --format '{{index .Options "com.docker.network.bridge.name"}}' bridge)"
+          test "$bridge" = docker0
+          test -d /sys/class/net/docker0
+          sudo iptables -C FORWARD -j DOCKER-USER
+          sudo iptables -S FORWARD | grep '^-A' | head -n1 | grep -Fx -- '-A FORWARD -j DOCKER-USER'
+          if sudo iptables -S BLOCKREF_FWD >/dev/null 2>&1 || sudo iptables -S BLOCKREF_HOST >/dev/null 2>&1; then echo DIAG_NETWORK_CHAIN_COLLISION >&3; exit 1; fi
+          touch "$RUNNER_TEMP/block-arm-firewall-owned"
+          # These chains return to the original policy only for replies to an
+          # inbound connection (ADB). All guest-originated new connections to
+          # Internet, LAN or host are dropped. No host network changes outside
+          # the isolated Docker bridge, restored only after guest removal.
+          sudo iptables -N BLOCKREF_FWD
+          sudo iptables -A BLOCKREF_FWD -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -A BLOCKREF_FWD -j DROP
+          sudo iptables -I DOCKER-USER 1 -i docker0 -j BLOCKREF_FWD
+          sudo iptables -N BLOCKREF_HOST
+          sudo iptables -A BLOCKREF_HOST -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -A BLOCKREF_HOST -j DROP
+          sudo iptables -I INPUT 1 -i docker0 -j BLOCKREF_HOST
+          # Verify placement and contents, not merely rule creation.
+          sudo iptables -S DOCKER-USER | grep '^-A' | head -n1 | grep -Fx -- '-A DOCKER-USER -i docker0 -j BLOCKREF_FWD'
+          sudo iptables -S INPUT | grep '^-A' | head -n1 | grep -Fx -- '-A INPUT -i docker0 -j BLOCKREF_HOST'
+          sudo iptables -C BLOCKREF_FWD -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -C BLOCKREF_FWD -j DROP
+          sudo iptables -C BLOCKREF_HOST -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -C BLOCKREF_HOST -j DROP
+          # IPv6 bridge network is disabled; block guest ingress/forward if
+          # IPv6 is supported on host anyway, including link-local host access.
+          sudo ip6tables -I FORWARD 1 -i docker0 -m comment --comment blockref-owned -j DROP
+          sudo ip6tables -I INPUT 1 -i docker0 -m comment --comment blockref-owned -j DROP
+          sudo ip6tables -C FORWARD -i docker0 -m comment --comment blockref-owned -j DROP
+          sudo ip6tables -C INPUT -i docker0 -m comment --comment blockref-owned -j DROP
+          echo DIAG_NETWORK_GUARD_VERIFIED >&3
+          phase=CONTAINER_RUN
+          # Explicitly set non-routable DNS endpoint, not host DNS. No public
+          # package retrieval occurs. Bridge firewall already in force.
+          if ! docker run -d --cidfile "$RUNNER_TEMP/block-arm-owned.cid" --cgroupns=host --name block-candidate --privileged --dns 192.0.2.1 -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true >"$RUNNER_TEMP/block-arm-container-start.log" 2>&1; then
+            echo DIAG_DOCKER_RUN_FAILED >&3
+            # Public classification only. Never print raw runtime stderr.
+            if grep -qiE 'port is already allocated|address already in use|failed to bind' "$RUNNER_TEMP/block-arm-container-start.log"; then echo DIAG_DOCKER_PORT_BIND >&3
+            elif grep -qiE 'iptables|network|bridge|endpoint' "$RUNNER_TEMP/block-arm-container-start.log"; then echo DIAG_DOCKER_NETWORK_FAILURE >&3
+            elif grep -qiE 'permission|privilege|cgroup|binder' "$RUNNER_TEMP/block-arm-container-start.log"; then echo DIAG_DOCKER_RUNTIME_PERMISSION >&3
+            else echo DIAG_DOCKER_START_OTHER >&3; fi
+            exit 1
+          fi
+          cid="$(cat "$RUNNER_TEMP/block-arm-owned.cid")"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Id}}' block-candidate)" = "$cid"
+          echo DIAG_DOCKER_RUN_STARTED >&3
+          phase=CONTAINER_STATE
+          boot=0
+          adb_seen=0
+          for i in {1..45}; do
+            if ! docker inspect --format '{{.State.Running}}' block-candidate | grep -qx true; then
+              echo DIAG_CONTAINER_STOPPED >&3
+              code="$(docker inspect --format '{{.State.ExitCode}}' block-candidate 2>/dev/null || true)"
+              if [[ "$code" =~ ^[0-9]{1,3}$ ]]; then echo "DIAG_CONTAINER_EXIT_$code" >&3; fi
+              exit 1
+            fi
+            timeout 6 adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
+            if timeout 6 adb -s "$ANDROID_SERIAL" get-state | grep -qx device; then
+              if [ "$adb_seen" = 0 ]; then echo DIAG_ADB_CONNECTED >&3; adb_seen=1; fi
+              if timeout 6 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1 && timeout 6 adb -s "$ANDROID_SERIAL" shell cmd package path android | grep -q '^package:'; then boot=1; break; fi
+            fi
+            sleep 2
+          done
+          if [ "$boot" != 1 ]; then
+            if [ "$adb_seen" = 0 ]; then echo DIAG_ADB_CONNECT_TIMEOUT >&3
+            else echo DIAG_ANDROID_BOOT_TIMEOUT >&3; fi
+            exit 1
+          fi
+          phase=ABI_SDK
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | grep -qw arm64-v8a
+          # Previously proven candidate host bridge egress guard; no guest
+          # root/route/radio changes. Known system screen unlock only.
+          sudo iptables -C DOCKER-USER -i docker0 -j BLOCKREF_FWD
+          sudo iptables -C INPUT -i docker0 -j BLOCKREF_HOST
+          sudo ip6tables -C FORWARD -i docker0 -m comment --comment blockref-owned -j DROP
+          sudo ip6tables -C INPUT -i docker0 -m comment --comment blockref-owned -j DROP
+          adb -s "$ANDROID_SERIAL" shell input keyevent 82
+          adb -s "$ANDROID_SERIAL" shell settings put secure immersive_mode_confirmations confirmed
+          timeout 20 docker exec block-candidate sh -c 'for n in 1 2 3; do ip route show default | grep -q "^default " || exit 0; ip route del default || exit 1; done; ! ip route show default | grep -q "^default "'
+          test -z "$(adb -s "$ANDROID_SERIAL" shell ip route | tr -d '\r' | grep '^default ' || true)"
+          cd "$RUNNER_TEMP/block-candidate-arm-capture-tools"
+          /usr/bin/python3 -m py_compile *.py
+          /usr/bin/python3 -m unittest test_block_candidate_foreground
+          echo DIAG_NATIVE_BOOT >&3
+      - name: Verify isolation before exact private candidate archive fetch and static gate
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-candidate-arm-capture-tools"
+          folder="$RUNNER_TEMP/block-candidate-arm-capture"
+          mkdir -m 700 "$folder"
+          if ! /usr/bin/python3 block_candidate_arm_capture.py prefetch "$folder" >"$folder/prefetch.log" 2>&1; then echo PROBE_NATIVE_ISOLATION_HOLD; exit 1; fi
+          echo DIAG_NATIVE_ISOLATION_VERIFIED
+          if ! /usr/bin/python3 block_candidate_arm_capture.py fetch "$folder" >"$folder/fetch.log" 2>&1; then echo PROBE_NATIVE_STATIC_HOLD; exit 1; fi
+          echo DIAG_NATIVE_STATIC_PASS
+      - name: One exact candidate launch, guarded Home tap and 840ms swipe then fresh postclear screenshot
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-candidate-arm-capture-tools"
+          folder="$RUNNER_TEMP/block-candidate-arm-capture"
+          if ! /usr/bin/python3 block_candidate_arm_capture.py observe "$folder" >"$folder/capture.log" 2>&1; then echo PROBE_NATIVE_CANDIDATE_CAPTURE_HOLD; exit 1; fi
+          echo DIAG_NATIVE_FRESH_CANDIDATE_POSTCLEAR_NOT_GOLD
+      - name: Stop exact owned container before firewall removal
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if [ -f "$RUNNER_TEMP/block-arm-firewall-owned" ]; then
+            adb disconnect 127.0.0.1:16555 >/dev/null 2>&1 || true
+            if [ -f "$RUNNER_TEMP/block-arm-owned.cid" ]; then
+              cid="$(cat "$RUNNER_TEMP/block-arm-owned.cid")"
+              [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+              test "$(docker inspect --format '{{.Id}}' block-candidate)" = "$cid"
+              docker rm -f "$cid" >/dev/null 2>&1
+            fi
+            # If ownership is uncertain or any container remains, fail closed;
+            # keep deny firewall intact, never touch an unrelated container.
+            test -z "$(docker ps -aq)"
+            sudo iptables -D DOCKER-USER -i docker0 -j BLOCKREF_FWD 2>/dev/null || true
+            sudo iptables -D INPUT -i docker0 -j BLOCKREF_HOST 2>/dev/null || true
+            sudo iptables -F BLOCKREF_FWD 2>/dev/null || true
+            sudo iptables -X BLOCKREF_FWD 2>/dev/null || true
+            sudo iptables -F BLOCKREF_HOST 2>/dev/null || true
+            sudo iptables -X BLOCKREF_HOST 2>/dev/null || true
+            sudo ip6tables -D FORWARD -i docker0 -m comment --comment blockref-owned -j DROP 2>/dev/null || true
+            sudo ip6tables -D INPUT -i docker0 -m comment --comment blockref-owned -j DROP 2>/dev/null || true
+          fi
+      - name: Persist sanitized receipt and only newly qualified raw candidate PNG in private repo
+        if: always() && !cancelled()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-candidate-arm-capture-tools"
+          folder="$RUNNER_TEMP/block-candidate-arm-capture"
+          mkdir -p "$folder"
+          if [ -f "$RUNNER_TEMP/block-arm-boot-stage.txt" ]; then
+            grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,125}$' "$RUNNER_TEMP/block-arm-boot-stage.txt" >"$folder/stages.txt" || true
+          fi
+          /usr/bin/python3 block_candidate_arm_capture.py store "$folder"
+      - name: Remove disposable private files
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/block-candidate-arm-capture" "$RUNNER_TEMP/block-candidate-arm-capture-tools" "$RUNNER_TEMP"/block-arm-*.log "$RUNNER_TEMP/block-arm-boot-stage.txt" "$RUNNER_TEMP/block-arm-owned.cid" "$RUNNER_TEMP/block-arm-firewall-owned"

@@ -1,0 +1,81 @@
+name: One-time fresh-current Android screenshot comparison
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/android-portfolio-pair-comparison-once.yml'
+permissions:
+  contents: read
+jobs:
+  compare-authorized-screenshot-pairs:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SCRIPT_PIN: 091260579dd55f7f3c99192f421a143ec4168000
+      MANIFEST_COMMIT: 'f5a7cde9f87b41381434002b463ff7535b74a45a'
+      MANIFEST_PATH: 'android-qa/device/active-five/dot-20261224/SCREENSHOT-COMPARISON-FRESH-V2-20261224.json'
+      MANIFEST_BLOB: '80b4c95f809e82bb623aa563428c1e290b2b02c2'
+      MANIFEST_SHA256: 'fdb4fed428608584e13299aa02f5f5ab4ba4e8e7acd5db9ae9f2dcdad33585b0'
+    steps:
+      - name: Fetch only exact compositor scripts privately
+        shell: bash
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              require(re.fullmatch(r'[0-9a-f]{40}',os.environ['MANIFEST_COMMIT']) and re.fullmatch(r'[0-9a-f]{40}',os.environ['MANIFEST_BLOB']) and re.fullmatch(r'[0-9a-f]{64}',os.environ['MANIFEST_SHA256']))
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'android-pair-compositor'
+              folder.mkdir(mode=0o700)
+              rows=[
+                (os.environ['SCRIPT_PIN'],'android-qa/device/portfolio-pair-comparison-20261224/android_pair_compositor.py','android_pair_compositor.py','68ecee51be3df8cbee7394eb109f982d909af20f'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/portfolio-pair-comparison-20261224/test_android_pair_compositor.py','test_android_pair_compositor.py','9ce21001423e60f17ffbc06a1ddf0c9c0b583899')]
+              for ref,path,name,blob in rows:
+                  require(re.fullmatch(r'[0-9a-f]{40}',ref))
+                  data=fetch('/contents/'+path+'?ref='+ref)
+                  raw=base64.b64decode(data['content'])
+                  require(data['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha']==blob)
+                  (folder/name).write_bytes(raw)
+          except Exception:sys.exit('PAIR_SCRIPT_OR_MANIFEST_PIN_HOLD')
+          print('PAIR_PRIVATE_SCRIPTS_PINNED')
+          PY
+      - name: Synthetic controls only, no screenshot fetch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/android-pair-compositor"
+          /usr/bin/python3 -m py_compile *.py
+          /usr/bin/python3 -m unittest test_android_pair_compositor >controls.log 2>&1 || { echo PAIR_SYNTHETIC_HOLD; exit 1; }
+          echo PAIR_SYNTHETIC_CONTROLS_PASS
+      - name: Render pinned private screenshot list once and persist private readback receipt
+        shell: bash
+        env:
+          PAIR_PRIVATE_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/android-pair-compositor"
+          /usr/bin/python3 android_pair_compositor.py >comparison.log 2>&1 || { echo PAIR_COMPARISON_HOLD; exit 1; }
+          grep -qx PAIR_PRIVATE_RECEIPT_VERIFIED comparison.log
+          echo PAIR_PRIVATE_RECEIPT_VERIFIED
+      - name: Clean scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/android-pair-compositor"

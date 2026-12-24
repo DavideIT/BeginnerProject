@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   approved-os-validation-only:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Validate approved Android OS endpoints only'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Validate Android OS endpoints after local proxy proof'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -36,8 +36,8 @@ jobs:
           assert len(b)<20000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='792df8a912cbb513b1a5ffe0dd634849a589dbcf'
           (base/'assoc-host-ns-probe.py').write_bytes(b)
           for name,ref,sha,out in [
-              ('os_validation_broker.py','594b4c94ba89ac17e7072a009e26b033ef32014e','f7c5f2c53064f49bc2c6df913ad26a13b37371b6','osv-broker.py'),
-              ('os_validation_approved_guest.py','4125c590270b426bd43cc95ef2b6c29cc24f9ba1','04085901bfecb4bd8ec2f4e76c5d0f89df452037','osv-guest.py')]:
+              ('os_validation_broker_v2.py','dfff95043dd5539c008ebbd66ae2e1d20accd42e','ae062afa577bb83ddb9a111fb016c415adaaf894','osv-broker.py'),
+              ('os_validation_approved_guest_v2.py','6ce86a9f876bfdaa5a7dcbf0a73162270ab5a80f','bf4f962a560ccb3f5a82611d7de41ff3c6f30672','osv-guest.py')]:
               p='/contents/android-qa/associations-native-diagnostic-20261224/state-gate/'+name+'?ref='+ref
               b=get(p,'application/vnd.github.raw+json')
               assert len(b)<30000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha
@@ -87,7 +87,7 @@ jobs:
           printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
           emulator -list-avds | grep -w test
           echo DIAG_OS_ONLY_AVD_READY
-      - name: Observe approved OS validation through local broker without app
+      - name: Observe approved OS validation only after exact unarmed local proxy-use proof
         shell: bash
         run: |
           set -euo pipefail
@@ -244,6 +244,7 @@ jobs:
               ob=op.read_bytes();od=json.loads(ob)
               assert od['scope']=='approved_os_only_android_validation' and all(od[k] is False for k in ('original_archive_read','original_app_installed','candidate_installed','game_started','guest_upstream_dns_allowed')) and od['certified_paths']==0 and od['ssim'] is None
               files['os-validation.json']=ob
+          admission_order_verified=None
           bp=rootdir/'osv-broker.json'
           if bp.is_file():
               assert not bp.is_symlink() and bp.stat().st_size<16384
@@ -251,6 +252,12 @@ jobs:
               assert bd['scope']=='approved_os_validation_host_port_only' and bd['no_tls_mitm'] is True and bd['no_payload_logged'] is True and bd['game_installed'] is False
               assert bd['allowed_http_hosts']==['connectivitycheck.gstatic.com','play.googleapis.com'] and bd['allowed_tls_host']=='www.google.com'
               assert all(e.get('host') in (None,'connectivitycheck.gstatic.com','play.googleapis.com','www.google.com') for e in bd['events'])
+              for e in bd['events']:
+                  if e.get('host')=='www.google.com' and 'port' in e:assert e['port']==443
+                  elif e.get('host') in ('connectivitycheck.gstatic.com','play.googleapis.com') and 'port' in e:assert e['port']==80
+              if any(e.get('phase','').startswith('OUTBOUND_') for e in bd['events']):
+                  first_out=next(i for i,e in enumerate(bd['events']) if e.get('phase','').startswith('OUTBOUND_'))
+                  admission_order_verified=bool(op.is_file() and od.get('actual_local_proxy_use_confirmed') is True and od.get('derived_observer_confirmed') is True and od.get('broker_armed_after_guards') is True and any(e.get('phase')=='LOCAL_SCOPE_PROBE' for e in bd['events'][:first_out]) and any(e.get('phase')=='ARM_CONFIRMED' for e in bd['events'][:first_out]))
               files['broker.json']=bb
           im=rootdir/'os-validation-image.json'
           if im.is_file():
@@ -263,7 +270,7 @@ jobs:
               assert not sp.is_symlink() and sp.stat().st_size<8192
               sb=sp.read_bytes();assert all(re.fullmatch(rb'[A-Z0-9_]{1,100}',l) for l in sb.splitlines())
               files['harness-stages.txt']=sb
-          files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'host_probe_commit':'cdfe320518658a660f2f49744b759dd1ad2acb56','host_probe_blob':'792df8a912cbb513b1a5ffe0dd634849a589dbcf','broker_commit':'594b4c94ba89ac17e7072a009e26b033ef32014e','broker_blob':'f7c5f2c53064f49bc2c6df913ad26a13b37371b6','guest_commit':'4125c590270b426bd43cc95ef2b6c29cc24f9ba1','guest_blob':'04085901bfecb4bd8ec2f4e76c5d0f89df452037','scope':'Approved OS only; exact three hosts/ports, no original/archive/app','sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items() if k!='index.json'}}).encode()
+          files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'host_probe_commit':'cdfe320518658a660f2f49744b759dd1ad2acb56','host_probe_blob':'792df8a912cbb513b1a5ffe0dd634849a589dbcf','broker_commit':'dfff95043dd5539c008ebbd66ae2e1d20accd42e','broker_blob':'ae062afa577bb83ddb9a111fb016c415adaaf894','guest_commit':'6ce86a9f876bfdaa5a7dcbf0a73162270ab5a80f','guest_blob':'bf4f962a560ccb3f5a82611d7de41ff3c6f30672','scope':'Approved OS only; exact three hosts/ports, no original/archive/app','outbound_admission_order_verified':admission_order_verified,'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items() if k!='index.json'}}).encode()
           entries=[]
           for name,data in files.items():
               sha=req('/git/blobs',{'content':base64.b64encode(data).decode(),'encoding':'base64'})['sha']
@@ -276,4 +283,5 @@ jobs:
           assert req('/git/ref/'+ref)['object']['sha']==commit
           for item in entries:assert base64.b64decode(req('/git/blobs/'+item['sha'])['content'])==files[item['path']]
           print('DIAG_PRIVATE_APPROVED_OS_ONLY_RECEIPT_VERIFIED')
+          if admission_order_verified is False:sys.exit('ADMISSION_ORDER_HOLD_AFTER_PRIVATE_STORE')
           PY

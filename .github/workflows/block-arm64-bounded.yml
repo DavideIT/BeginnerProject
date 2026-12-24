@@ -1,0 +1,179 @@
+name: Bounded ARM64 candidate replay
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/block-arm64-bounded.yml']
+permissions: {}
+concurrency: block-arm64-bounded
+jobs:
+  build-arm:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Continue targeted Android QA'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    outputs:
+      commit: ${{ steps.publish.outputs.commit }}
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - name: Fetch and verify exact private source
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          umask 077
+          mkdir -p "$RUNNER_TEMP/block"
+          cd "$RUNNER_TEMP/block"
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35' -o transport.py
+          python3 -m py_compile transport.py
+          python3 transport.py source "$PWD"
+      - name: Build ARM64-only package
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/block"
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >private-build.log 2>&1
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/DavideIT/BeginnerProject/cf2bca86e2f1567d5ec0feab86b3548b54681bc2/lab/export.sh -o export.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('export.sh');s=p.read_text()
+          for old,new in (('architectures/arm64-v8a=false','architectures/arm64-v8a=true'),('architectures/x86_64=true','architectures/x86_64=false'),('lib/x86_64/','lib/arm64-v8a/')):
+              assert s.count(old)==1
+              s=s.replace(old,new)
+          p.write_text(s)
+          PY
+          phase=EXPORT
+          bash export.sh project "$PWD/test.apk"
+          phase=IDENTITY
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
+          "$tools/apksigner" verify test.apk
+          "$tools/aapt" dump badging test.apk | grep -q "package: name='org.example.replaylab'"
+          "$tools/aapt" dump badging test.apk | grep -q '^launchable-activity:'
+          if "$tools/aapt" dump permissions test.apk | grep -Eq 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)'; then echo DIAG_NETWORK_PERMISSION >&3; exit 1; fi
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("test.apk") as z:
+              abi={p.split("/")[1] for p in z.namelist() if p.startswith("lib/") and p.endswith(".so")}
+              assert abi=={"arm64-v8a"}
+          PY
+          echo DIAG_ARM_PACKAGE_VERIFIED >&3
+      - name: Preserve exact APK in private archive
+        id: publish
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/block"
+          python3 transport.py store-apk test.apk
+      - name: Preserve build failure receipt privately
+        if: failure()
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/block"
+          test -f transport.py
+          mkdir -p failure
+          printf '%s\n' '{"status":"failed","phase":"build","source":"eb6f47a05a60412d9a58e412bbc90173a3f4cf16","certified_paths":0}' > failure/receipt.json
+          python3 transport.py store-result failure
+      - name: Remove disposable private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/block"
+  replay-arm:
+    needs: build-arm
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Continue targeted Android QA'
+    environment: android-lab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 24
+    steps:
+      - name: Read back APK and pinned reference
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+          APK_COMMIT: ${{ needs.build-arm.outputs.commit }}
+          APK_DIGEST: ${{ needs.build-arm.outputs.digest }}
+        run: |
+          set -eu
+          umask 077
+          mkdir -p "$RUNNER_TEMP/block/results"
+          cd "$RUNNER_TEMP/block"
+          for name in transport.py replay.py; do
+            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry/$name?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o "$name"
+          done
+          python3 -m py_compile transport.py replay.py
+          python3 transport.py read-apk test.apk "$APK_COMMIT" "$APK_DIGEST"
+          python3 transport.py reference "$PWD"
+      - name: Boot ARM Android and replay guarded candidate
+        env:
+          APK_DIGEST: ${{ needs.build-arm.outputs.digest }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/block"
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >private-replay.log 2>&1
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get -qq update &
+          update=$!
+          img=redroid/redroid@sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c
+          docker pull "$img"
+          wait "$update"
+          sudo apt-get -qq install -y adb python3-pil python3-numpy tesseract-ocr
+          export ANDROID_SERIAL=127.0.0.1:16555
+          adb start-server
+          boot=0
+          for attempt in 1 2; do
+            phase=CONTAINER
+            if docker run -d --cgroupns=host --name android --privileged -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true; then
+              for i in {1..45}; do
+                if ! docker inspect --format '{{.State.Running}}' android | grep -q true; then break; fi
+                timeout 6 adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
+                if timeout 6 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1; then
+                  if timeout 6 adb -s "$ANDROID_SERIAL" shell cmd package path android | grep -q '^package:'; then boot=1; break; fi
+                fi
+                sleep 2
+              done
+            fi
+            if [ "$boot" = 1 ]; then break; fi
+            adb disconnect "$ANDROID_SERIAL" || true
+            docker rm -f android || true
+            echo DIAG_NATIVE_BOOT_FAILED >&3
+            sleep 3
+          done
+          phase=BOOT_COMPLETED
+          test "$boot" = 1
+          adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | grep -qw arm64-v8a
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          adb -s "$ANDROID_SERIAL" shell input keyevent 82
+          adb -s "$ANDROID_SERIAL" shell wm size 720x1280
+          adb -s "$ANDROID_SERIAL" shell wm density 320
+          adb -s "$ANDROID_SERIAL" shell settings put secure immersive_mode_confirmations confirmed
+          echo DIAG_NATIVE_BOOT >&3
+          phase=REPLAY
+          set +e
+          /usr/bin/python3 replay.py test.apk "$APK_DIGEST" guard.py results >diagnostics 2>&1
+          rc=$?
+          set -e
+          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' diagnostics >&3 || true
+          test "$rc" = 0
+      - name: Preserve private candidate result or failure receipt
+        if: always()
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/block"
+          test -f transport.py
+          mkdir -p results
+          if [ ! -f results/receipt.json ]; then
+            printf '%s\n' '{"status":"failed","phase":"pre-replay","source":"eb6f47a05a60412d9a58e412bbc90173a3f4cf16","certified_paths":0}' > results/receipt.json
+          fi
+          python3 transport.py store-result results
+      - name: Remove disposable Android and private files
+        if: always()
+        run: |
+          docker rm -f android || true
+          rm -rf "$RUNNER_TEMP/block"

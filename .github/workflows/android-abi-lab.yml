@@ -6,7 +6,7 @@ permissions: {}
 concurrency: android-lab-${{ github.event.head_commit.message == 'Recover interrupted Android sample' && 'recover' || github.event.head_commit.message == 'Score active Android observations' && 'measure' || github.event.head_commit.message == 'Verify corrected lane inputs' && 'lane' || github.event.head_commit.message == 'Verify active Android moves' && 'active' || github.event.head_commit.message == 'Verify native line clearing' && 'verifydrop' || github.event.head_commit.message == 'Calibrate native drop height' && 'height' || github.event.head_commit.message == 'Inspect active tutorial resources' && 'assets' || github.event.head_commit.message == 'Exercise five Android first moves' && 'five' || github.event.head_commit.message == 'Recheck five archived boards' && 'five' || contains(fromJSON('["Inspect archived art","Inspect first map textures"]'),github.event.head_commit.message) && 'assets' || startsWith(github.event.head_commit.message, 'Preview ') && 'preview' || github.event.head_commit.message == 'Verify first map' && 'map' || github.event.head_commit.message == 'Verify two Android tutorials' && 'tutorials' || github.event.head_commit.message == 'Test Godot scenes' && 'functional' || contains(fromJSON('["Run native Android stability","Sample ARM tutorial"]'),github.event.head_commit.message) && 'native' || 'device' }}
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Recover interrupted Android sample' && github.event.head_commit.message != 'Score active Android observations' && github.event.head_commit.message != 'Verify corrected lane inputs' && github.event.head_commit.message != 'Verify active Android moves' && github.event.head_commit.message != 'Verify native line clearing' && github.event.head_commit.message != 'Calibrate native drop height' && github.event.head_commit.message != 'Inspect active tutorial resources' && github.event.head_commit.message != 'Exercise five Android first moves' && github.event.head_commit.message != 'Recheck five archived boards' && github.event.head_commit.message != 'Verify first map' && github.event.head_commit.message != 'Inspect first map textures' && github.event.head_commit.message != 'Inspect archived art' && github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Continue targeted Android QA' && github.event.head_commit.message != 'Recover interrupted Android sample' && github.event.head_commit.message != 'Score active Android observations' && github.event.head_commit.message != 'Verify corrected lane inputs' && github.event.head_commit.message != 'Verify active Android moves' && github.event.head_commit.message != 'Verify native line clearing' && github.event.head_commit.message != 'Calibrate native drop height' && github.event.head_commit.message != 'Inspect active tutorial resources' && github.event.head_commit.message != 'Exercise five Android first moves' && github.event.head_commit.message != 'Recheck five archived boards' && github.event.head_commit.message != 'Verify first map' && github.event.head_commit.message != 'Inspect first map textures' && github.event.head_commit.message != 'Inspect archived art' && github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -3705,7 +3705,7 @@ jobs:
 
 
   active-device:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify active Android moves'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Continue targeted Android QA'
     environment: android-lab
     env:
       CENTER: '0'
@@ -3716,11 +3716,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 1, api: 34}
-          - {slot: 3, api: 35}
           - {slot: 4, api: 35}
-          - {slot: 5, api: 30}
-          - {slot: 8, api: 35}
     steps:
       - name: Fetch and verify a single isolated input
         env:
@@ -3752,13 +3748,13 @@ jobs:
               dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
               dst.mkdir(mode=0o700)
               from urllib.parse import quote
-              plan=json.loads(get('android-qa/device/active-five/dot-20261224/plan.json','6ce794172266da0f6cc3b1220ea45e3e2e0c8a1f'))
+              plan=json.loads(get('android-qa/device/active-five/dot-20261224/harvest-fix-plan.json','26fde8a0141e20355a765ea91aa3341c194dcfef'))
               target=plan['candidate'][str(slot)]
               candidate_ref=target['ref']
               folder=target['folder']
               if not re.fullmatch('[a-f0-9]{40}',candidate_ref):raise ValueError()
               if not re.fullmatch('android-qa/(?:[a-z]+|(?:block-independent-20261224|associations-native-diagnostic-20261224)/candidate)',folder):raise ValueError()
-              (dst/'source.json').write_text(json.dumps({'slot':slot,'source':candidate_ref,'folder':folder,'scope':target['track'],'admission':target['admission'],'reference':target['motion_reference'],'api':target['api'],'candidate_abi':'x86_64','plan_commit':'6ce794172266da0f6cc3b1220ea45e3e2e0c8a1f'}))
+              (dst/'source.json').write_text(json.dumps({'slot':slot,'source':candidate_ref,'folder':folder,'scope':target['track'],'admission':target['admission'],'reference':target['motion_reference'],'api':target['api'],'candidate_abi':'x86_64','plan_commit':'26fde8a0141e20355a765ea91aa3341c194dcfef'}))
               def source(path,local):
                   api='https://api.github.com/repositories/'+str(repository_id)+'/contents/'
                   req=urllib.request.Request(api+path+'?ref='+candidate_ref,headers={'Authorization':'Bearer '+token})

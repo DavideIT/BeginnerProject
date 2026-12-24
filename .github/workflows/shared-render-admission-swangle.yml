@@ -17,7 +17,7 @@ jobs:
     env:
       PREFLIGHT_API: '30'
       PREFLIGHT_GPU: swangle
-      PREFLIGHT_CODE_COMMIT: 2c72411f86a321ba0bb0b91e5865ba1148860559
+      PREFLIGHT_CODE_COMMIT: 0010d6483851d3aaefdbc94c46feca609b612f56
     steps:
       - name: Fetch immutable sanitized generic preflight tools only
         id: code
@@ -36,7 +36,7 @@ jobs:
           repo='https://api.github.com/repos/DavideIT/reskin'
           def get(path):
             with op.open(urllib.request.Request(repo+path,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+tok,'User-Agent':'public-synthetic-renderer-admission'}),timeout=90) as r:return r.read()
-          ref=os.environ['PREFLIGHT_CODE_COMMIT'];pins={"store_receipt.py":"94e2059007ada43ac9e63d4e0dc2125c17f22234","probe.gd":"e3703885bc3863576fa3175c37accc218e664b93","build_synthetic.py":"7850a12a5fe7c94549d6a01555a505b7e51bd58d","public_tools.sh":"0cb2356e3a4b19cfc0202899639f85b18efdce9f","build_probe.sh":"1e6a2628c8998963515e649e108f0473b73b599e","isolated_probe.sh":"4b62d78d1e925d99f9fefd3f033e1f9b834154de","capture_probe.py":"578d35e5cce6e9c5b9bd70eccd0be427cdd629f3"}
+          ref=os.environ['PREFLIGHT_CODE_COMMIT'];pins={"store_receipt.py":"94e2059007ada43ac9e63d4e0dc2125c17f22234","probe.gd":"e3703885bc3863576fa3175c37accc218e664b93","build_synthetic.py":"7850a12a5fe7c94549d6a01555a505b7e51bd58d","public_tools.sh":"825242f81ce0e9e08844a08c3103f29ecae2b1d5","build_probe.sh":"1e6a2628c8998963515e649e108f0473b73b599e","isolated_probe.sh":"4b62d78d1e925d99f9fefd3f033e1f9b834154de","capture_probe.py":"578d35e5cce6e9c5b9bd70eccd0be427cdd629f3"}
           assert re.fullmatch('[a-f0-9]{40}',ref) and len(pins)==7
           out=Path(os.environ['RUNNER_TEMP'])/'renderer-admission-scripts';out.mkdir(mode=0o700)
           try:
@@ -94,7 +94,7 @@ jobs:
           from pathlib import Path
           p=Path(sys.argv[1]);r=json.loads(p.read_text()) if p.is_file() else {'schema':'godot-renderer-admission-v1','synthetic_only':True,'user_source_fetched':False,'original_installs':0,'status':'N_D','pass':False,'private_source_admitted':False,'backend_requested':os.environ['PREFLIGHT_GPU'],'android_api_expected':int(os.environ['PREFLIGHT_API']),'abi_expected':'x86_64'}
           t=Path(os.environ['RUNNER_TEMP'])/'renderer-admission-tools'
-          r['public_tooling']={'godot_zip_sha256':'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893','godot_template_sha256':'b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78','engine_binary_sha256':'282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a','gpu_support_verified':(t/'PUBLIC_TOOLS_PREFLIGHT_PASS').is_file()}
+          r['public_tooling']={'godot_zip_sha256':'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893','godot_template_sha256':'b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78','engine_binary_sha256':'282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a','gpu_support_verified':(t/'PUBLIC_TOOLS_PREFLIGHT_PASS').is_file(),'mode_list_verified':(t/'GPU_MODE_SUPPORTED').is_file()}
           for name in ['emulator-gpu-help.log','emulator-version.log']:
             f=t/name
             if f.is_file():r['public_tooling'][name+'_sha256']=hashlib.sha256(f.read_bytes()).hexdigest()

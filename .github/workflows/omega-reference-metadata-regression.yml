@@ -1,0 +1,110 @@
+# Inert draft; no guest/install/game input, no original media, no grading.
+name: Omega metadata provenance regression (read-only candidate captures)
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/omega-reference-metadata-regression.yml]
+permissions: {}
+jobs:
+  metadata:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Omega reference metadata intake only'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch exact private Python adapter and test controls
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/omega-reference-metadata"
+          cd "$RUNNER_TEMP/omega-reference-metadata"
+          python3 - <<'PY'
+          import hashlib,os,json,urllib.request as h
+          from pathlib import Path
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoRedirect)
+          root='https://api.github.com/repos/DavideIT/reskin'
+          token=os.environ.pop('READ_TOKEN','')
+          assert token
+          def get(path,raw=False):
+              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+              with op.open(h.Request(root+path,headers=headers),timeout=60) as r:return r.read()
+          d=json.loads(get(''))
+          assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and not d['fork']
+          items=[["reference_metadata.py","3cec1e66bd7e0a81b9e09d85be6c8f3079083896"],["test_reference_metadata.py","642c3a39bd94f6f0c54e8f077b86ad4230665e6a"],["audit_current_candidate_metadata.py","397a40d3420157301ebc1e3af1f70c9ddb717161"]]
+          for name,expected in items:
+              b=get('/contents/android-qa/omega/reference-intake-metadata-draft-20261224/'+name+'?ref=57e954121555f451cbdc979a2d84031e8f1fb587',True)
+              assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==expected
+              compile(b,name,'exec')
+              Path(name).write_bytes(b)
+          print('DIAG_OMEGA_METADATA_CODE_EXACT')
+          PY
+      - name: Execute synthetic metadata controls only
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/omega-reference-metadata"
+          if ! python3 -m unittest -v test_reference_metadata >synthetic.log 2>&1; then echo PROBE_OMEGA_SYNTHETIC_FAILED; exit 1; fi
+          grep -E '^Ran [0-9]+ tests? in ' synthetic.log | tail -1
+          grep -qx OK synthetic.log
+          printf '{"status":"SYNTHETIC_PASS","gold_credit":0}\n' >synthetic.json
+      - name: Read exact retained candidate receipt and PNG bytes; no original media or game runtime
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/omega-reference-metadata"
+          if ! python3 audit_current_candidate_metadata.py >legacy.json.tmp 2>private-errors.log; then echo PROBE_OMEGA_LEGACY_HOLD; exit 1; fi
+          mv legacy.json.tmp legacy.json
+          echo DIAG_OMEGA_LEGACY_METADATA_PARTIAL_HOLD_NOT_GOLD
+      - name: Persist sanitized metadata receipt privately
+        if: always() && !cancelled()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/omega-reference-metadata"
+          python3 - <<'PY'
+          import base64,json,os,urllib.request as h,re
+          from pathlib import Path
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('CAPTURE_WRITE','')
+          assert token and os.environ['GITHUB_RUN_ATTEMPT']=='1' and re.fullmatch('[0-9]+',os.environ['GITHUB_RUN_ID'])
+          root='https://api.github.com/repos/DavideIT/reskin'
+          op=h.build_opener(NoRedirect)
+          def req(path,data=None):
+              b=None if data is None else json.dumps(data).encode()
+              with op.open(h.Request(root+path,data=b,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'}),timeout=60) as r:return json.load(r)
+          d=req('')
+          assert d['id']==1478052763 and d['owner']['id']==19571992 and d['private'] is True and d['full_name']=='DavideIT/reskin' and not d['fork']
+          files={}
+          for n in ('synthetic.json','legacy.json'):
+              p=Path(n)
+              if p.is_file():files[n]=p.read_bytes()
+          files['index.json']=json.dumps({'status':'PASS' if len(files)==2 else 'HOLD','scope':'metadata controls only, no original execution, no pairing','gold_credit':0,'run_id':os.environ['GITHUB_RUN_ID']},sort_keys=True).encode()
+          tree=[]
+          for n,b in files.items():
+              k=req('/git/blobs',{'content':base64.b64encode(b).decode(),'encoding':'base64'})['sha']
+              tree.append({'path':n,'type':'blob','mode':'100644','sha':k})
+          t=req('/git/trees',{'tree':tree})['sha']
+          c=req('/git/commits',{'message':'[skip ci] Omega isolated metadata regression receipt','tree':t,'parents':[]})['sha']
+          ref='heads/qa/omega-reference-metadata-'+os.environ['GITHUB_RUN_ID']+'-1'
+          req('/git/refs',{'ref':'refs/'+ref,'sha':c})
+          assert req('/git/ref/'+ref)['object']['sha']==c
+          for q in tree:assert base64.b64decode(req('/git/blobs/'+q['sha'])['content'])==files[q['path']]
+          print('DIAG_OMEGA_METADATA_PRIVATE_RECEIPT')
+          PY
+      - name: Cleanup private scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/omega-reference-metadata"

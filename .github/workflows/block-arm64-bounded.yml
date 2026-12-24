@@ -1,4 +1,4 @@
-name: Block central procedural gradient local admission
+name: Build admitted Block central gradient ARM64 raw quarantine
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -6,53 +6,80 @@ on:
 permissions: {}
 concurrency: block-arm64-bounded
 jobs:
-  local-palette:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Measure local Block central gradient admission'
+  build-palette-arm:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Build admitted Block central gradient ARM candidate'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
-      - name: Fetch immutable private palette experiment script
+      - name: Fetch immutable private palette packaging scripts and exact source
         env:
           APK_READ: ${{ secrets.APK_READ }}
         shell: bash
         run: |
           set -eu
           umask 077
-          mkdir -p "$RUNNER_TEMP/block-palette"
-          cd "$RUNNER_TEMP/block-palette"
+          mkdir -p "$RUNNER_TEMP/block-palette-arm/failure"
+          cd "$RUNNER_TEMP/block-palette-arm"
           api='https://api.github.com/repositories/1478052763/contents'
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$api/android-qa/device/active-five/block-arm-retry/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$api/android-qa/block-independent-20261224/audit/center_gradient_run.py?ref=c335b62eb9010fe1597c95d076f4e84937a62052" -o center_gradient_run.py
-          python3 -m py_compile transport.py center_gradient_run.py
-      - name: Install checked local native renderer and headless tools
+          base="$api/android-qa/device/active-five/block-arm-retry"
+          palette="$api/android-qa/block-independent-20261224/audit"
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/repair_manifest.py?ref=905da19b228aac36e7bf31e93eb101f4d0021190" -o repair_manifest.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/materialize_center_native.py?ref=9c6b417abfc4875d8518dd384c7d0fd86a0ced81" -o materialize_center_native.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/identity_center.py?ref=62b71d11ca69f107860914e564f60680551a108d" -o identity_center.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/publish_center_raw.py?ref=4742789e889c51eda7a0c0c5ba38043445228afa" -o publish_center_raw.py
+          python3 -m py_compile transport.py repair_manifest.py materialize_center_native.py identity_center.py publish_center_raw.py
+          python3 materialize_center_native.py project failure/source.json
+      - name: Cross-export exact admitted ARM64-only source
         shell: bash
         run: |
           set -eu
           umask 077
-          cd "$RUNNER_TEMP/block-palette"
+          cd "$RUNNER_TEMP/block-palette-arm"
           exec 3>&1
           phase=TOOLS
-          trap 'echo "PROBE_PALETTE_$phase" >&3' ERR
-          exec >private-tools.log 2>&1
-          sudo apt-get -qq update
-          sudo apt-get -qq install -y xvfb xauth libgl1-mesa-dri libglx-mesa0 python3-pil python3-numpy unzip
-          phase=GODOT_PIN
-          curl -fsSL --retry 3 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o engine.zip
-          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip' | sha256sum -c
-          unzip -qo engine.zip
-          mv Godot_v4.8-stable_linux.x86_64 godot
-          chmod +x godot
-          echo DIAG_PALETTE_GODOT_PIN_VERIFIED >&3
-      - name: Verify source variants, render local fixtures and score exact central strips and protected pixels
+          trap 'echo "PROBE_PALETTE_NATIVE_$phase" >&3' ERR
+          exec >private-export.log 2>&1
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/DavideIT/BeginnerProject/cf2bca86e2f1567d5ec0feab86b3548b54681bc2/lab/export.sh' -o export.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("export.sh");s=p.read_text()
+          for old,new in (("architectures/arm64-v8a=false","architectures/arm64-v8a=true"),("architectures/x86_64=true","architectures/x86_64=false"),("lib/x86_64/","lib/arm64-v8a/")):
+              assert s.count(old)==1
+              s=s.replace(old,new)
+          p.write_text(s)
+          PY
+          phase=EXPORT
+          bash export.sh project "$PWD/raw.apk"
+          phase=RAW_IDENTITY
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
+          set +e
+          python3 identity_center.py raw.apk "$tools" failure/raw-identity.json > raw-identity.diag 2>&1
+          rc=$?
+          set -e
+          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' raw-identity.diag >&3 || true
+          test -s failure/raw-identity.json
+      - name: Archive exact raw ARM candidate and private diagnostics
         env:
           APK_READ: ${{ secrets.APK_READ }}
         shell: bash
         run: |
           set -eu
           umask 077
-          cd "$RUNNER_TEMP/block-palette"
-          /usr/bin/python3 center_gradient_run.py "$PWD/experiment" "$PWD/godot"
-      - name: Purge private staging
+          cd "$RUNNER_TEMP/block-palette-arm"
+          python3 publish_center_raw.py archive
+      - name: Preserve failed export receipt privately
+        if: failure()
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-palette-arm"
+          test -f publish_center_raw.py
+          python3 publish_center_raw.py failure
+      - name: Purge private staging and signing keys
         if: always()
-        run: rm -rf "$RUNNER_TEMP/block-palette"
+        run: rm -rf "$RUNNER_TEMP/block-palette-arm"

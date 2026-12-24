@@ -1,0 +1,73 @@
+name: Candy native source gesture ownership V12
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/candy-source-gesture-v12.yml]
+permissions:
+  contents: read
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Candy source gesture ownership V12'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Fetch exact private adapters
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,json,os,pathlib,re,sys,urllib.request as http
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          root="https://api.github.com/repos/DavideIT/reskin"
+          token=os.environ.pop("READ_TOKEN","");opener=http.build_opener(NoRedirect)
+          def fetch(path,raw=False):
+              req=http.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with opener.open(req,timeout=60) as r:b=r.read()
+              return b if raw else json.loads(b)
+          try:
+              d=fetch("")
+              assert d["private"] is True and d["visibility"]=="private" and d["owner"]["id"]==19571992 and d["id"]==1478052763 and d["full_name"]=="DavideIT/reskin" and not d["fork"]
+              folder=pathlib.Path(os.environ["RUNNER_TEMP"])/"candy-v12-tools";folder.mkdir(mode=0o700)
+              rows=[
+                ("fedf8e20f50d5aeb4c951a01b478d1ab3ae392f9","android-qa/device/wave18/candy-saga-launch-draft/candy_saga_archive.py","candy_saga_archive.py","066e3a46682a5a3f15a3f8dd16dda862c7915a0c"),
+                ("c4e891841658545224648e8e5ea8a8f73dc0d1a3","android-qa/replica-queue/candy-crush-native-ftue-20261224/gesture-v12-draft/pair.py","pair.py","a02ad357938f0f384197214879247b385f44cb7a")
+              ]
+              for ref,path,name,blob in rows:
+                  raw=fetch("/contents/"+path+"?ref="+ref,True)
+                  assert len(raw)<262144 and hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()==blob
+                  compile(raw,name,"exec");(folder/name).write_bytes(raw)
+          except Exception:sys.exit("DIAG_CANDY_ADAPTER_FETCH_OR_PIN_HOLD")
+          print("DIAG_CANDY_ADAPTER_PINS")
+          PY
+      - name: Materialize exact authorized source metadata only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/candy-v12-tools/pair.py" fetch
+      - name: Run exact baseline and variant local headless native tests
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/candy-v12-tools/pair.py" execute
+      - name: Permanently record private sanitized verification (including HOLD)
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Candy source gesture ownership V12'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/candy-v12-tools/pair.py" store
+      - name: Purge private source scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/candy-v12-native" "$RUNNER_TEMP/candy-v12-tools"

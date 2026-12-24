@@ -1,0 +1,105 @@
+# Inert host-only ARM observability probe; no Docker container, image pull, guest or APK.
+name: ARM hosted preboot observability capability
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/harvest-arm-host-observability.yml']
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Check ARM host boot observability without guest'
+    environment: android-lab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - name: Observe bounded host diagnostic availability only
+        shell: bash
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,pathlib,re,subprocess
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"arm-host-observability.json"
+          report={"scope":"new-host observability only; no container started or image pulled; cannot attribute historical exit129","host_arch":os.uname().machine,"kernel_release":os.uname().release,"guest_started":False,"apk_fetched":False,"app_installed":False,"app_launched":False,"gold_credit":0}
+          def run(*a,timeout=10):
+              try:
+                  p=subprocess.run(a,capture_output=True,timeout=timeout)
+                  return p.returncode,p.stdout.decode(errors="replace"),p.stderr.decode(errors="replace")
+              except Exception:return None,"",""
+          categories={
+              "binder":r"\bbinder(?:fs|_linux)?\b.*(?:error|failed|denied|invalid)",
+              "cgroup":r"\bcgroup\b.*(?:error|failed|denied|invalid)",
+              "oom":r"\bout of memory\b|\boom.kill(?:er|ed)?\b",
+              "oci":r"\boci runtime\b.*(?:error|failed)",
+              "signal_hup":r"\bsighup\b|\bsignal[ =:]1\b|\bhangup\b",
+              "exit129":r"\b(?:exit[_ ]?(?:code|status)|status)[ =:]129\b",
+              "seccomp":r"\bseccomp\b.*(?:error|failed|denied)",
+              "containerd":r"\bcontainerd\b.*(?:error|failed)",
+              "docker":r"\bdocker\b.*(?:error|failed)",
+              "kernel_fault":r"\b(?:kernel panic|segfault|general protection fault|oops)\b"
+          }
+          def summarize(*args):
+              rc,txt,err=run(*args,timeout=15)
+              lines=txt.splitlines()[-120:]
+              return {"exit":rc,"available":rc==0,"line_count":len(lines),"categories":{k:sum(bool(re.search(p,l,re.I)) for l in lines) for k,p in categories.items()} if rc==0 else {}}
+          report["kernel_dmesg"]=summarize("sudo","-n","dmesg","--level=emerg,alert,crit,err,warn")
+          report["kernel_journal"]=summarize("sudo","-n","journalctl","-k","-n","120","--no-pager","-o","cat")
+          report["docker_unit_journal"]=summarize("sudo","-n","journalctl","-u","docker.service","-n","120","--no-pager","-o","cat")
+          report["containerd_unit_journal"]=summarize("sudo","-n","journalctl","-u","containerd.service","-n","120","--no-pager","-o","cat")
+          def scalar(args,allowed):
+              rc,s,_=run(*args);s=s.strip()
+              return {"exit":rc,"value":s if rc==0 and re.fullmatch(allowed,s) else None}
+          report["docker_server"]=scalar(["docker","version","--format","{{.Server.Version}}"],r"[0-9A-Za-z.+_-]{1,60}")
+          report["containerd"]=scalar(["containerd","--version"],r"containerd[ ]+(?:github.com/containerd/containerd[ ]+)?v?[0-9.]+(?:[ ]+[0-9a-f]{7,64})?")
+          report["docker_cgroup_driver"]=scalar(["docker","info","--format","{{.CgroupDriver}}"],r"(?:systemd|cgroupfs)")
+          report["docker_cgroup_version"]=scalar(["docker","info","--format","{{.CgroupVersion}}"],r"[12]")
+          report["docker_storage_driver"]=scalar(["docker","info","--format","{{.Driver}}"],r"[a-z0-9_-]{1,40}")
+          report["docker_unit_state"]=scalar(["systemctl","is-active","docker"],r"(?:active|inactive|failed|activating|deactivating|unknown)")
+          report["containerd_unit_state"]=scalar(["systemctl","is-active","containerd"],r"(?:active|inactive|failed|activating|deactivating|unknown)")
+          rc,rows,_=run("docker","ps","-aq")
+          report["existing_container_count"]=len(rows.splitlines()) if rc==0 else None
+          rc,_,_=run("docker","image","inspect","redroid/redroid@sha256:81889852444606824d33eb0232fa5813bce3f0993afe871785120af0d7c991ad")
+          report["exact_image_already_present_no_pull"]=rc==0
+          rc,_,_=run("modinfo","binder_linux")
+          report["binder_modinfo_available"]=rc==0
+          report["binder_loaded"]=pathlib.Path("/sys/module/binder_linux").is_dir()
+          report["cgroup_v2_present"]=pathlib.Path("/sys/fs/cgroup/cgroup.controllers").is_file()
+          report["binderfs_supported"]=bool(re.search(r"(?m)^\s*(?:nodev\s+)?binder\s*$",pathlib.Path("/proc/filesystems").read_text()))
+          report["binder_devices_present"]={k:pathlib.Path(k).exists() for k in ("/dev/binder","/dev/hwbinder","/dev/vndbinder","/dev/binderfs","/dev/binderfs/binder-control")}
+          report["host_audio_device_present"]=pathlib.Path("/dev/snd").exists()
+          report["status"]="HOST_OBSERVABILITY_RECORDED_NOT_BOOT"
+          out.write_text(json.dumps(report,sort_keys=True))
+          print("DIAG_ARM_HOST_OBSERVABILITY_RECORDED")
+          PY
+      - name: Preserve private host-only observability receipt
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,base64,urllib.request as http,pathlib,re
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("APK_READ","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",method="GET",payload=None):
+              b=None if payload is None else json.dumps(payload).encode()
+              q=http.Request(root+path,data=b,method=method,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with opener.open(q,timeout=60) as h:return json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          p=pathlib.Path(os.environ["RUNNER_TEMP"])/"arm-host-observability.json"
+          b=p.read_bytes() if p.is_file() else json.dumps({"scope":"host only","status":"HOLD_BEFORE_OBSERVER","gold_credit":0}).encode()
+          assert len(b)<16000 and json.loads(b)["gold_credit"]==0
+          files={"report.json":b,"index.json":json.dumps({"scope":"new-host-only observation, not boot diagnosis","sha256":{"report.json":hashlib.sha256(b).hexdigest()},"gold_credit":0},sort_keys=True).encode()}
+          tree=[]
+          for name,data in files.items():
+              h=req("/git/blobs","POST",{"content":base64.b64encode(data).decode(),"encoding":"base64"})["sha"]
+              assert h==hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest() and base64.b64decode(req("/git/blobs/"+h)["content"])==data
+              tree.append({"path":name,"mode":"100644","type":"blob","sha":h})
+          t=req("/git/trees","POST",{"tree":tree})["sha"]
+          c=req("/git/commits","POST",{"message":"[skip ci] Host-only ARM boot observability capability","tree":t,"parents":[]})["sha"]
+          label=os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"];assert re.fullmatch(r"\d+-1",label)
+          ref="heads/qa/harvest-arm-host-observability-"+label
+          req("/git/refs","POST",{"ref":"refs/"+ref,"sha":c})
+          assert req("/git/ref/"+ref)["object"]["sha"]==c
+          print("DIAG_ARM_HOST_PRIVATE_RECEIPT_STORED")
+          PY

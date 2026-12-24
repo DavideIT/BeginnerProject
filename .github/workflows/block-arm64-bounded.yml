@@ -1,4 +1,4 @@
-name: Repair exact archived Block central gradient ARM64 candidate
+name: Strict archived Block center API35 native diagnostic
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -6,105 +6,37 @@ on:
 permissions: {}
 concurrency: block-arm64-bounded
 jobs:
-  build-palette-arm:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Repair archived Block central gradient candidate'
+  score:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Score archived Block center API35 candidate'
     environment: android-lab
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    outputs:
-      commit: ${{ steps.publish.outputs.commit }}
-      digest: ${{ steps.publish.outputs.digest }}
+    timeout-minutes: 8
     steps:
-      - name: Fetch immutable private palette packaging scripts and exact source
+      - name: Fetch immutable private scorer
         env:
           APK_READ: ${{ secrets.APK_READ }}
         shell: bash
         run: |
           set -eu
           umask 077
-          mkdir -p "$RUNNER_TEMP/block-palette-arm/failure"
-          cd "$RUNNER_TEMP/block-palette-arm"
-          api='https://api.github.com/repositories/1478052763/contents'
-          base="$api/android-qa/device/active-five/block-arm-retry"
-          palette="$api/android-qa/block-independent-20261224/audit"
+          mkdir -p "$RUNNER_TEMP/block-score"
+          cd "$RUNNER_TEMP/block-score"
+          base='https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry'
           curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/repair_manifest.py?ref=905da19b228aac36e7bf31e93eb101f4d0021190" -o repair_manifest.py
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/materialize_center_native.py?ref=9c6b417abfc4875d8518dd384c7d0fd86a0ced81" -o materialize_center_native.py
-          for name in identity_center.py prepare_center_apk.py publish_center_repaired.py; do
-            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/$name?ref=85783adcf64114d1fa0a5030c25474d921513b8b" -o "$name"
-          done
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/repair_center_quarantine.py?ref=a9ad9fea91cca8a11ec0325f4cbd7ba630eecfeb" -o repair_center_quarantine.py
-          python3 -m py_compile transport.py repair_manifest.py materialize_center_native.py identity_center.py prepare_center_apk.py publish_center_repaired.py repair_center_quarantine.py
-          python3 materialize_center_native.py project failure/source.json
-          python3 repair_center_quarantine.py fetch
-      - name: Repair exact archived ARM64 candidate without export
-        shell: bash
-        run: |
-          set -eu
-          umask 077
-          cd "$RUNNER_TEMP/block-palette-arm"
-          exec 3>&1
-          phase=TOOLS
-          trap 'echo "PROBE_PALETTE_NATIVE_$phase" >&3' ERR
-          exec >private-repair.log 2>&1
-          phase=RAW_IDENTITY
-          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
-          set +e
-          python3 identity_center.py raw.apk "$tools" failure/raw-identity.json > raw-identity.diag 2>&1
-          rc=$?
-          set -e
-          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' raw-identity.diag >&3 || true
-          test -s failure/raw-identity.json
-          # A failed identity is not admitted. Exact known manifest and stale
-          # signature metadata must prove structurally repairable, or stop.
-          phase=PREPARE
-          set +e
-          python3 repair_center_quarantine.py prepare "$tools" > prepare.diag 2>&1
-          rc=$?
-          set -e
-          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' prepare.diag >&3 || true
-          test "$rc" = 0
-          mode="$(python3 -c 'import json; d=json.load(open("failure/package.json")); assert d["status"]=="prepared" and d["mode"] in ("direct","repair"); print(d["mode"])')"
-          if [ "$mode" = direct ]; then
-            cp prepared.apk test.apk
-          else
-            phase=REPAIR_ALIGN
-            "$tools/zipalign" -f -P 16 4 prepared.apk aligned.apk
-            phase=REPAIR_SIGN
-            keytool -genkeypair -keystore "$PWD/qa.keystore" -storepass android -alias qa -keypass android -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Android Debug,O=Android,C=US'
-            "$tools/apksigner" sign --ks qa.keystore --ks-pass pass:android --ks-key-alias qa --key-pass pass:android --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --out test.apk aligned.apk
-          fi
-          phase=FINAL_IDENTITY
-          set +e
-          python3 identity_center.py test.apk "$tools" failure/identity.json > final-identity.diag 2>&1
-          rc=$?
-          set -e
-          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' final-identity.diag >&3 || true
-          test "$rc" = 0
-      - name: Publish exact verified palette APK and receipts privately
-        id: publish
+          center='https://api.github.com/repositories/1478052763/contents/android-qa/block-independent-20261224/audit'
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$center/score_center_native.py?ref=515dea19cb63e9b8098f511ff63777ef482a4aec" -o score_center_native.py
+          python3 -m py_compile transport.py score_center_native.py
+      - name: Measure exact existing PNGs and save private diagnostic
         env:
           APK_READ: ${{ secrets.APK_READ }}
         shell: bash
         run: |
           set -eu
           umask 077
-          cd "$RUNNER_TEMP/block-palette-arm"
-          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
-          python3 repair_center_quarantine.py final "$tools"
-      - name: Preserve failed repair receipts privately
-        if: failure()
-        env:
-          APK_READ: ${{ secrets.APK_READ }}
-        shell: bash
-        run: |
-          set -eu
-          umask 077
-          cd "$RUNNER_TEMP/block-palette-arm"
-          test -f publish_center_repaired.py
-          mkdir -p failure
-          printf '%s\n' '{"status":"failed","source":"736bfffbbaa204cf502b6df6ba83743dfebe42b9","android":false,"gold_credit":0,"certified_paths":0}' > failure/receipt.json
-          python3 publish_center_repaired.py failure failure
-      - name: Purge private staging and signing keys
+          cd "$RUNNER_TEMP/block-score"
+          sudo apt-get -qq update > tools.log 2>&1
+          sudo apt-get -qq install -y python3-pil python3-numpy >> tools.log 2>&1
+          /usr/bin/python3 score_center_native.py
+      - name: Remove disposable private files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/block-palette-arm"
+        run: rm -rf "$RUNNER_TEMP/block-score"

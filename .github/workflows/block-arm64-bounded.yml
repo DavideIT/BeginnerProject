@@ -1,4 +1,4 @@
-name: Block procedural badge color local admission
+name: Block procedural crown polygon local diagnostic
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -7,7 +7,7 @@ permissions: {}
 concurrency: block-arm64-bounded
 jobs:
   local-palette:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Measure local Block badge color admission'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Measure local Block crown polygon conditional fill'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -23,8 +23,16 @@ jobs:
           cd "$RUNNER_TEMP/block-palette"
           api='https://api.github.com/repositories/1478052763/contents'
           curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$api/android-qa/device/active-five/block-arm-retry/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$api/android-qa/block-independent-20261224/audit/badge_color_run.py?ref=00e29dfffc03f91a5105a9e0789c3e14fe06817d" -o badge_color_run.py
-          python3 -m py_compile transport.py badge_color_run.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$api/android-qa/block-independent-20261224/audit/crown_fill_run.py?ref=6c79212a3784f40fab00e5afa5e22b39cdcf7c55" -o crown_fill_run.py
+          python3 - <<'PY'
+          import hashlib,pathlib
+          pins={"transport.py":"8c30030b4dc47b5c202a68c1b61193ad28b718f9","crown_fill_run.py":"de2ffd8e91a781c2a2a3df44dfaad0c11ace6846"}
+          for name,digest in pins.items():
+              raw=pathlib.Path(name).read_bytes()
+              if hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()!=digest:raise SystemExit("PROBE_PRIVATE_CODE_BLOB")
+              compile(raw,name,"exec")
+          print("DIAG_BLOCK_CROWN_CODE_PINS_VERIFIED")
+          PY
       - name: Install checked local native renderer and headless tools
         shell: bash
         run: |
@@ -44,7 +52,7 @@ jobs:
           mv Godot_v4.8-stable_linux.x86_64 godot
           chmod +x godot
           echo DIAG_PALETTE_GODOT_PIN_VERIFIED >&3
-      - name: Verify source variants, render local fixtures and score stable badge fill and exact protected glyph
+      - name: Verify exact source, local fixtures and strict crown polygon support and target
         env:
           APK_READ: ${{ secrets.APK_READ }}
         shell: bash
@@ -52,7 +60,7 @@ jobs:
           set -eu
           umask 077
           cd "$RUNNER_TEMP/block-palette"
-          /usr/bin/python3 badge_color_run.py "$PWD/experiment" "$PWD/godot"
+          /usr/bin/python3 crown_fill_run.py "$PWD/experiment" "$PWD/godot"
       - name: Purge private staging
         if: always()
         run: rm -rf "$RUNNER_TEMP/block-palette"

@@ -1,0 +1,196 @@
+name: Cube Land actual native L1 candidate capture ASTC retry
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/cube-land-current-candidate-astc.yml]
+permissions:
+  contents: read
+concurrency:
+  group: cube-land-current-candidate-native
+  cancel-in-progress: false
+jobs:
+  cube-land-native-candidate:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture exact Cube Land isolated native L1 candidate with Android ASTC import profile'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CUBE_LAND_REVIEW_APPROVED: '1'
+      CUBE_LAND_CAPTURE_PARENT: 'a710456dbc51344a90f3c3c0fcee3c9eb7f30a1f'
+    steps:
+      - name: Public tooling preflight before any private transfer
+        id: public
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$RUNNER_TEMP/cube-land-public"
+          mkdir "$root" "$root/config" "$root/data" "$root/cache"
+          export XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config" XDG_CACHE_HOME="$root/cache"
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          sudo apt-get -qq update > "$root/apt-public.log" 2>&1
+          sudo apt-get -qq install -y acl python3-numpy python3-pil liblz4-1 unzip >> "$root/apt-public.log" 2>&1
+          set -euo pipefail
+          umask 077
+          stage=INIT
+          trap 'echo CUBE_LAND_PUBLIC_PREFLIGHT_HOLD_$stage' ERR
+          mark(){ stage="$1";echo CUBE_LAND_PUBLIC_PREFLIGHT_$stage; }
+          mark ENV
+          : "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${XDG_DATA_HOME:?}"
+          mark DISK
+          test "$(df -Pk "$root" | tail -1 | awk '{print $4}')" -ge 8388608
+          mark KVM_DEVICE
+          test -c /dev/kvm
+          mark KVM_ACL
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          test -r /dev/kvm; test -w /dev/kvm
+          mark SDK_TOOLS
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdk";test -x "$JAVA_HOME/bin/java"
+          mark SDK_INSTALL
+          "$sdk" --install 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' 'system-images;android-30;google_apis;x86_64' > "$root/sdk-public.log" 2>&1
+          cd "$root"
+          mark GODOT_EDITOR_DOWNLOAD
+          curl --fail --location --retry 2 --max-time 400 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o godot.zip
+          printf '%s  godot.zip\n' df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893 |sha256sum -c
+          unzip -q godot.zip
+          sha256sum Godot_v4.8-stable_linux.x86_64 |grep -Fx '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64'
+          ./Godot_v4.8-stable_linux.x86_64 --version |grep -Fx '4.8.stable.official.6b1d9928d'
+          mark GODOT_TEMPLATE_DOWNLOAD
+          curl --fail --location --retry 2 --max-time 600 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz' -o templates.tpz
+          printf '%s  templates.tpz\n' b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78 |sha256sum -c
+          mkdir -p "$XDG_DATA_HOME/godot/export_templates/4.8.stable"
+          unzip -j templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d "$XDG_DATA_HOME/godot/export_templates/4.8.stable"
+          test -s "$XDG_DATA_HOME/godot/export_templates/4.8.stable/android_debug.apk"
+          rm -f godot.zip templates.tpz
+          mark FINAL_TOOLS
+          test -x "$ANDROID_HOME/platform-tools/adb";test -x "$ANDROID_HOME/emulator/emulator"
+          /usr/bin/python3 -c 'import numpy,ctypes.util;from PIL import Image;assert ctypes.util.find_library("lz4")'
+          for x in aapt apksigner zipalign;do test -x "$ANDROID_HOME/build-tools/35.0.0/$x";done
+          mark KVM_ACCEL_CHECK
+          "$ANDROID_HOME/emulator/emulator" -accel-check |grep -Eiq '^KVM(\s*\(version [0-9]+\))? is installed and usable\.?[[:space:]]*$'
+          touch "$root/PUBLIC_TOOLS_PREFLIGHT_PASS"
+          echo CUBE_LAND_PUBLIC_TOOLS_PREFLIGHT_PASS
+          
+      - name: Fetch immutable sanitized candidate draft
+        id: code
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -f "$RUNNER_TEMP/cube-land-public/PUBLIC_TOOLS_PREFLIGHT_PASS"
+          python3 -I - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request
+          from pathlib import Path
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=urllib.request.build_opener(NoRedirect);tok=os.environ.pop('READ_TOKEN','');assert tok
+          repo='https://api.github.com/repos/DavideIT/reskin'
+          def get(path,raw=False):
+              req=urllib.request.Request(repo+path,headers={'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json','Authorization':'Bearer '+tok,'User-Agent':'cube-land-candidate-qa'})
+              with op.open(req,timeout=90) as r:return r.read()
+          ref='a710456dbc51344a90f3c3c0fcee3c9eb7f30a1f'
+          pins={"README.md":"28225be91d9e6e58f10a3c73748b84cb713d0b2e","manifest.json":"c6408ad0187c96904fff0c312bd5cb70c5a4aa21","prepare_camera.py":"250cc6f37796917318204a34ae2db30c6e186841","stripped_asset.py":"b8acfe11786fc9bf0ad4021ea41dead7378d2643","camera-receipt.json":"179db57f1e93730392a4164bf1b991199089218d","native-smoke.log":"bd20a074608c7c50a4458aac7af3bdbdf6580076","fetch_private.py":"9b5114c26d477eb16c19d26b192b46f1137587eb","reconstruct.py":"821fc0acca7293f0d650050314408c15d552210b","public_preflight.sh":"271864becdff3535cf2e7e5fc77e2fc17937a73d","build_android.sh":"e5509683131c28f02c6dc8f895f1e95319c5b23b","isolated_capture.sh":"06e6fe4ebdab2b27674f971be1786ee858770eb2","capture_candidate.py":"97f3b73261ce6c440726f5833eb2f0002bdd494f","store_capture.py":"29ac3e636c20923bb97f24e46cb0eaaf7e45b7c7","native/campaign.gd":"ee7d9de6cac151551d49daf01e0b6a2236c3489b","native/campaign_progress.gd":"10bad147b920a6e86e95a41052af1e36d99403e5","native/candidate.tscn":"9d6c81ddbb937dee7ac44c060821467d03aef766","native/candidate_main.gd":"55aec6869f80ac2979d01c3e4fa2db784b744f10","native/candidate_qa.gd":"28396e1ac23279d2b470436a4ed56802c2d4c3c5","native/continuous_campaign_qa.gd":"5f0fdfbb57c7d45c8a6b988f9f3cdb6bb3c6e731","native/dock_state.gd":"3569de3958d6451fcd80c391ad4b3fe69eb3e739","native/dock_visual.gd":"3c6f0227c2b6c49c377e8c02bae27fea01aec921","native/endgame_popup.gd":"d7d99a74c6b5ad99bc3177149e0ec6008926054e","native/export_presets.cfg":"dd3742a1690abd09c827dfd966777c95bdb1830b","native/gameplay_gates.gd":"f58c36a85010aa907e7afb61dd04aecfaffb6a04","native/gameplay_visual_qa.gd":"f701f02509ec97e6b2b02e2da5a97d980e5232c9","native/hud_qa.gd":"77efb5c518dd55bd7e2961b4827c781b944c3630","native/large_voxel_hp.gd":"b714cb21dd766f9024292efad57f115bbbb3d619","native/level_hud.gd":"c3fa014ce11610c7c81a43b1ff167bdbe3dad28f","native/popup_qa.gd":"fda64f65536eb48678479e5abc776c89fdfbea82","native/project.godot":"cfef50907165f849f4e8c35a0159322377b0d2ee","native/qa.gd":"b6568701dbae2e8d5c1c1494bb1b4d669073fad9","native/stage.gd":"795c3c50830e46ef44a944adfac6beaa8517c091","native/stage.tscn":"b1ec22d04adb9f90b5bda26e7d50854927e36401","native/visibility.gd":"9842fc8424d394aebddad0577f7e3e46f775872c","native/visual_layer.gd":"62d50c39379cb65ceb58cfa9e53ad80ebb5015fc","trigger-proof.json":"4b0e4a1083491465400e148927ef8c7afaf83f75"}
+          out=Path(os.environ['RUNNER_TEMP'])/'cube-land-scripts';out.mkdir(mode=0o700)
+          try:
+              d=json.loads(get(''));assert d['private'] is True and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork']
+              for name,digest in pins.items():
+                  assert re.fullmatch('[a-zA-Z0-9_./-]+',name) and '..' not in name.split('/') and re.fullmatch('[a-f0-9]{40}',digest)
+                  b=get('/contents/android-qa/cube-land/current-candidate-capture-draft-20261224/'+name+'?ref='+ref,True)
+                  assert len(b)<262144 and hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()==digest
+                  p=out/name;assert p.resolve().is_relative_to(out.resolve());p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
+          except Exception as e:sys.exit('CUBE_LAND_SCRIPT_FETCH_HOLD_'+type(e).__name__)
+          print('CUBE_LAND_PRIVATE_SCRIPT_PINS_READY')
+          PY
+      - name: Restore exact existing private XAPK archive and tool pins
+        id: private
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -f "$RUNNER_TEMP/cube-land-public/PUBLIC_TOOLS_PREFLIGHT_PASS"
+          export PUBLIC_TOOLS_PREFLIGHT=PASS
+          /usr/bin/python3 "$RUNNER_TEMP/cube-land-scripts/fetch_private.py" "$RUNNER_TEMP/cube-land-inputs"
+      - name: Regenerate ephemeral candidate source and export signed native APK
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/cube-land-public";scripts="$RUNNER_TEMP/cube-land-scripts";out="$RUNNER_TEMP/cube-land-output"
+          mkdir "$out"
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}" GODOT="$folder/Godot_v4.8-stable_linux.x86_64" BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" XDG_DATA_HOME="$folder/data" XDG_CONFIG_HOME="$folder/config" XDG_CACHE_HOME="$folder/cache"
+          /usr/bin/python3 "$scripts/reconstruct.py" "$RUNNER_TEMP/cube-land-inputs" "$RUNNER_TEMP/cube-land-source" > "$out/reconstruct-private.log" 2>&1
+          grep -qx 'CUBE_LAND_NATIVE_PRIVATE_CANDIDATE_REGENERATED' "$out/reconstruct-private.log"
+          bash "$scripts/build_android.sh" "$RUNNER_TEMP/cube-land-source" "$out"
+      - name: Actual native candidate capture in loopback-only isolated guest
+        id: capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/cube-land-scripts/isolated_capture.sh" "$RUNNER_TEMP/cube-land-output"
+      - name: Store only actual screenshots and sanitized receipt privately
+        if: steps.capture.outcome == 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 "$RUNNER_TEMP/cube-land-scripts/store_capture.py" "$RUNNER_TEMP/cube-land-output"
+      - name: Store sanitized hold receipt privately before cleanup
+        if: failure()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          OUTCOME_PUBLIC: ${{ steps.public.outcome }}
+          OUTCOME_CODE: ${{ steps.code.outcome }}
+          OUTCOME_PRIVATE: ${{ steps.private.outcome }}
+          OUTCOME_BUILD: ${{ steps.build.outcome }}
+          OUTCOME_CAPTURE: ${{ steps.capture.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I - <<'PY'
+          import hashlib,base64,json,os,re,sys,urllib.request
+          from pathlib import Path
+          assert os.environ.get('CUBE_LAND_REVIEW_APPROVED')=='1' and os.environ.get('GITHUB_REPOSITORY')=='DavideIT/BeginnerProject' and os.environ.get('GITHUB_REF')=='refs/heads/qa/android-abi-lab-20261220' and os.environ.get('GITHUB_ACTOR')=='DavideIT' and os.environ.get('GITHUB_TRIGGERING_ACTOR')=='DavideIT' and os.environ.get('GITHUB_RUN_ATTEMPT')=='1'
+          token=os.environ.pop('CAPTURE_WRITE','');assert token
+          run=os.environ['GITHUB_RUN_ID'];assert re.fullmatch('[0-9]{1,20}',run)
+          parent=os.environ['CUBE_LAND_CAPTURE_PARENT'];assert re.fullmatch('[a-f0-9]{40}',parent)
+          r={'status':'NATIVE_ANDROID_CANDIDATE_HOLD','run_id':run,'original_installs':0,'candidate_screenshot_verified':False,'gold':False}
+          for k in ('PUBLIC','CODE','PRIVATE','BUILD','CAPTURE'):
+              v=os.environ.get('OUTCOME_'+k,'')
+              assert v in ('success','failure','cancelled','skipped','')
+              r[k.lower()]=v
+          p=Path(os.environ['RUNNER_TEMP'])/'cube-land-output'/'build_receipt.json'
+          if p.is_file():
+              v=json.loads(p.read_bytes());assert v['status']=='NATIVE_ANDROID_CUBE_LAND_BUILD_HOLD' and v['original_installs']==0 and v['gold'] is False
+              r['build_stage']=v.get('stage');r['diagnostic_categories']=v.get('diagnostic_categories',[]);r['private_log_hashes_only']=v.get('log_hashes',{});r['android_import_overlay']=v.get('android_import_overlay')
+          b=json.dumps(r,sort_keys=True,indent=2).encode()
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=urllib.request.build_opener(NoRedirect);base='https://api.github.com/repos/DavideIT/reskin'
+          def api(path,body=None):
+              req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),headers={'Accept':'application/vnd.github+json','Content-Type':'application/json','Authorization':'Bearer '+token,'User-Agent':'cube-land-candidate-qa-hold'})
+              with op.open(req,timeout=90)as rr:return json.load(rr)
+          try:
+              d=api('');assert d['private'] is True and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork']
+              blob=api('/git/blobs',{'content':base64.b64encode(b).decode(),'encoding':'base64'})['sha']
+              assert blob==hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()
+              tree=api('/git/commits/'+parent)['tree']['sha'];path='android-qa/cube-land/android-candidate-hold-'+run+'/hold-receipt.json'
+              tree=api('/git/trees',{'base_tree':tree,'tree':[{'path':path,'mode':'100644','type':'blob','sha':blob}]})['sha']
+              commit=api('/git/commits',{'message':'[skip ci] Cube Land sanitized Android candidate hold','tree':tree,'parents':[parent]})['sha']
+              assert api('/git/refs',{'ref':'refs/heads/qa/cube-land-android-candidate-hold-'+run,'sha':commit})['object']['sha']==commit
+              assert api('/contents/'+path+'?ref='+commit)['sha']==blob
+          except Exception as e:sys.exit('CUBE_LAND_PRIVATE_HOLD_STORE_'+type(e).__name__)
+          print('CUBE_LAND_PRIVATE_HOLD_PERSISTED',commit)
+          PY
+      - name: Purge private and public work folders
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/cube-land-scripts" "$RUNNER_TEMP/cube-land-inputs" "$RUNNER_TEMP/cube-land-source" "$RUNNER_TEMP/cube-land-output" "$RUNNER_TEMP/cube-land-public"

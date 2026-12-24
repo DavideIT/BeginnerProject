@@ -36,7 +36,7 @@ jobs:
               b=get(url,'application/vnd.github.raw+json')
               assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\x00'+b).hexdigest()==oid
               (root/name).write_bytes(b)
-          file('android-qa/replica-queue/priority-cube-custody-20261224/verify_cubeaway_custody.py','a16a6dfcdb0515240ff0074de9a96d2c2df82a0e','3ce07fbafb9dcb96f1b00d221c2ddaf8ffc26327','verify_cubeaway_custody.py')
+          file('android-qa/replica-queue/priority-cube-custody-20261224/verify_cubeaway_custody.py','06c0d46c5bc20adb63632e6e728323d338794d58','d09a6a33fb43b707471d20e2f2cafa4ec4f10cf8','verify_cubeaway_custody.py')
           file('android-qa/native-reference-coverage-20261224/3d-stream-custody/CUBE-EXACT-READBACK.json','8c133d0489238f6c7e6a66f787b3cb27352e86b6','8b62f3a637fe7ab13a614849c2e95fb5a2f84ba5','CUBE-EXACT-READBACK.json')
           file('Factory3D/Inputs17/04.json','f7d72996eadde2b0e81190c9512fd4a95d02666e','156bef084eccca5e02b9f3b634fbd4762395c0ef','04.json')
           file('Factory3D/Inputs17/android.json','f7d72996eadde2b0e81190c9512fd4a95d02666e','1c5f52aec659cbe2e09581bda56c120bcc2c604b','android.json')

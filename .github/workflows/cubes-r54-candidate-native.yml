@@ -36,7 +36,7 @@ jobs:
           def get(path):
             with op.open(urllib.request.Request(repo+path,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+tok,'User-Agent':'cubes-r54-candidate-qa'}),timeout=90) as r:return r.read()
           # Root fills immutable private commit and exact draft Git blob SHA1 pins.
-          ref='d18623646769954c6d66afb101a2b95246c49e47';pins={"capture_candidate.py":"7eacc27b55552088ab5a333920f4b0378f5b6af1","manifest.json":"99d37dfed0d4b6575528a0631128235d5fb340a9","public_preflight.sh":"6fe6c3ba378f14cadf4eb89a008165e62e47470f","isolated_capture.sh":"8fca2d815e02bc664163af1a2368f5a9265a0093","Android-preset.cfg":"d78adac17f5c2ab6d52c3277fc8d213523fde3c5","build_android.sh":"325c7c896eb133cab21d179f4d0f7e6a1c15ff9f","fetch_private.py":"9cae7b08b41370e19d6d6c5777d8f8151209c5aa","store_capture.py":"2e2935e67274be9570af967b231b6e3fde45c1f4","reconstruct.py":"3de212a3377c740e8fa1be00b8f7097cc9ccfca7"}
+          ref='c49a90599290a45f11757acd64f9a8cf8860730a';pins={"capture_candidate.py":"7eacc27b55552088ab5a333920f4b0378f5b6af1","manifest.json":"99d37dfed0d4b6575528a0631128235d5fb340a9","public_preflight.sh":"6fe6c3ba378f14cadf4eb89a008165e62e47470f","isolated_capture.sh":"8fca2d815e02bc664163af1a2368f5a9265a0093","Android-preset.cfg":"d78adac17f5c2ab6d52c3277fc8d213523fde3c5","build_android.sh":"1605c5990b12116e0f16227d6ce690b0ea6b98d8","fetch_private.py":"9cae7b08b41370e19d6d6c5777d8f8151209c5aa","store_capture.py":"5bb2b75929c0faa4820821d3c8c52719e6d1faa3","reconstruct.py":"3de212a3377c740e8fa1be00b8f7097cc9ccfca7"}
           assert re.fullmatch('[a-f0-9]{40}',ref) and len(pins)==9
           out=Path(os.environ['RUNNER_TEMP'])/'cubes-r54-scripts';out.mkdir(mode=0o700)
           try:
@@ -87,6 +87,7 @@ jobs:
           export GODOT="$folder/Godot_v4.8-stable_linux.x86_64" BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" XDG_DATA_HOME="$folder/data" XDG_CONFIG_HOME="$folder/config" XDG_CACHE_HOME="$folder/cache"
           /usr/bin/python3 "$scripts/reconstruct.py" "$RUNNER_TEMP/cubes-r54-inputs" "$RUNNER_TEMP/cubes-r54-source" > "$out/reconstruct-private.log" 2>&1
           grep -qx 'R54_SHIPPING_SOURCE_EXACT 109' "$out/reconstruct-private.log"
+          echo CUBES_R54_SHIPPING_SOURCE_EXACT_109
           bash "$scripts/build_android.sh" "$RUNNER_TEMP/cubes-r54-source/cubes" "$out"
       - name: Actual native candidate capture in verified isolated guest
         id: capture
@@ -95,13 +96,25 @@ jobs:
           set -euo pipefail
           bash "$RUNNER_TEMP/cubes-r54-scripts/isolated_capture.sh" "$RUNNER_TEMP/cubes-r54-output"
       - name: Private candidate-only screenshot and review receipt store
-        if: steps.capture.outcome == 'success'
+        if: always() && !cancelled() && steps.private.outcome == 'success'
         env:
           CAPTURE_WRITE: ${{ secrets.APK_READ }}
         shell: bash
         run: |
           set -euo pipefail
-          /usr/bin/python3 "$RUNNER_TEMP/cubes-r54-scripts/store_capture.py" "$RUNNER_TEMP/cubes-r54-output"
+          folder="$RUNNER_TEMP/cubes-r54-output"
+          if [ ! -f "$folder/capture_receipt.json" ] && [ ! -f "$folder/build_receipt.json" ]; then
+            mkdir -p "$folder"
+            python3 - "$folder" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=Path(sys.argv[1]);apk=p/'apk_receipt.json'
+          r={'status':'NATIVE_ANDROID_R54_BUILD_HOLD','stage':'CAPTURE' if apk.is_file() else 'RECONSTRUCT_OR_PREBUILD','source_commit':'032ab9cbfe8555f18631272874bbc5a91937b590','original_installs':0,'gold':False,'candidate_installed':'unverified'}
+          if apk.is_file():r['apk_metadata']=json.loads(apk.read_text())
+          (p/'build_receipt.json').write_text(json.dumps(r,indent=2))
+          PY
+          fi
+          /usr/bin/python3 "$RUNNER_TEMP/cubes-r54-scripts/store_capture.py" "$folder"
       - name: Purge private and public work folders
         if: always()
         shell: bash

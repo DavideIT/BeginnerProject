@@ -1,0 +1,172 @@
+# Inactive private draft, boot only. No original APK/reference/archive or app.
+name: Harvest network-none scoped ADB alias diagnosis
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/harvest-network-none-alias.yml']
+permissions: {}
+concurrency:
+  group: harvest-network-none-alias
+  cancel-in-progress: false
+jobs:
+  harvest-network-none:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose Harvest network-none scoped ADB aliases only'
+    environment: android-lab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    env:
+      HARVEST_SECOND_TAP_PIN: d62b2fac5557bd04ec42c1af63c206dce34a45d2
+      HARVEST_SECOND_TAP_BLOB: 6c2abe43f570f062666e2667556a8c2bd8786f83
+    steps:
+      - name: Fetch and compile immutable private network-none boot diagnostic only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >harvest-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_HARVEST_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' harvest-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_HARVEST_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_HARVEST_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['HARVEST_SECOND_TAP_PIN']
+              blob=os.environ['HARVEST_SECOND_TAP_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/harvest_network_none_alias.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('harvest_network_none_alias.py').write_bytes(script)
+              print('DIAG_HARVEST_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_HARVEST_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile harvest_network_none_alias.py
+          echo DIAG_HARVEST_COMPILE_OK
+          safe_fetch_markers
+      - name: Prepare standard ARM64 owned network-none Redroid only
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3> >(tee "$RUNNER_TEMP/harvest-none-boot-stage.txt")
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/harvest-none-private-boot.log" 2>&1
+          test "$(uname -m)" = aarch64
+          test "$(id -u)" != 0
+          test "$(id -g)" != 0
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y adb iproute2 util-linux
+          for p in /usr/bin/adb /usr/sbin/ip /usr/bin/ss /usr/bin/setpriv; do test -x "$p"; done
+          command -v nsenter >/dev/null
+          img=redroid/redroid@sha256:81889852444606824d33eb0232fa5813bce3f0993afe871785120af0d7c991ad
+          docker pull "$img"
+          phase=OWNERSHIP
+          test -z "$(docker ps -aq)"
+          if docker inspect harvest-none >/dev/null 2>&1; then echo DIAG_CONTAINER_NAME_COLLISION >&3; exit 1; fi
+          # Network none, no publish, no DNS, no veth. Do not start host ADB.
+          phase=CONTAINER_RUN
+          if ! docker run -d --network none --cidfile "$RUNNER_TEMP/harvest-none-owned.cid" --cgroupns=host --name harvest-none --privileged "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true >"$RUNNER_TEMP/harvest-none-container-start.log" 2>&1; then
+            echo DIAG_DOCKER_RUN_FAILED >&3
+            if grep -qiE 'permission|privilege|cgroup|binder' "$RUNNER_TEMP/harvest-none-container-start.log"; then echo DIAG_DOCKER_RUNTIME_PERMISSION >&3
+            elif grep -qiE 'network|namespace|endpoint' "$RUNNER_TEMP/harvest-none-container-start.log"; then echo DIAG_DOCKER_NETWORK_FAILURE >&3
+            else echo DIAG_DOCKER_START_OTHER >&3; fi
+            exit 1
+          fi
+          cid="$(cat "$RUNNER_TEMP/harvest-none-owned.cid")"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+          test "$(docker inspect --format '{{.Id}}' harvest-none)" = "$cid"
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$cid")" = none
+          test -z "$(docker port "$cid")"
+          echo DIAG_DOCKER_NETWORK_NONE_STARTED >&3
+      - name: Inspect exact isolated normal ADB alias classes only; keep singleton gate
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 harvest_network_none_alias.py probe "$RUNNER_TEMP/harvest-none-report.json" | tee harvest-none-probe-stage.txt
+          grep -qx DIAG_HARVEST_NONE_NORMAL_ADB_AND_OFFLINE_PROVEN harvest-none-probe-stage.txt
+      - name: Classify owned Docker state and sanitized boot evidence
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 -m py_compile harvest_network_none_alias.py
+          /usr/bin/python3 harvest_network_none_alias.py collect "$RUNNER_TEMP/harvest-none-report.json"
+      - name: Stop exact scoped ADB server and owned container only
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          rc=0
+          if [ -f harvest-none-adb-started ]; then
+            if /usr/bin/python3 harvest_network_none_alias.py shutdown "$RUNNER_TEMP/harvest-none-report.json" | tee -a harvest-none-cleanup-stage.txt && grep -qx DIAG_HARVEST_NONE_ADB_SERVER_STOPPED harvest-none-cleanup-stage.txt; then :;
+            else echo PROBE_HARVEST_NONE_ADB_SERVER_CLEANUP_UNVERIFIED | tee -a harvest-none-cleanup-stage.txt; rc=1; fi
+          fi
+          if [ -f harvest-none-owned.cid ]; then
+            cid="$(cat harvest-none-owned.cid)"
+            [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
+            test "$(docker inspect --format '{{.Id}}' harvest-none)" = "$cid"
+            docker rm -f "$cid" >/dev/null 2>&1
+            if docker inspect "$cid" >/dev/null 2>&1; then echo PROBE_HARVEST_NONE_CONTAINER_REMAINS | tee -a harvest-none-cleanup-stage.txt; exit 1; fi
+            echo DIAG_HARVEST_NONE_EXACT_CONTAINER_REMOVED | tee -a harvest-none-cleanup-stage.txt
+          fi
+          test -z "$(docker ps -aq)"
+          test "$rc" = 0
+      - name: Persist private sanitized boot-only report
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 -m py_compile harvest_network_none_alias.py
+          test -s "$RUNNER_TEMP/harvest-none-report.json"
+          /usr/bin/python3 harvest_network_none_alias.py store "$RUNNER_TEMP/harvest-none-report.json"
+      - name: Remove disposable logs and local namespace identity
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/harvest_network_none_alias.py" "$RUNNER_TEMP/harvest-private-fetch.log" "$RUNNER_TEMP"/harvest-none-*.log "$RUNNER_TEMP"/harvest-none-*-stage.txt "$RUNNER_TEMP/harvest-none-report.json" "$RUNNER_TEMP/harvest-none-owned.cid" "$RUNNER_TEMP/harvest-none-local-identity.json" "$RUNNER_TEMP/harvest-none-adb-started"

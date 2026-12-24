@@ -1,3 +1,4 @@
+# Trigger-only correction: exact literal commit guard; identical approved workflow body.
 name: Word Explorer actual L1 guide paired Android attempt
 on:
   push:

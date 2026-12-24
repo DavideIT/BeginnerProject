@@ -1,0 +1,119 @@
+# Private inactive template: one desktop old/new pair, no Android, no game-original APK.
+name: Harvest untouched baseline independent restore proof
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/harvest-independent-restore.yml']
+permissions: {}
+concurrency:
+  group: harvest-independent-restore-proof
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Harvest exact baseline independent save restore'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HARVEST_RESTORE_PIN: 08c2f296802c4ec36e4f3309dce43475cc14aedf
+      HARVEST_RESTORE_BLOB: b5b1b10e2caa3aec544c531461e625d075abd459
+    steps:
+      - name: Fetch and compile immutable private paired regression driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >harvest-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_HARVEST_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' harvest-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_HARVEST_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_HARVEST_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['HARVEST_RESTORE_PIN']
+              blob=os.environ['HARVEST_RESTORE_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/harvest_independent_restore_driver.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('harvest_independent_restore_driver.py').write_bytes(script)
+              print('DIAG_HARVEST_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_HARVEST_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile harvest_independent_restore_driver.py
+          echo DIAG_HARVEST_COMPILE_OK
+          safe_fetch_markers
+      - name: Fetch exact untouched baseline and diagnostic harness only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/harvest_independent_restore_driver.py" fetch
+      - name: Ensure proven desktop software renderer
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y xvfb xauth
+          fi
+          command -v xvfb-run >/dev/null
+          command -v xauth >/dev/null
+      - name: Run fresh write and one independent cold resume proof
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/harvest_independent_restore_driver.py" execute
+      - name: Preserve sanitized private proof or held negative
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/harvest_independent_restore_driver.py" store
+      - name: Remove disposable private local renderer workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/harvest-independent-restore"
+          rm -f "$RUNNER_TEMP/harvest_independent_restore_driver.py" "$RUNNER_TEMP/harvest-private-fetch.log"

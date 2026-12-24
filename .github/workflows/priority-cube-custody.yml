@@ -36,13 +36,40 @@ jobs:
               b=get(url,'application/vnd.github.raw+json')
               assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\x00'+b).hexdigest()==oid
               (root/name).write_bytes(b)
-          file('android-qa/replica-queue/priority-cube-custody-20261224/verify_cubeaway_custody.py','06c0d46c5bc20adb63632e6e728323d338794d58','d09a6a33fb43b707471d20e2f2cafa4ec4f10cf8','verify_cubeaway_custody.py')
+          file('android-qa/replica-queue/priority-cube-custody-20261224/verify_cubeaway_custody.py','6887fb234ee65051b5cf34e9655c159aebf871fd','e47ef8063513b47eaf8d2fadedda94184013814c','verify_cubeaway_custody.py')
+          file('android-qa/replica-queue/priority-cube-custody-20261224/CubeCertificateDer.java','9ddcd6d9023861795ea11872f7057c1efe789914','03a87018d0e3c96d0344572b0ad866f9bca5983d','CubeCertificateDer.java')
           file('android-qa/native-reference-coverage-20261224/3d-stream-custody/CUBE-EXACT-READBACK.json','8c133d0489238f6c7e6a66f787b3cb27352e86b6','8b62f3a637fe7ab13a614849c2e95fb5a2f84ba5','CUBE-EXACT-READBACK.json')
           file('Factory3D/Inputs17/04.json','f7d72996eadde2b0e81190c9512fd4a95d02666e','156bef084eccca5e02b9f3b634fbd4762395c0ef','04.json')
           file('Factory3D/Inputs17/android.json','f7d72996eadde2b0e81190c9512fd4a95d02666e','1c5f52aec659cbe2e09581bda56c120bcc2c604b','android.json')
           PY
           python3 -m py_compile "$RUNNER_TEMP/cube-custody/verify_cubeaway_custody.py"
           python3 "$RUNNER_TEMP/cube-custody/verify_cubeaway_custody.py" --self-test
+      - name: Preflight installed official ApkVerifier typed certificate API before archive reads
+        shell: bash
+        run: |
+          set -eu
+          root="$RUNNER_TEMP/cube-custody"
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          jar="$tools/lib/apksigner.jar"
+          python3 -c 'import json,pathlib,sys;p=pathlib.Path(sys.argv[1]);p.write_text(json.dumps({"scope":"original_custody_only","result":"HOLD","stage":"typed_api_preflight","ssim":None}))' "$root/receipt.json"
+          test -f "$jar" && test -x "$tools/apksigner" && test -x "$tools/aapt2"
+          grep -Eq '^Pkg.Revision=37\.0\.0[[:space:]]*$' "$tools/source.properties"
+          javap -classpath "$jar" com.android.apksig.ApkVerifier 'com.android.apksig.ApkVerifier$Builder' 'com.android.apksig.ApkVerifier$Result' >"$root/javap.txt" 2>&1
+          grep -q 'getSignerCertificates(' "$root/javap.txt"
+          grep -q 'isVerifiedUsingV2Scheme(' "$root/javap.txt"
+          grep -q 'isVerifiedUsingV3Scheme(' "$root/javap.txt"
+          javac -classpath "$jar" -d "$root" "$root/CubeCertificateDer.java" >"$root/javac.log" 2>&1
+          java -cp "$root:$jar" CubeCertificateDer --preflight >"$root/der-ready.json"
+          "$tools/apksigner" version >"$root/tool-version.txt"
+          python3 - "$root" "$jar" <<'PY'
+          import hashlib,json,pathlib,re,sys
+          root=pathlib.Path(sys.argv[1]);jar=pathlib.Path(sys.argv[2])
+          out=json.loads((root/'der-ready.json').read_text());assert out['ready'] is True
+          version=(root/'tool-version.txt').read_text().strip();assert re.fullmatch(r'[0-9]+(?:\.[0-9]+)+',version)
+          out.update(build_tools='37.0.0',jar_sha256=hashlib.sha256(jar.read_bytes()).hexdigest(),apksigner_version=version,method_preflight='javap+compile+reflection_and_digest_selftest')
+          (root/'der-preflight.json').write_text(json.dumps(out))
+          print('DIAG_CUBE_TYPED_DER_PREFLIGHT_PASS')
+          PY
       - name: Fetch only 25 already archived CubeAway parts
         env:
           READ_TOKEN: ${{ secrets.APK_READ }}
@@ -51,6 +78,7 @@ jobs:
           import os,json,hashlib,urllib.request,pathlib,re,sys
           from concurrent.futures import ThreadPoolExecutor
           root=pathlib.Path(os.environ['RUNNER_TEMP'])/'cube-custody'
+          assert json.loads((root/'der-preflight.json').read_text())['ready'] is True
           token=os.environ['READ_TOKEN'];assert token
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*a):return None
@@ -114,7 +142,7 @@ jobs:
               p=Path(os.environ['RUNNER_TEMP'])/'cube-custody'
               check(not p.is_symlink())
               files={}
-              for name in ['receipt.json','combined-custody.json','partial-away.json']:
+              for name in ['receipt.json','combined-custody.json','partial-away.json','der-preflight.json']:
                   f=p/name
                   if not f.exists():continue
                   check(f.is_file() and not f.is_symlink() and f.stat().st_size<=262144)

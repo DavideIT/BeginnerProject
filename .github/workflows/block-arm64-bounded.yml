@@ -1,4 +1,4 @@
-name: Build admitted Block gear color ARM64 raw quarantine
+name: Repair exact archived Block gear color ARM64 candidate
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -7,10 +7,13 @@ permissions: {}
 concurrency: block-arm64-bounded
 jobs:
   build-palette-arm:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Build admitted Block gear color ARM candidate'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Repair archived Block gear color candidate'
     environment: android-lab
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 12
+    outputs:
+      commit: ${{ steps.publish.outputs.commit }}
+      digest: ${{ steps.publish.outputs.digest }}
     steps:
       - name: Fetch immutable private palette packaging scripts and exact source
         env:
@@ -27,11 +30,14 @@ jobs:
           curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
           curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/repair_manifest.py?ref=905da19b228aac36e7bf31e93eb101f4d0021190" -o repair_manifest.py
           curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/materialize_gear_native.py?ref=99009e4e6e5207841fe76d3fa12ccf749651d605" -o materialize_gear_native.py
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/identity_gear.py?ref=fdd66b2ddad082fe59edd92e8e4c0faf20cdca48" -o identity_gear.py
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/publish_gear_raw.py?ref=65ae885a3599608e29aebed11c600831589a9dc1" -o publish_gear_raw.py
-          python3 -m py_compile transport.py repair_manifest.py materialize_gear_native.py identity_gear.py publish_gear_raw.py
+          for name in identity_gear.py prepare_gear_apk.py publish_gear_repaired.py; do
+            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/$name?ref=930cee512843702e505ad2e35c1d99b314415286" -o "$name"
+          done
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$palette/repair_gear_quarantine.py?ref=388ae32f9b8e7466c4eb94045792a2d75c442d97" -o repair_gear_quarantine.py
+          python3 -m py_compile transport.py repair_manifest.py materialize_gear_native.py identity_gear.py prepare_gear_apk.py publish_gear_repaired.py repair_gear_quarantine.py
           python3 materialize_gear_native.py project failure/source.json
-      - name: Cross-export exact admitted ARM64-only source
+          python3 repair_gear_quarantine.py fetch
+      - name: Repair exact archived ARM64 candidate without export
         shell: bash
         run: |
           set -eu
@@ -40,18 +46,7 @@ jobs:
           exec 3>&1
           phase=TOOLS
           trap 'echo "PROBE_PALETTE_NATIVE_$phase" >&3' ERR
-          exec >private-export.log 2>&1
-          curl -fsSL --retry 3 'https://raw.githubusercontent.com/DavideIT/BeginnerProject/cf2bca86e2f1567d5ec0feab86b3548b54681bc2/lab/export.sh' -o export.sh
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path("export.sh");s=p.read_text()
-          for old,new in (("architectures/arm64-v8a=false","architectures/arm64-v8a=true"),("architectures/x86_64=true","architectures/x86_64=false"),("lib/x86_64/","lib/arm64-v8a/")):
-              assert s.count(old)==1
-              s=s.replace(old,new)
-          p.write_text(s)
-          PY
-          phase=EXPORT
-          bash export.sh project "$PWD/raw.apk"
+          exec >private-repair.log 2>&1
           phase=RAW_IDENTITY
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
           set +e
@@ -60,7 +55,34 @@ jobs:
           set -e
           grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' raw-identity.diag >&3 || true
           test -s failure/raw-identity.json
-      - name: Archive exact raw ARM candidate and private diagnostics
+          # A failed identity is not admitted. Exact known manifest and stale
+          # signature metadata must prove structurally repairable, or stop.
+          phase=PREPARE
+          set +e
+          python3 repair_gear_quarantine.py prepare "$tools" > prepare.diag 2>&1
+          rc=$?
+          set -e
+          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' prepare.diag >&3 || true
+          test "$rc" = 0
+          mode="$(python3 -c 'import json; d=json.load(open("failure/package.json")); assert d["status"]=="prepared" and d["mode"] in ("direct","repair"); print(d["mode"])')"
+          if [ "$mode" = direct ]; then
+            cp prepared.apk test.apk
+          else
+            phase=REPAIR_ALIGN
+            "$tools/zipalign" -f -P 16 4 prepared.apk aligned.apk
+            phase=REPAIR_SIGN
+            keytool -genkeypair -keystore "$PWD/qa.keystore" -storepass android -alias qa -keypass android -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Android Debug,O=Android,C=US'
+            "$tools/apksigner" sign --ks qa.keystore --ks-pass pass:android --ks-key-alias qa --key-pass pass:android --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --out test.apk aligned.apk
+          fi
+          phase=FINAL_IDENTITY
+          set +e
+          python3 identity_gear.py test.apk "$tools" failure/identity.json > final-identity.diag 2>&1
+          rc=$?
+          set -e
+          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' final-identity.diag >&3 || true
+          test "$rc" = 0
+      - name: Publish exact verified palette APK and receipts privately
+        id: publish
         env:
           APK_READ: ${{ secrets.APK_READ }}
         shell: bash
@@ -68,8 +90,9 @@ jobs:
           set -eu
           umask 077
           cd "$RUNNER_TEMP/block-palette-arm"
-          python3 publish_gear_raw.py archive
-      - name: Preserve failed export receipt privately
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
+          python3 repair_gear_quarantine.py final "$tools"
+      - name: Preserve failed repair receipts privately
         if: failure()
         env:
           APK_READ: ${{ secrets.APK_READ }}
@@ -78,8 +101,10 @@ jobs:
           set -eu
           umask 077
           cd "$RUNNER_TEMP/block-palette-arm"
-          test -f publish_gear_raw.py
-          python3 publish_gear_raw.py failure
+          test -f publish_gear_repaired.py
+          mkdir -p failure
+          printf '%s\n' '{"status":"failed","source":"a54fbabf283e1af0c5dccd7f4a204308e0e389ca","android":false,"gold_credit":0,"certified_paths":0}' > failure/receipt.json
+          python3 publish_gear_repaired.py failure failure
       - name: Purge private staging and signing keys
         if: always()
         run: rm -rf "$RUNNER_TEMP/block-palette-arm"

@@ -4165,15 +4165,15 @@ jobs:
               url='https://api.github.com/repositories/1478052763/contents/'+path+'?ref='+ref
               req=request.Request(url,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+token})
               with request.urlopen(req,timeout=60) as res:return res.read()
-          plan=json.loads(get('android-qa/device/active-five/dot-20261224/harvest-font-plan.json','f83d013a730650e53a5a88f98e0a723c503074f7'))
+          plan=json.loads(get('android-qa/device/active-five/dot-20261224/harvest-align-plan.json','81992091709df2e9aad2816bf2c268f2d171ffc9'))
           Path('strict_diagnostic.py').write_bytes(get('android-qa/device/active-five/dot-20261224/strict_diagnostic.py','95debc6181058a62b70f31488c4e2ed8d4573c3d'))
-          Path('harvest_tutorial_weight_regression.py').write_bytes(get('android-qa/device/active-five/harvest_tutorial_weight_regression.py','e57c72e38c8bd0af866d8c30fd1829b0678a5e33'))
+          Path('harvest_tutorial_align_regression.py').write_bytes(get('android-qa/device/active-five/harvest_tutorial_align_regression.py','57980ab44cadaf937ed4ecc12bd4ce6688526178'))
           Path('canonical.py').write_bytes(get('Factory3D/Orbita03/qa/gold_screenshot_verify.py','edaca3ad330785818063c20778bdfd0e130e6444'))
           import time,urllib.error
           slot=os.environ['SLOT']
           ids={"3":"95a5e05921c048fbeadcdb6941c827cc9197703d","4":"30d7285c50d5a506093c9adf592f0a1921cda8c9","5":"6145613882c282e6649777e206db1835282276ed"}
           target=plan['candidate'][slot]
-          ref=f'qa/active-51588015228-1-{slot}'
+          ref=f'qa/active-51590530993-1-{slot}'
           url='https://api.github.com/repositories/1478052763/git/ref/heads/'+ref
           req=request.Request(url,headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+token})
           for i in range(31):
@@ -4191,7 +4191,7 @@ jobs:
           env=dict(os.environ,GIT_CONFIG_COUNT='1',GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0='AUTHORIZATION: basic '+auth,GIT_TERMINAL_PROMPT='0')
           sp.run(['git','fetch','--no-tags','--depth=1','https://github.com/DavideIT/reskin.git',*refs],env=env,check=True,timeout=120)
           index=json.loads(sp.check_output(['git','show',candidate+':index.json']))
-          assert index['workflow']=='60365454790e6038311da73b849517903f12e744' and index['source']==target['ref']
+          assert index['workflow']=='faed1da2364f70da4a1880ceffca1df05687896c' and index['source']==target['ref']
           Path('case.json').write_text(json.dumps(case))
           for local,commit,tags in (('orig',target['motion_reference'],'AB'),('gradient','4f67890cae89210b97c3ae514a64ed4507362bf0','M'),('new',candidate,'M')):
               base=Path('gradient-inputs')/local
@@ -4222,16 +4222,16 @@ jobs:
           echo DIAG_STRICT_DIAGNOSTIC_COMPLETE >&3
           phase=LAYER
           rc=0
-          /usr/bin/python3 harvest_tutorial_weight_regression.py gradient-inputs/orig gradient-inputs/gradient gradient-inputs/new --source e57c72e38c8bd0af866d8c30fd1829b0678a5e33 > sessions/harvest-regression.json || rc=$?
+          /usr/bin/python3 harvest_tutorial_align_regression.py gradient-inputs/orig gradient-inputs/gradient gradient-inputs/new --source 57980ab44cadaf937ed4ecc12bd4ce6688526178 > sessions/harvest-regression.json || rc=$?
           if ! /usr/bin/python3 -c 'import json; d=json.load(open("sessions/harvest-regression.json")); assert d["certified_paths"]==0 and d["status"] in ("measured","input_or_execution_error")'; then
             printf '%s\n' '{"status":"rejected","certified_paths":0,"reason":"invalid regression report"}' > sessions/harvest-regression.json
-            echo DIAG_TUTORIAL_WEIGHT_REJECTED >&3
+            echo DIAG_TUTORIAL_ALIGN_REJECTED >&3
           elif [ "$rc" = 0 ]; then
-            echo DIAG_TUTORIAL_WEIGHT_RAW_PASS >&3
+            echo DIAG_TUTORIAL_ALIGN_RAW_PASS >&3
           elif [ "$rc" = 1 ]; then
-            echo DIAG_TUTORIAL_WEIGHT_RAW_NONPASS >&3
+            echo DIAG_TUTORIAL_ALIGN_RAW_NONPASS >&3
           else
-            echo DIAG_TUTORIAL_WEIGHT_INPUT_ERROR >&3
+            echo DIAG_TUTORIAL_ALIGN_INPUT_ERROR >&3
           fi
       - name: Save and verify private QA evidence
         if: github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'

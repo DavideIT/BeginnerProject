@@ -1,0 +1,215 @@
+name: Marble translated original isolated launch only
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/marble-x86-isolated-launch.yml'
+permissions:
+  contents: read
+jobs:
+  marble-original-launch:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Marble translated launch'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      SCRIPT_PIN: b1f2389758f80a04db57f341584045083de7a18d
+    steps:
+      - name: Fetch pinned scripts only, no original archive
+        id: scripts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'marble-x86-launch-tools'
+              folder.mkdir(mode=0o700)
+              rows=[
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/marble-launch-draft/marble_x86_isolated_launch.py','marble_x86_isolated_launch.py','085ce50adc3665a90293b62e29f0942d8a8c8903'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/marble-launch-draft/test_marble_x86_foreground.py','test_marble_x86_foreground.py','7c3bf6392475c9dd1f78cafb06d18d7410935304')]
+              for ref,path,name,blob in rows:
+                  require(re.fullmatch(r'[0-9a-f]{40}',ref))
+                  data=fetch('/contents/'+path+'?ref='+ref)
+                  raw=base64.b64decode(data['content'])
+                  require(data['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha']==blob)
+                  (folder/name).write_bytes(raw)
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_SCRIPT_FETCH_FAILED')
+          print('PROBE_MARBLE_SCRIPTS_PINNED_NO_ARCHIVE')
+          PY
+      - name: Prepare standard API35 emulator tools, no guest yet
+        id: tools
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/marble-x86-launch-tools"
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >tools.log 2>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo apt-get -qq update
+          sudo apt-get install -y python3-numpy python3-pil
+          /usr/bin/python3 -m py_compile *.py
+          /usr/bin/python3 -m unittest test_marble_x86_foreground
+          echo PROBE_FOREGROUND_AND_SIGNATURE_PROFILE_CONTROLS_PASS >&3
+          sdkmanager --install 'system-images;android-35;google_apis;x86_64' emulator | tail -c 320
+          echo PROBE_MARBLE_TOOLS_READY >&3
+      - name: Isolate before boot and archive fetch, verify exact static splits, one launch only
+        id: launch
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          exec 3>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          folder="$RUNNER_TEMP/marble-x86-launch"
+          mkdir -m 700 "$folder"
+          exec >"$RUNNER_TEMP/marble-x86-launch-tools/launch.log" 2>&1
+          phase=TOOLS
+          stage() { phase="$1"; printf '%s\n' "$phase" >>"$folder/stages.txt"; }
+          trap 'echo "PROBE_$phase" >&3; printf "FAIL_%s\n" "$phase" >>"$folder/stages.txt"' ERR
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          stage HOST_AVD
+          export ANDROID_AVD_HOME="$folder/avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$folder/isolated-home"
+          echo no | avdmanager create avd -n test -k 'system-images;android-35;google_apis;x86_64' -p "$ANDROID_AVD_HOME/test.avd" -f
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          test "$(emulator -list-avds | grep -c '^test$')" = 1
+          stage NAMESPACE_CREATE
+          ns="marblex86-${GITHUB_RUN_ID}"
+          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
+          sudo ip netns add "$ns"
+          trap 'sudo ip netns pids "$ns" | xargs -r sudo kill -TERM || true; sudo ip netns del "$ns" || true' EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          stage HOST_NAMESPACE_ROUTE_PASS
+          host_netns="$(readlink /proc/self/ns/net)"
+          test "$(readlink -f /var/run)" = /run
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          cat >"$folder/namespace.sh" <<'NS'
+          set -euo pipefail
+          folder="$RUNNER_TEMP/marble-x86-launch"
+          stage() { printf '%s\n' "$1" >>"$folder/stages.txt"; }
+          test "$(ip -o link show | wc -l)" = 1
+          test "$(ip -o link show | awk -F': ' '{print $2}')" = lo
+          test -z "$(ip -4 route show table main)" && test -z "$(ip -6 route show table main)"
+          test "$(readlink /proc/self/ns/net)" != "$HOST_NETNS"
+          test ! -S /run/systemd/resolve/io.systemd.Resolve
+          test ! -S /run/dbus/system_bus_socket
+          test ! -S /var/run/nscd/socket
+          grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status
+          test "$(id -u)" != 0
+          if ip -4 route get 192.0.2.1 >/dev/null 2>&1; then exit 1; fi
+          if ip -6 route get 2001:db8::1 >/dev/null 2>&1; then exit 1; fi
+          stage INNER_NAMESPACE_NO_UPSTREAM
+          env -u ADB_SERVER_SOCKET adb start-server
+          adb devices >/dev/null
+          emulator -avd test -port 5554 -dns-server 127.0.0.1 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >"$folder/emu.log" 2>&1 &
+          emupid=$!
+          trap 'adb -s emulator-5554 emu kill || true; adb kill-server || true; kill "$emupid" 2>/dev/null || true' EXIT
+          sleep 6
+          kill -0 "$emupid"
+          test "$(readlink /proc/"$emupid"/ns/net)" = "$(readlink /proc/self/ns/net)"
+          stage ISOLATED_QEMU_ALIVE
+          timeout 100 adb -s emulator-5554 wait-for-device
+          timeout 300 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          test "$(adb devices | awk '/^emulator-5554[[:space:]]+device$/{n++} END{print n+0}')" = 1
+          test "$(adb devices | awk 'NR>1 && NF>=2 {n++} END{print n+0}')" = 1
+          test "$(adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          test "$(adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          # Standard disposable Google APIs root only to set restrictive firewall.
+          # No root exploit, app patch, permission override, or user device.
+          adb -s emulator-5554 root || true
+          timeout 45 adb -s emulator-5554 wait-for-device
+          adb -s emulator-5554 shell wm size 720x1280
+          adb -s emulator-5554 shell wm density 320
+          cd "$RUNNER_TEMP/marble-x86-launch-tools"
+          /usr/bin/python3 marble_x86_isolated_launch.py prefetch "$folder"
+          stage DOUBLE_ISOLATION_PREFETCH_PASS
+          # Host may fetch exact authorized private archive only now.
+          timeout 720 bash -c 'until test -f "$RUNNER_TEMP/marble-x86-launch/inputs-ready"; do sleep 2; done'
+          /usr/bin/python3 marble_x86_isolated_launch.py observe "$folder"
+          stage ORIGINAL_OBSERVATION_COMPLETE
+          NS
+          bash -n "$folder/namespace.sh"
+          chmod 700 "$folder/namespace.sh"
+          stage ISOLATED_MOUNT_ENTER
+          sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
+            set -eu
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" USER="$4" PATH="$5" ANDROID_HOME="$6" ANDROID_SDK_ROOT="$6" ANDROID_AVD_HOME="$7/marble-x86-launch/avd" RUNNER_TEMP="$7" HOST_NETNS="$8" ADB_SERVER_SOCKET="tcp:127.0.0.1:5037" ANDROID_SERIAL="emulator-5554" bash "$7/marble-x86-launch/namespace.sh"
+          ' _ "$(id -u)" "$(id -g)" "$folder/isolated-home" "$USER" "$PATH" "$ANDROID_HOME" "$RUNNER_TEMP" "$host_netns" &
+          child=$!
+          stage WAIT_VERIFIED_PREFETCH
+          for i in $(seq 1 250); do
+            kill -0 "$child"
+            if test -s "$folder/prefetch.json"; then break; fi
+            sleep 2
+          done
+          test -s "$folder/prefetch.json"
+          python3 -I - "$folder/prefetch.json" <<'PY'
+          import sys,json
+          d=json.load(open(sys.argv[1]));i=d["isolation"]
+          assert d["status"]=="ISOLATION_VERIFIED_PREFETCH" and not d["original_installed"] and not d["original_launched"]
+          assert i["host_loopback_only"] and i["host_default_routes_empty"] and i["guest_blanket_nonloopback_deny"] and i["guest_dns_port53_deny"] and not i["external_guest_egress"]
+          PY
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          kill -0 "$child"
+          stage PRIVATE_ARCHIVE_STATIC_GATE
+          cd "$RUNNER_TEMP/marble-x86-launch-tools"
+          /usr/bin/python3 marble_x86_isolated_launch.py fetch "$folder"
+          unset APK_READ
+          test -s "$folder/static.json"
+          python3 -I - "$folder/static.json" <<'PY'
+          import sys,json
+          d=json.load(open(sys.argv[1]))
+          assert d["status"]=="STATIC_EXACT_ORIGINAL_MINSDK_PASS" and d["apks"]["com.microdose.balljam.apk"]["min_sdk"]<=35
+          assert d["historical_signature_receipt"]["each_exact_split_historical_v2_v3"] is True
+          assert len(d["apks"])==2 and all(v["signature_default"]["category"]=="PASS" and v["signature_api35"]["category"]=="PASS" and v["signature_api35"]["v3"] is True for v in d["apks"].values())
+          PY
+          kill -0 "$child"
+          touch "$folder/inputs-ready"
+          stage WAIT_ONE_LAUNCH
+          wait "$child"
+          echo PROBE_MARBLE_ISOLATED_LAUNCH_COMPLETE_NOT_GOLD >&3
+      - name: Persist only sanitized metadata and original-focused raw frames privately
+        id: save
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Marble translated launch'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/marble-x86-launch-tools"
+          /usr/bin/python3 marble_x86_isolated_launch.py store "$RUNNER_TEMP/marble-x86-launch"
+      - name: Clean original archive scratch and tools
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/marble-x86-launch" "$RUNNER_TEMP/marble-x86-launch-tools"

@@ -1,0 +1,186 @@
+name: Android API30 synthetic synchronization triage
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/android-api30-sync-tier1.yml'
+permissions:
+  contents: read
+jobs:
+  tier1-synthetic-triage:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Probe synthetic Android synchronization'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      PROBE_SOURCE: c82b5f92651a459f67fbdd58fe6c84e43101dbe1
+    steps:
+      - name: Fetch only pinned synthetic target and triage script
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,sys,urllib.request as http,base64,re
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(v):
+              if not v:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              check(token and re.fullmatch(r'[0-9a-f]{40}',os.environ['PROBE_SOURCE']))
+              d=fetch()
+              check(d['private'] is True and d['visibility']=='private' and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'sync-tier1'
+              folder.mkdir(mode=0o700)
+              for name in ('MainActivity.java','probe.py'):
+                  data=fetch('/contents/android-qa/device/sync-tier1/'+name+'?ref='+os.environ['PROBE_SOURCE'])
+                  raw=base64.b64decode(data['content'])
+                  check(data['encoding']=='base64' and len(raw)<32768 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha'])
+                  (folder/name).write_bytes(raw)
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('FETCH_FAILED')
+          print('PROBE_SCRIPT_PIN_VERIFIED')
+          PY
+      - name: Build self-authored synthetic target and triage two trials
+        id: probe
+        shell: bash
+        run: |
+          set -eu
+          exec 3>&1
+          stage=TOOLS
+          trap 'echo "PROBE_$stage" >&3' ERR
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          folder="$RUNNER_TEMP/sync-tier1"
+          exec >"$folder/boot.log" 2>&1
+          python3 -m py_compile "$folder/probe.py"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          stage=SDK
+          img="system-images;android-30;google_apis;x86_64"
+          sdkmanager --install "$img" emulator "platforms;android-30" "build-tools;34.0.0" | tail -c 320
+          stage=BUILD
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          platform="$ANDROID_HOME/platforms/android-30/android.jar"
+          cd "$folder"
+          mkdir classes dex
+          cat > AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.example.synctier1">
+            <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30"/>
+            <application android:label="Synthetic Sync" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          XML
+          javac -source 8 -target 8 -classpath "$platform" -d classes MainActivity.java
+          jar cf classes.jar -C classes .
+          "$tools/d8" --min-api 30 --lib "$platform" --output dex classes.jar
+          "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml -o unsigned.apk
+          zip -q -j unsigned.apk dex/classes.dex
+          "$tools/zipalign" -f 4 unsigned.apk aligned.apk
+          keytool -genkeypair -keystore synthetic.jks -storepass synthetic -keypass synthetic -alias fixture -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Disposable synthetic test"
+          "$tools/apksigner" sign --ks synthetic.jks --ks-pass pass:synthetic --key-pass pass:synthetic --out synthetic.apk aligned.apk
+          "$tools/apksigner" verify synthetic.apk
+          rm -f synthetic.jks
+          export ANDROID_AVD_HOME="$folder/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          stage=BOOT
+          adb start-server
+          emulator -avd test -port 5554 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >"$folder/emulator.log" 2>&1 &
+          emupid=$!
+          trap 'adb -s emulator-5554 emu kill || true; kill "$emupid" 2>/dev/null || true' EXIT
+          sleep 6
+          kill -0 "$emupid"
+          timeout 100 adb -s emulator-5554 wait-for-device
+          timeout 300 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb -s emulator-5554 shell wm size 720x1280
+          adb -s emulator-5554 shell wm density 320
+          adb -s emulator-5554 shell svc wifi disable
+          adb -s emulator-5554 shell svc data disable
+          sleep 2
+          stage=PROBE
+          python3 -I "$folder/probe.py" "$folder"
+          echo PROBE_CAPABILITY_RECEIPT >&3
+      - name: Persist sanitized two-trial triage or failure receipt privately
+        id: save
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Probe synthetic Android synchronization'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+          FETCH_OUTCOME: ${{ steps.fetch.outcome }}
+          PROBE_OUTCOME: ${{ steps.probe.outcome }}
+        run: |
+          python3 -I - <<'PY'
+          import os,re,sys,json,base64,hashlib,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(v):
+              if not v:raise ValueError()
+          token=os.environ.pop('WRITE_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def request(path='',payload=None):
+              req=http.Request(root+path,data=json.dumps(payload).encode() if payload is not None else None,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          def guard():
+              d=request()
+              check(d['private'] is True and d['visibility']=='private' and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+          try:
+              check(token and os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']==os.environ['GITHUB_TRIGGERING_ACTOR']=='DavideIT' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push')
+              guard()
+              label=os.environ['GITHUB_RUN_ID']+'-1'
+              check(re.fullmatch(r'[0-9]+-1',label))
+              folder=Path(os.environ['RUNNER_TEMP'])/'sync-tier1'
+              path=folder/'capability.json';files={}
+              status='NO_PROBE_RECEIPT'
+              if path.is_file() and not path.is_symlink() and not folder.is_symlink() and path.stat().st_size<65536:
+                  raw=path.read_bytes();doc=json.loads(raw)
+                  check(doc['schema']=='api30-sync-tier1-triage-v1' and doc['original_installs']==doc['phase_admitted']==doc['gold_credit']==0 and doc['app_installs'] in (0,1) and doc['input_injections'] in (0,1,2) and doc['qualified'] is False)
+                  status=doc['status']
+                  check(status in ('SYNTHETIC_TRIAGE_UNQUALIFIED','SYNTHETIC_TRIAGE_FAILED'))
+                  files['capability.json']=raw
+              outcomes={k:os.environ[k.upper()+'_OUTCOME'] for k in ('fetch','probe')}
+              check(all(v in ('success','failure','skipped','cancelled') for v in outcomes.values()))
+              complete=status=='SYNTHETIC_TRIAGE_UNQUALIFIED' and all(v=='success' for v in outcomes.values())
+              index={'schema':'api30-sync-tier1-index-v1','workflow':os.environ['GITHUB_SHA'],'probe_source':os.environ['PROBE_SOURCE'],'status':status,'outcomes':outcomes,'complete_synthetic_triage':complete,'qualified':False,'phase_admitted':0,'gold_credit':0,'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}
+              files['index.json']=json.dumps(index,indent=2).encode()
+              tree=[]
+              for name,b in files.items():
+                  sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
+                  tree.append(dict(path=name,mode='100644',type='blob',sha=sha))
+              guard()
+              tree_sha=request('/git/trees',dict(tree=tree))['sha']
+              commit=request('/git/commits',dict(message='[skip ci] API30 synthetic sync triage '+label,tree=tree_sha,parents=[]))['sha']
+              ref='heads/qa/android-sync-tier1-'+label
+              request('/git/refs',dict(ref='refs/'+ref,sha=commit))
+              check(request('/git/ref/'+ref)['object']['sha']==commit)
+              for item in tree:
+                  result=request('/git/blobs/'+item['sha'])
+                  check(result['encoding']=='base64' and base64.b64decode(result['content'])==files[item['path']])
+              print('PROBE_PRIVATE_STORED')
+              print(status)
+              check(complete)
+          except http.HTTPError as e:sys.exit('STORE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_STORE_OR_TRIAGE_INCOMPLETE')
+          PY
+      - name: Remove runner diagnostic scratch
+        if: always()
+        shell: bash
+        run: |
+          adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/sync-tier1"

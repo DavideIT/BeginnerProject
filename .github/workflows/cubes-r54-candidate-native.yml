@@ -1,0 +1,105 @@
+name: Cubes R54 actual native Android candidate capture
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/cubes-r54-candidate-native.yml]
+permissions:
+  contents: read
+concurrency:
+  group: cubes-r54-candidate-native
+  cancel-in-progress: false
+jobs:
+  cubes-native-candidate:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture exact Cubes R54 isolated native Android candidate'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CUBES_R54_REVIEW_APPROVED: '1'
+    steps:
+      - name: Fetch immutable sanitized draft only
+        id: code
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$CUBES_R54_REVIEW_APPROVED" = 1
+          python3 -I - <<'PY'
+          import os,hashlib,json,re,urllib.request,sys
+          from pathlib import Path
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self,*a):return None
+          op=urllib.request.build_opener(NoRedirect);tok=os.environ.pop('READ_TOKEN','');assert tok
+          repo='https://api.github.com/repos/DavideIT/reskin'
+          def get(path):
+            with op.open(urllib.request.Request(repo+path,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+tok,'User-Agent':'cubes-r54-candidate-qa'}),timeout=90) as r:return r.read()
+          # Root fills immutable private commit and exact draft Git blob SHA1 pins.
+          ref='4051a3596d2005dd69def408c035249427b951a2';pins={"capture_candidate.py":"7eacc27b55552088ab5a333920f4b0378f5b6af1","manifest.json":"99d37dfed0d4b6575528a0631128235d5fb340a9","public_preflight.sh":"16543a2228303b826fafd760e1735f59dcf87168","isolated_capture.sh":"8fca2d815e02bc664163af1a2368f5a9265a0093","Android-preset.cfg":"d78adac17f5c2ab6d52c3277fc8d213523fde3c5","build_android.sh":"325c7c896eb133cab21d179f4d0f7e6a1c15ff9f","fetch_private.py":"9cae7b08b41370e19d6d6c5777d8f8151209c5aa","store_capture.py":"2e2935e67274be9570af967b231b6e3fde45c1f4","reconstruct.py":"3de212a3377c740e8fa1be00b8f7097cc9ccfca7"}
+          assert re.fullmatch('[a-f0-9]{40}',ref) and len(pins)==9
+          out=Path(os.environ['RUNNER_TEMP'])/'cubes-r54-scripts';out.mkdir(mode=0o700)
+          try:
+            with op.open(urllib.request.Request(repo,headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+tok}),timeout=60) as r:d=json.load(r)
+            assert d['private'] is True and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork']
+            for name,digest in pins.items():
+              assert '/' not in name and re.fullmatch('[a-f0-9]{40}',digest)
+              b=get('/contents/Factory3D/Cubes2048/android-r54-capture-draft/'+name+'?ref='+ref)
+              assert len(b)<131072 and hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()==digest
+              (out/name).write_bytes(b)
+          except Exception as e:sys.exit('CUBES_R54_SCRIPT_FETCH_HOLD_'+type(e).__name__)
+          print('CUBES_R54_SCRIPT_PINS_READY')
+          PY
+      - name: Public tooling preflight, before any private material
+        id: public
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/cubes-r54-public";mkdir "$folder" "$folder/config" "$folder/data" "$folder/cache"
+          export XDG_DATA_HOME="$folder/data" XDG_CONFIG_HOME="$folder/config" XDG_CACHE_HOME="$folder/cache"
+          sudo apt-get -qq update > "$folder/apt-public.log" 2>&1
+          sudo apt-get -qq install -y zstd python3-pil patch unzip >> "$folder/apt-public.log" 2>&1
+          bash "$RUNNER_TEMP/cubes-r54-scripts/public_preflight.sh" "$folder"
+      - name: Fetch exact already-retained inputs after preflight
+        id: private
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -f "$RUNNER_TEMP/cubes-r54-public/PUBLIC_TOOLS_PREFLIGHT_PASS"
+          export PUBLIC_TOOLS_PREFLIGHT=PASS
+          /usr/bin/python3 "$RUNNER_TEMP/cubes-r54-scripts/fetch_private.py" "$RUNNER_TEMP/cubes-r54-inputs"
+      - name: Reconstruct and export exact source Android QA candidate
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/cubes-r54-public";scripts="$RUNNER_TEMP/cubes-r54-scripts";out="$RUNNER_TEMP/cubes-r54-output"
+          mkdir "$out"
+          export GODOT="$folder/Godot_v4.8-stable_linux.x86_64" BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" XDG_DATA_HOME="$folder/data" XDG_CONFIG_HOME="$folder/config" XDG_CACHE_HOME="$folder/cache"
+          /usr/bin/python3 "$scripts/reconstruct.py" "$RUNNER_TEMP/cubes-r54-inputs" "$RUNNER_TEMP/cubes-r54-source" > "$out/reconstruct-private.log" 2>&1
+          grep -qx 'R54_SHIPPING_SOURCE_EXACT 109' "$out/reconstruct-private.log"
+          bash "$scripts/build_android.sh" "$RUNNER_TEMP/cubes-r54-source/cubes" "$out"
+      - name: Actual native candidate capture in verified isolated guest
+        id: capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/cubes-r54-scripts/isolated_capture.sh" "$RUNNER_TEMP/cubes-r54-output"
+      - name: Private candidate-only screenshot and review receipt store
+        if: steps.capture.outcome == 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 "$RUNNER_TEMP/cubes-r54-scripts/store_capture.py" "$RUNNER_TEMP/cubes-r54-output"
+      - name: Purge private and public work folders
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/cubes-r54-scripts" "$RUNNER_TEMP/cubes-r54-inputs" "$RUNNER_TEMP/cubes-r54-source" "$RUNNER_TEMP/cubes-r54-output" "$RUNNER_TEMP/cubes-r54-public"

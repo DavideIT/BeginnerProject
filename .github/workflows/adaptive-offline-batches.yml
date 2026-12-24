@@ -1,0 +1,118 @@
+# Inert private draft; synthetic CPU only. No app, original, emulator or SDK.
+name: Adaptive offline CPU synthetic test and benchmark
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/adaptive-offline-batches.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic-batch:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Benchmark adaptive offline CPU batches on synthetic tasks'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch exact reviewed private synthetic test sources
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("READ_TOKEN","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",raw=False):
+              q=http.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with opener.open(q,timeout=60) as h:return h.read() if raw else json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          folder=pathlib.Path(os.environ["RUNNER_TEMP"])/"adaptive-batch-synthetic";folder.mkdir(mode=0o700)
+          ref="6b997d30f421822f535902254ee644e59536c969"
+          pins={"adaptive_offline_batches.py":"d7462adab0c1fc912cd6cb67cd1332fa664c07e0","test_adaptive_offline_batches.py":"2b8f8d38771b89040cc460eeda0dbc6857f99a36"}
+          for name,expected in pins.items():
+              raw=req("/contents/Factory3D/Orbita03/qa/productivity-stack/"+name+"?ref="+ref,True)
+              assert len(raw)<50000 and hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()==expected
+              compile(raw,name,"exec");(folder/name).write_bytes(raw)
+          print("DIAG_SYNTHETIC_CODE_PIN_PASS")
+          PY
+      - name: Execute isolated synthetic tests and bounded benchmark
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -I - <<'PY'
+          import os,pathlib,subprocess,re,json,time,sys,math
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"adaptive-batch-synthetic"
+          out=root/"receipt.json"
+          report={"scope":"synthetic native hashlib throughput only; no original/media/emulator/SSIM/GOLD","source_ref":"6b997d30f421822f535902254ee644e59536c969","source_blobs":{"adaptive_offline_batches.py":"d7462adab0c1fc912cd6cb67cd1332fa664c07e0","test_adaptive_offline_batches.py":"2b8f8d38771b89040cc460eeda0dbc6857f99a36"},"status":"HOLD","test_count":0,"benchmark":None,"gold_credit":0,"python_version":".".join(map(str,sys.version_info[:3]))}
+          env={"PATH":"/usr/bin:/bin","HOME":str(root),"PYTHONNOUSERSITE":"1","OPENBLAS_NUM_THREADS":"1","MKL_NUM_THREADS":"1","OMP_NUM_THREADS":"1"}
+          def call(args,limit):
+              return subprocess.run(["/usr/bin/python3","-B",*args],cwd=root,env=env,capture_output=True,timeout=limit)
+          try:
+              p=call(["test_adaptive_offline_batches.py"],60)
+              report["test_exit"]=p.returncode
+              txt=(p.stdout+p.stderr).decode(errors="replace")
+              matches=re.findall(r"(?m)^Ran (\d+) tests? in [0-9.]+s$",txt)
+              report["test_count"]=int(matches[0]) if len(matches)==1 else 0
+              report["test_pass"]=p.returncode==0 and report["test_count"]==8 and re.search(r"(?m)^OK$",txt) is not None
+              if not report["test_pass"]:raise RuntimeError("SYNTHETIC_TEST_HOLD")
+              p=call(["test_adaptive_offline_batches.py","--benchmark"],90)
+              report["benchmark_exit"]=p.returncode
+              if p.returncode!=0:raise RuntimeError("SYNTHETIC_BENCHMARK_HOLD")
+              r=json.loads(p.stdout)
+              prof=r["profile"]
+              assert r["tasks_per_run"]==48 and r["results_identical"] is True and r["gold_credit"]==0 and re.fullmatch(r"[a-f0-9]{64}",r["results_sha256"])
+              assert prof["task_count"]==prof["unique_invocations"]==48 and 1<=prof["selected_workers"]<=prof["worker_cap"]<=4 and prof["peak_active"]<=prof["worker_cap"] and prof["gold_credit"]==0 and prof["timing_includes_calibration"] is True
+              assert all(isinstance(r[k],(int,float)) and math.isfinite(r[k]) and r[k]>0 for k in ("serial_seconds","adaptive_including_calibration_seconds","speed_ratio_serial_over_adaptive"))
+              assert abs(r["serial_seconds"]/r["adaptive_including_calibration_seconds"]-r["speed_ratio_serial_over_adaptive"])<1e-8
+              # Strictly synthetic metadata; no stdout/stderr or arbitrary extra keys persisted.
+              keys=("task_count","unique_invocations","selected_workers","worker_cap","peak_active","probe_task_id","probe_seconds","rss_probe_delta_bytes","worker_memory_floor_bytes","estimated_worker_bytes","reserve_bytes","cpu_affinity_cgroup_limit","available_memory_bytes","timing_includes_calibration")
+              safe={k:prof[k] for k in keys}
+              calibration=[]
+              for x in prof["calibration"]:
+                  assert 1<=x["workers"]<=4 and all(re.fullmatch(r"synthetic-\d{2}",k) for k in x["sample_ids"]) and len(set(x["sample_ids"]))==len(x["sample_ids"]) and x["sample_cost"]>0 and math.isfinite(x["seconds"]) and x["seconds"]>0 and math.isfinite(x["seconds_per_cost"]) and x["seconds_per_cost"]>0
+                  calibration.append({k:x[k] for k in ("workers","sample_ids","sample_cost","seconds","seconds_per_cost")})
+              safe["calibration"]=calibration
+              report["benchmark"]={k:r[k] for k in ("tasks_per_run","serial_seconds","adaptive_including_calibration_seconds","speed_ratio_serial_over_adaptive","results_sha256","results_identical")}
+              report["benchmark"]["profile"]=safe
+              report["status"]="SYNTHETIC_TEST_BENCHMARK_PASS"
+          except Exception as e:
+              report["failure"]=str(e) if isinstance(e,RuntimeError) and re.fullmatch(r"[A-Z0-9_]{1,80}",str(e)) else "SYNTHETIC_VALIDATION_HOLD"
+          finally:out.write_text(json.dumps(report,sort_keys=True))
+          print("DIAG_SYNTHETIC_BATCH_"+("PASS" if report["status"]=="SYNTHETIC_TEST_BENCHMARK_PASS" else "HOLD"))
+          if report["status"]!="SYNTHETIC_TEST_BENCHMARK_PASS":raise SystemExit(1)
+          PY
+      - name: Store immutable private synthetic receipt only
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,base64,urllib.request as http,pathlib,re
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("WRITE_TOKEN","");assert token
+          root="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",method="GET",payload=None):
+              b=None if payload is None else json.dumps(payload).encode()
+              q=http.Request(root+path,data=b,method=method,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with opener.open(q,timeout=60) as h:return json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          p=pathlib.Path(os.environ["RUNNER_TEMP"])/"adaptive-batch-synthetic/receipt.json"
+          data=p.read_bytes() if p.is_file() else json.dumps({"scope":"synthetic offline CPU only","status":"HOLD_BEFORE_SYNTHETIC_RUN","gold_credit":0}).encode()
+          assert len(data)<24000 and json.loads(data)["gold_credit"]==0
+          data_map={"receipt.json":data,"index.json":json.dumps({"scope":"synthetic offline CPU only","sha256":{"receipt.json":hashlib.sha256(data).hexdigest()},"gold_credit":0},sort_keys=True).encode()}
+          entries=[]
+          for name,b in data_map.items():
+              sha=req("/git/blobs","POST",{"content":base64.b64encode(b).decode(),"encoding":"base64"})["sha"]
+              assert sha==hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()
+              assert base64.b64decode(req("/git/blobs/"+sha)["content"])==b
+              entries.append({"path":name,"mode":"100644","type":"blob","sha":sha})
+          tree=req("/git/trees","POST",{"tree":entries})["sha"]
+          commit=req("/git/commits","POST",{"message":"[skip ci] Synthetic offline CPU calibration receipt","tree":tree,"parents":[]})["sha"]
+          label=os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"];assert re.fullmatch(r"\d+-1",label)
+          ref="heads/qa/adaptive-offline-batch-"+label
+          req("/git/refs","POST",{"ref":"refs/"+ref,"sha":commit})
+          assert req("/git/ref/"+ref)["object"]["sha"]==commit
+          print("DIAG_SYNTHETIC_PRIVATE_RECEIPT_STORED")
+          PY

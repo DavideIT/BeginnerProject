@@ -1,0 +1,133 @@
+name: Word Explorer current source PLAY native guide geometry QA
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/word-explorer-guide-native-r1-20261225.yml'
+permissions:
+  contents: read
+jobs:
+  word-guide-native:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test pinned Word Explorer source guide geometry'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      WORD_GUIDE_NATIVE_REVIEW_APPROVED: '1'
+      DRAFT_REF: 0cef2bd3f432f7ee5d587d47dde375a8902f99b6
+      BASE_REF: f2aa7b92b4b746b8d2b664c35fc1deb6e533a7df
+    steps:
+      - name: Public pinned Godot editor and native tools before private data
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/word-guide-native";mkdir "$f" "$f/config" "$f/data" "$f/cache"
+          cd "$f"
+          python3 -c 'import sys; assert sys.version_info >= (3,11)'
+          test "$(df --output=avail -k "$RUNNER_TEMP" | tail -1)" -gt 2097152
+          curl -fsSL --retry 3 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o engine.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip' | sha256sum -c
+          unzip -q engine.zip
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          ./godot --version
+          test "$(locale -a | grep -ic '^en_US\.\(utf8\|utf-8\)$')" -ge 1
+          echo WORD_GUIDE_NATIVE_PUBLIC_TOOLS_PASS
+      - name: Fetch immutable sanitized candidate patch and exact current code
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("READ_TOKEN","");root="https://api.github.com/repos/DavideIT/reskin"
+          def get(path=""):
+              q=http.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json"})
+              with http.build_opener(NoRedirect).open(q,timeout=60) as r:return json.load(r)
+          def fetch(path,ref,expect,dest):
+              q=get("/contents/"+path+"?ref="+ref);b=base64.b64decode(q["content"])
+              assert q["encoding"]=="base64" and q["sha"]==expect and len(b)<100000 and hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()==expect
+              dest.write_bytes(b)
+          try:
+              d=get()
+              assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"]
+              folder=Path(os.environ["RUNNER_TEMP"])/"word-guide-native";p=folder/"project";p.mkdir()
+              for name,want in [("candidate.patch","58f93b19ed5ced056e785747f2561894e6c42de4"),("materialize_glove.py","c315e466814656ea4ce70a9ace602dcb48e298ed"),("materialize_l1_test_fixture.py","3d565d4aeeeadc753f4be4315eed94bebb437051"),("guide_geometry_scene_qa.gd","1f941e8170b99c5cd81d6c87a0c5fbc3a45157de"),("custody_native.py","07858ecddf226619b572360c019f858f8fd5e957")]:
+                  fetch("android-qa/replica-registry/word-explorer-guide-native-r1-20261225/"+name,os.environ["DRAFT_REF"],want,folder/name)
+              for name,want in [("animation.gd","1d29103174987c7cce75404e8a15a21282690fad"),("rendering.gd","3da245d31f267c54446e50764cb17cbe965b7976"),("main.gd","018cc96d4535f32a26b62a5c756a5428f9cd6288"),("logic.gd","e5fcc7dba1ae9f4a7f68f2507d2d2998c9b3aabe"),("input_router.gd","db96720492f75129468fe6eb483f11fac3105943"),("persistence.gd","14c4dff5d291cb807714f678133252e71f9aa88a"),("project.godot","5b8b41c7fa2c786ac186c01430dddcab07307ec2"),("main.tscn","1f176fe0c98b10835bf2d043292fe58ea34a6ee5"),("config.gd","34294b836151a0080ac750899ff6f3a9f5704c3f"),("touch_qa.gd","08f3d917226c56e48136aa0e51b5f8e8db2f2a6f")]:
+                  fetch("android-qa/wordsearch/"+name,os.environ["BASE_REF"],want,p/name)
+          except Exception as e:raise SystemExit("WORD_GUIDE_NATIVE_SCRIPT_HOLD_"+type(e).__name__)
+          PY
+      - name: Apply exact patch and syntax gate before raw local fixture
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/word-guide-native";p="$f/project"
+          (cd "$p" && patch --batch --forward --fuzz=0 -p1 < "$f/candidate.patch")
+          cp "$f/guide_geometry_scene_qa.gd" "$p/"
+          python3 -m py_compile "$f/"*.py
+          "$f/godot" --headless --path "$p" --check-only --script res://guide_geometry_scene_qa.gd >"$f/parse-private.log" 2>&1
+          printf 'READY\n' > "$f/public-preflight.ok"
+          echo WORD_GUIDE_NATIVE_EXACT_PATCH_AND_SYNTAX_PASS
+      - name: Private exact 22-part authorized source archive
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/word-guide-native"
+          python3 -I "$f/custody_native.py" fetch "$f"
+      - name: Source exact L1 fixture, actual native main scene and spatial pose test
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/word-guide-native";p="$f/project"
+          python3 "$f/materialize_l1_test_fixture.py" "$f/archive.xapk" "$p" >"$f/materialize-private.log" 2>&1
+          export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 XDG_DATA_HOME="$f/data" XDG_CONFIG_HOME="$f/config" XDG_CACHE_HOME="$f/cache"
+          set +e
+          timeout 240 "$f/godot" --headless --audio-driver Dummy --path "$p" --language en --script res://guide_geometry_scene_qa.gd -- --play >"$f/native-private.log" 2>&1
+          rc=$?
+          set -e
+          python3 - "$f/native-private.log" "$f/report.json" "$rc" <<'PY'
+          import json,sys,hashlib
+          from pathlib import Path
+          log,out=map(Path,sys.argv[1:3]);rc=int(sys.argv[3]);native=None
+          data=log.read_text(errors="replace")
+          for line in data.splitlines():
+              if line.startswith("{"):
+                  try:q=json.loads(line)
+                  except ValueError:continue
+                  if isinstance(q,dict) and set(q)=={"checks","failures","actual_touch_events","source_glove_size","sampled_play_angles","source_timing_admitted","actual_android_pairs","gold_credit"}:native=q
+          ok=rc==0 and native is not None and native["checks"]==16 and native["failures"]==0 and native["actual_touch_events"]==4 and native["source_glove_size"]==[173,208] and native["source_timing_admitted"] is False and native["actual_android_pairs"]==0 and native["gold_credit"]==0
+          known=["actual source native L1 intro","exact original source glove loaded","other source hand retained","actual pre-JOY state","actual screen touch yields JOY to PLAY","prior post-JOY eligibility and phase reset unchanged","prior held-out physical pose model","source pose and original glove geometry","actual draw parameters use correct source glove","PLAY geometry changes with physical guide progress, no logical mutation","Missing or wrong source PLAY glove texture"]
+          failures=[k for k in known if "ERROR: "+k in data]
+          result={"schema":"word-explorer-current-guide-native-qa-v1","status":"COMPLETE" if ok else "HOLD","original_sha256":"5a803b7b35ec497f3065a98d620f2937db2686f9d0e9ef8b822d08f5032c1151","candidate_source":"f2aa7b92b4b746b8d2b664c35fc1deb6e533a7df","patch_pin": "58f93b19ed5ced056e785747f2561894e6c42de4","source_glove_sha256":"7e801c610e8de061a07a8c90bd14f334906fc8810dbdb5f24f539771c13eb464","native":native,"exit_code":rc,"safe_assertion_failures":failures,"native_log_sha256":hashlib.sha256(log.read_bytes()).hexdigest(),"source_timing_admitted":False,"android_ssim":None,"gold_credit":0}
+          out.write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
+          if not ok:sys.exit(1)
+          PY
+          echo WORD_GUIDE_NATIVE_REAL_L1_GEOMETRY_QA_PASS
+      - name: Save only sanitized native receipt to verified private repo
+        if: always() && !cancelled()
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/word-guide-native"
+          test -f "$f/custody_native.py"
+          python3 -I "$f/custody_native.py" store "$f"
+      - name: Purge private working material
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/word-guide-native"

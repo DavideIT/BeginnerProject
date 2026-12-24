@@ -1,0 +1,179 @@
+name: Word Search catalog structure (private QA only)
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/wordsearch-catalog-schema.yml'
+permissions:
+  contents: read
+jobs:
+  word-catalog-schema:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Audit Word Search catalog schemas'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      ARCHIVE_SOURCE: f2aa7b92b4b746b8d2b664c35fc1deb6e533a7df
+      AUDIT_SOURCE: 06d870de6d97d7c5c15cca0729e510bb0592346e
+      REVIEW_SOURCE: 2e1b38fec6e469d3a6506994da982ddfbce94179
+      ORIGINAL_SOURCE: 28a163baf3a03b4a425470662757994933381bc8
+    steps:
+      - name: Fetch and verify the exact archived data-only inputs
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib,json,os,pathlib,re,sys,urllib.request as http
+          from concurrent.futures import ThreadPoolExecutor
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          pkg='in.playsimple.wordsearch'
+          archive='archive/android/2026-12-20/'
+          source=os.environ['ARCHIVE_SOURCE']
+          audit=os.environ['AUDIT_SOURCE']
+          review=os.environ['REVIEW_SOURCE']
+          original=os.environ['ORIGINAL_SOURCE']
+          def get(path='',ref=None,raw=True):
+              url=root+path if ref is None else root+'/contents/'+path+'?ref='+ref
+              req=http.Request(url,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'})
+              with http.build_opener(NoRedirect).open(req,timeout=90) as r:return r.read()
+          def digest(raw):return hashlib.sha256(raw).hexdigest()
+          def guard():
+              d=json.loads(get(raw=False))
+              require(d['private'] is True and d['visibility']=='private' and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+          def main():
+              require(token and all(re.fullmatch(r'[0-9a-f]{40}',x) for x in (source,audit,review,original)))
+              require(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT' and os.environ['GITHUB_TRIGGERING_ACTOR']=='DavideIT' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push')
+              guard()
+              src=pathlib.Path(os.environ['RUNNER_TEMP'])/'word-schema-input'
+              src.mkdir(mode=0o700)
+              (src/pkg).mkdir(mode=0o700)
+              for n in ('wordsearch_catalog_schema.py','test_wordsearch_catalog_schema.py'):
+                  (src/n).write_bytes(get('android-qa/device/'+n,audit))
+              raw=get('android-qa/device/wordsearch-archived-review.json',review)
+              R=json.loads(raw)
+              require(R['original']['commit']==original and R['frames']['A/000.png']['state']=='entry_uncommitted' and R['frames']['A/000.png']['board_verified_visual'] is True)
+              (src/'anchor-review.json').write_bytes(raw)
+              raw=get('index.json',original)
+              I=json.loads(raw)
+              (src/'anchor-index.json').write_bytes(raw)
+              png=get('A/000.png',original)
+              require(digest(png)==I['sha256']['A/000.png']==R['frames']['A/000.png']['sha256']=='0b6d1423948d536b7c98e97bfa4e3aaa7b1e74b4cdf190e3f3775c562d87b126')
+              (src/'anchor.png').write_bytes(png)
+              raw=get(archive+pkg+'.json',source)
+              index=json.loads(raw)
+              require(index['package']==pkg and index['version']=='1.298.0' and str(index['code'])=='298' and index['bytes']==138221692 and index['sha256']=='5a803b7b35ec497f3065a98d620f2937db2686f9d0e9ef8b822d08f5032c1151' and len(index['parts'])==22)
+              (src/(pkg+'.json')).write_bytes(raw)
+              def part(i):
+                  p=index['parts'][i]
+                  require(p['file']=='%03d.part'%i and 0<p['bytes']<=6291456)
+                  data=get(archive+pkg+'/'+p['file'],source)
+                  require(len(data)==p['bytes'] and digest(data)==p['sha256'])
+                  (src/pkg/p['file']).write_bytes(data)
+              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(22)))
+              guard()
+          try:main()
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_FETCH_FAILED')
+          print('PROBE_SCHEMA_INPUT_VERIFIED')
+          PY
+      - name: Bounded structural schema audit (no emulator)
+        id: audit
+        shell: bash
+        run: |
+          set -eu
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/word-schema.log" 2>&1
+          src="$RUNNER_TEMP/word-schema-input"
+          sudo apt-get -qq update
+          sudo apt-get install -y python3-msgpack
+          cd "$src"
+          phase=GUARD_TEST
+          /usr/bin/python3 -m py_compile wordsearch_catalog_schema.py
+          /usr/bin/python3 -m unittest test_wordsearch_catalog_schema
+          echo PROBE_SCHEMA_GUARD_TEST_PASS >&3
+          phase=SCHEMA
+          /usr/bin/python3 wordsearch_catalog_schema.py --archive-root "$src" --archive-index "$src/in.playsimple.wordsearch.json" --anchor-review "$src/anchor-review.json" --anchor-index "$src/anchor-index.json" --anchor-png "$src/anchor.png" --output "$src/schema-report.json"
+          echo PROBE_SCHEMA_COMPLETE >&3
+      - name: Preserve only private structural report or failure receipt
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Audit Word Search catalog schemas'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          FETCH_OUTCOME: ${{ steps.fetch.outcome }}
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,re,sys,json,base64,urllib.request as http,hashlib
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(ok):
+              if not ok:raise ValueError()
+          def digest(b):return hashlib.sha256(b).hexdigest()
+          def main(token):
+              check(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT' and os.environ['GITHUB_TRIGGERING_ACTOR']=='DavideIT' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push')
+              label='-'.join(os.environ[k] for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT'))
+              check(re.fullmatch('[0-9]+-1',label))
+              root='https://api.github.com/repos/DavideIT/reskin'
+              opener=http.build_opener(NoRedirect)
+              def request(path='',payload=None):
+                  data=json.dumps(payload).encode() if payload is not None else None
+                  req=http.Request(root+path,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
+                  with opener.open(req,timeout=60) as r:return json.load(r)
+              def guard():
+                  d=request()
+                  check(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+                  return d['id']
+              repo=guard()
+              src=Path(os.environ['RUNNER_TEMP'])/'word-schema-input'
+              check(not src.is_symlink())
+              files={}
+              outcomes={k.lower():os.environ.get(k+'_OUTCOME','unknown') for k in ('FETCH','AUDIT')}
+              check(all(v in ('success','failure','cancelled','skipped','unknown') for v in outcomes.values()))
+              complete=all(v=='success' for v in outcomes.values())
+              if complete:
+                  p=src/'schema-report.json'
+                  check(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<4194304)
+                  raw=p.read_bytes()
+                  report=json.loads(raw)
+                  check(report['schema']=='wordsearch-catalog-structural-qa-v1' and report['package']=='in.playsimple.wordsearch' and report['version']=='1.298.0' and report['gold_credit']==0 and report['certified_paths']==0)
+                  check(len(report['files'])==152)
+                  check(all(x['family'] in ('msgpack','daily','dictionary','country_config') for x in report['files']))
+                  files['schema-report.json']=raw
+              receipt={'workflow':os.environ['GITHUB_SHA'],'archive_source':os.environ['ARCHIVE_SOURCE'],'audit_source':os.environ['AUDIT_SOURCE'],'review_source':os.environ['REVIEW_SOURCE'],'original_source':os.environ['ORIGINAL_SOURCE'],'scope':'Raw archive data-only internal schema counts and fingerprints; no game content release or emulator','status':'COMPLETE_STRUCTURE_ONLY' if complete else 'FAILED','step_outcomes':outcomes,'certified_paths':0,'gold_credit':0,'sha256':{k:digest(v) for k,v in files.items()}}
+              files['index.json']=json.dumps(receipt,indent=2).encode()
+              tree=[]
+              for path,b in files.items():
+                  sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
+                  tree.append(dict(path=path,mode='100644',type='blob',sha=sha))
+              check(guard()==repo)
+              tree_sha=request('/git/trees',dict(tree=tree))['sha']
+              commit=request('/git/commits',dict(message='[skip ci] Word Search structure-only catalog QA '+label,tree=tree_sha,parents=[]))['sha']
+              ref='heads/qa/word-schema-'+label
+              request('/git/refs',dict(ref='refs/'+ref,sha=commit))
+              check(request('/git/ref/'+ref)['object']['sha']==commit)
+              for item in tree:
+                  result=request('/git/blobs/'+item['sha'])
+                  check(result['encoding']=='base64' and base64.b64decode(result['content'])==files[item['path']])
+              print('PROBE_PRIVATE_STORED')
+              print('PROBE_SCHEMA_RECEIPT_COMPLETE' if complete else 'PROBE_FAILURE_RECEIPT')
+              check(complete)
+          token=os.environ.pop('CAPTURE_WRITE','')
+          if not token:sys.exit('MISSING')
+          try:main(token)
+          except http.HTTPError as e:sys.exit('STORE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_STORE_OR_SCHEMA_INCOMPLETE')
+          PY
+      - name: Remove private runner inputs
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/word-schema-input"
+          rm -f "$RUNNER_TEMP/word-schema.log"

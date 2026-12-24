@@ -1,4 +1,4 @@
-name: Block Out actual source HUD and source-supported GLES original
+name: Block Out guarded initial consent and exact candidate capture only
 on:
   push:
     branches:
@@ -9,12 +9,12 @@ permissions:
   contents: read
 jobs:
   blockout-native:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Qualify Block Out authentic HUD and source supported GLES30 original launch'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Block Out after explicitly approved exact initial consent modal'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      PRIVATE_SOURCE: 4a293e5cc9a8127dcbd1ab21b19a748c93d27dde
+      PRIVATE_SOURCE: d39ba8cceb10c24c1f802ed780de94af0addeb0a
     steps:
       - name: Gate exact system Python renderer dependencies before private inputs
         shell: bash
@@ -56,10 +56,10 @@ jobs:
               require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
               folder=Path(os.environ['RUNNER_TEMP'])/'blockout-native-tools'
               folder.mkdir(mode=0o700)
-              ref=os.environ['PRIVATE_SOURCE'];require(ref=='4a293e5cc9a8127dcbd1ab21b19a748c93d27dde')
-              prefix='android-qa/block-out/qa/android-visual-hud-draft-20261225/'
-              cfg=json.loads(checked(prefix+'FILES.json','3c14d44751055c5785fa2adae45b7987e573b632',ref))
-              require(len(cfg['files'])==44)
+              ref=os.environ['PRIVATE_SOURCE'];require(ref=='d39ba8cceb10c24c1f802ed780de94af0addeb0a')
+              prefix='android-qa/block-out/qa/android-consent-capture-only-20261225/'
+              cfg=json.loads(checked(prefix+'FILES.json','1997e492502c10defd37479af551eccf8821b1da',ref))
+              require(len(cfg['files'])==3)
               for path,sha in cfg['files'].items():
                   require(re.fullmatch(r'(?:project/|source-tools/)?[a-zA-Z0-9_.-]+',path) and '..' not in path and re.fullmatch(r'[a-f0-9]{40}',sha))
                   raw=checked(prefix+path,sha,ref);out=folder/path;out.parent.mkdir(exist_ok=True,mode=0o700);out.write_bytes(raw)
@@ -70,7 +70,6 @@ jobs:
               # Shared wrapper exact pin is installed here after independent readback.
               (folder/'supervisor'/'live_guest_supervisor.sh').write_bytes(checked('Factory3D/AndroidQA/live-guest-supervisor/live_guest_supervisor.sh','bfde3a929d6ef1bdc7a6747783552921ae44309a','1722e7f075ec94b3045b0fd5fee898e2392ebbe9'))
               (folder/'supervisor'/'verify_live.py').write_bytes(checked('Factory3D/AndroidQA/live-guest-supervisor/verify_live.py','f89a02f607498cf859efa0a6cf1e8463444027b6','1722e7f075ec94b3045b0fd5fee898e2392ebbe9'))
-              (folder/'supervisor'/'store_candidate_apk.py').write_bytes(checked('Factory3D/AndroidQA/derived-apk-store-helper/store_candidate_apk.py','e4297b285d3d923358d2b2c3a41f4772a9be893c','6e48a78823c6a82949a928991be9849266851175'))
           except http.HTTPError as e:sys.exit('BLOCKOUT_PRIVATE_HTTP_'+str(e.code))
           except Exception:sys.exit('BLOCKOUT_PRIVATE_SCRIPT_FETCH_FAILED')
           print('BLOCKOUT_PRIVATE_TOOLS_PINNED')
@@ -95,7 +94,7 @@ jobs:
           bash "$tools/supervisor/live_guest_supervisor.sh" start "$probe" "$tools/probe-2d" "$tools/supervisor" swangle 30 858950b13e0dc0eaf0360548627b3cd37bba4abc 2D --required-abi arm64-v8a --required-abi x86_64
           bash "$tools/supervisor/live_guest_supervisor.sh" check "$probe"
           cp "$probe/admission.json" "$folder/admission.json"
-      - name: Reassemble pinned authorized original only after live 2D admission
+      - name: Reassemble exact original and already signed archived candidate after live 2D admission
         id: fetch
         env:
           READ_TOKEN: ${{ secrets.APK_READ }}
@@ -105,15 +104,7 @@ jobs:
           tools="$RUNNER_TEMP/blockout-native-tools"; probe="$RUNNER_TEMP/blockout-native-probe"; folder="$RUNNER_TEMP/blockout-native"
           bash "$tools/supervisor/live_guest_supervisor.sh" check "$probe"
           python3 "$tools/android_capture.py" fetch "$folder"
-      - name: Rebuild source-authored native art, export and sign candidate
-        id: export
-        shell: bash
-        run: |
-          set -euo pipefail
-          tools="$RUNNER_TEMP/blockout-native-tools"; probe="$RUNNER_TEMP/blockout-native-probe"; folder="$RUNNER_TEMP/blockout-native"
-          bash "$tools/supervisor/live_guest_supervisor.sh" check "$probe"
-          bash "$tools/runner_export.sh" "$folder" "$tools"
-      - name: Capture actual original bounded readiness and candidate source-art settled L1
+      - name: Capture original exact approved consent only then bounded readiness and exact archived candidate
         id: capture
         shell: bash
         run: |
@@ -131,20 +122,9 @@ jobs:
             if [ -f "$probe/$name" ]; then cp "$probe/$name" "$folder/$name"; fi
           done
           if [ -d "$probe" ]; then bash "$tools/supervisor/live_guest_supervisor.sh" stop "$probe"; fi
-      - name: Preserve exact generated signed native candidate APK in private CAS
-        id: apk_archive
-        if: always() && steps.export.outcome == 'success' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Qualify Block Out authentic HUD and source supported GLES30 original launch'
-        env:
-          CAPTURE_WRITE: ${{ secrets.APK_READ }}
-          CANDIDATE_APK_STORE_APPROVED: '1'
-        shell: bash
-        run: |
-          set -euo pipefail
-          folder="$RUNNER_TEMP/blockout-native"; tools="$RUNNER_TEMP/blockout-native-tools"
-          /usr/bin/python3 "$tools/supervisor/store_candidate_apk.py" "$folder/candidate.apk" "$folder/export-receipt.json" "$ANDROID_HOME/build-tools/35.0.0" "$folder/candidate-apk-archive-receipt.json"
       - name: Persist fresh frames or HOLD metadata privately
         id: save
-        if: always() && steps.scripts.outcome == 'success' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Qualify Block Out authentic HUD and source supported GLES30 original launch'
+        if: always() && steps.scripts.outcome == 'success' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Block Out after explicitly approved exact initial consent modal'
         env:
           WRITE_TOKEN: ${{ secrets.APK_READ }}
         shell: bash

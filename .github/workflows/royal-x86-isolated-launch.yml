@@ -1,4 +1,4 @@
-name: Royal translated original isolated launch only
+name: Royal translated original one additional diagnostic launch
 on:
   push:
     branches:
@@ -9,12 +9,12 @@ permissions:
   contents: read
 jobs:
   royal-original-launch:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Royal translated launch with exact modern signer'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose one additional isolated Royal translated launch'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      SCRIPT_PIN: eaf57fe7c3ba5b507e5bf57e33b9a99da776aac4
+      SCRIPT_PIN: c6a25e558df3d7eb3c4e8f7eda53964c795f0d42
     steps:
       - name: Fetch pinned scripts only, no original archive
         id: scripts
@@ -42,8 +42,8 @@ jobs:
               folder=Path(os.environ['RUNNER_TEMP'])/'royal-x86-launch-tools'
               folder.mkdir(mode=0o700)
               rows=[
-                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/royal-launch-draft/royal_x86_isolated_launch.py','royal_x86_isolated_launch.py','6d0548ad73ad18d52402dcd721c67e22964cf160'),
-                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/royal-launch-draft/test_royal_x86_foreground.py','test_royal_x86_foreground.py','526384870c14372211ac273f1899ff513bda0a7a')]
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/royal-launch-draft/royal_x86_isolated_launch.py','royal_x86_isolated_launch.py','99ef9b6dc8bc019ba3374151abcc19bd359094b5'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/royal-launch-draft/test_royal_x86_foreground.py','test_royal_x86_foreground.py','f10f84ea7ca65366b845b391489639e3785b6c77')]
               for ref,path,name,blob in rows:
                   require(re.fullmatch(r'[0-9a-f]{40}',ref))
                   data=fetch('/contents/'+path+'?ref='+ref)
@@ -202,7 +202,7 @@ jobs:
           d=json.load(open(sys.argv[1]))
           assert d['tool_hashes_verified'] is True and d["status"]=="STATIC_EXACT_ORIGINAL_MINSDK_PASS" and d["apks"]["com.dreamgames.royalmatch.apk"]["min_sdk"]==24
           assert d["historical_signature_receipt"]["each_exact_split_historical_v3"] is True
-          assert len(d["apks"])==3 and all(v["signature_default"]["category"]=="PASS" and v["signature_api30"]["category"]=="PASS" and v["signature_api30"]["v3"] is True for v in d["apks"].values())
+          assert len(d["apks"])==3 and all(v["signature_default"]["category"]=="PASS" and v["signature_api30"]["category"]=="PASS" and v["signature_api30"]["v3"] is True and v["prior_exact_output_matches"] for v in d["apks"].values())
           PY
           kill -0 "$child"
           touch "$folder/inputs-ready"
@@ -211,7 +211,7 @@ jobs:
           echo PROBE_ROYAL_ISOLATED_LAUNCH_COMPLETE_NOT_GOLD >&3
       - name: Persist only sanitized metadata and original-focused raw frames privately
         id: save
-        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Royal translated launch with exact modern signer'
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose one additional isolated Royal translated launch'
         env:
           CAPTURE_WRITE: ${{ secrets.APK_READ }}
         shell: bash

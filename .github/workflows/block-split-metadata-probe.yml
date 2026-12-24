@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   block-split-metadata-probe:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Probe exact Block original split package identity without guest'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Probe exact Block original split identity after parser separator fix'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -28,7 +28,7 @@ jobs:
               with opener.open(q,timeout=60) as h:return h.read()
           d=json.loads(req());assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and not d['fork']
           pins=[
-            ('android-qa/device/active-five/block-arm-retry/block_split_metadata_probe.py','1a47466fc92804578641a09b72a187e60c5b22cb','6b840b649ffdc5253cd8722797b56e832a902824','block-split-metadata-probe.py'),
+            ('android-qa/device/active-five/block-arm-retry/block_split_metadata_probe.py','b2b689b1e77d76ebaac3c362cd88afacf7321c6c','be231a210fe9cadc07c1604ac6097e2f3a512030','block-split-metadata-probe.py'),
             ('android-qa/device/active-five/block-arm-retry/block_original_foreground_transition.py','50f2bf1a387fc13d7226f994f6e1ff204946d088','5f461c6b49428a5970630c92d2941fc1e5c571e0','block-original-guard.py'),
             ('android-qa/device/wave18/candy-saga-launch-draft/candy_saga_x86_isolated_launch.py','fedf8e20f50d5aeb4c951a01b478d1ab3ae392f9','ace6fd4b88f30e4565a9c78ede05388a8a9ed13d','candy-sdk-parser.py'),
             ('android-qa/device/wave18/candy-saga-launch-draft/test_candy_saga_x86_foreground.py','fedf8e20f50d5aeb4c951a01b478d1ab3ae392f9','c9fbe33530e7a3d797ab903fa32c79e2fd2c4f99','candy-sdk-tests.py')]
@@ -53,7 +53,7 @@ jobs:
         run: |
           /usr/bin/python3 "$RUNNER_TEMP/block-split-metadata-probe.py" probe
       - name: Store immutable private manifest metadata receipt
-        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Probe exact Block original split package identity without guest'
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Probe exact Block original split identity after parser separator fix'
         env:
           APK_READ: ${{ secrets.APK_READ }}
         run: |

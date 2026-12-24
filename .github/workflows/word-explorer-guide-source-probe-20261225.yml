@@ -1,0 +1,101 @@
+name: Word Explorer exact original guide timing metadata probe
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/word-explorer-guide-source-probe-20261225.yml'
+permissions:
+  contents: read
+jobs:
+  word-guide-source:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Read pinned Word Explorer guide timing metadata'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      WORD_GUIDE_SOURCE_REVIEW_APPROVED: '1'
+      DRAFT_REF: 680327d03277cbccf2493bc0cee0e00dcab5a41b
+    steps:
+      - name: Public tools preflight before private input
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir "$RUNNER_TEMP/word-guide-source"
+          python3 -c 'import sys; assert sys.version_info >= (3,11)'
+          test "$(df --output=avail -k "$RUNNER_TEMP" | tail -1)" -gt 1048576
+          echo WORD_GUIDE_SOURCE_PREFLIGHT_PASS
+      - name: Fetch immutable sanitized source scanner only
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("READ_TOKEN","")
+          root="https://api.github.com/repos/DavideIT/reskin"
+          def get(path=""):
+              q=http.Request(root+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json"})
+              with http.build_opener(NoRedirect).open(q,timeout=60) as r:return json.load(r)
+          try:
+              d=get()
+              assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"]
+              folder=Path(os.environ["RUNNER_TEMP"])/"word-guide-source"
+              for name,expected in [("scan_guide_timing.py","c07f1e3c33b32607557417fef714fe28bed4131d"),("test_scanner.py","92026dcfaa86ce6273b22813486ce7ff8fd547c8"),("custody.py","aade252223427d78697b9546757d351f055c9ea2")]:
+                  q=get("/contents/android-qa/replica-registry/word-explorer-guide-source-probe-20261225/"+name+"?ref="+os.environ["DRAFT_REF"])
+                  b=base64.b64decode(q["content"])
+                  assert q["encoding"]=="base64" and q["sha"]==expected and len(b)<100000 and hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()==expected
+                  (folder/name).write_bytes(b)
+          except Exception as e:raise SystemExit("WORD_GUIDE_SOURCE_SCRIPT_HOLD_"+type(e).__name__)
+          PY
+      - name: Gate metadata scanner with synthetic-only fixtures
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/word-guide-source"
+          python3 -m py_compile ./*.py
+          python3 -m unittest -q test_scanner.py
+          printf 'READY\n' > public-preflight.ok
+          echo WORD_GUIDE_SOURCE_SCANNER_PINNED
+      - name: Private exact 22-part authorized source archive
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/word-guide-source"
+          python3 -I "$f/custody.py" fetch "$f"
+      - name: Bounded source-only guide animation metadata scan, no app execution
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/word-guide-source"
+          if ! timeout 600 python3 -I "$f/scan_guide_timing.py" "$f/archive.xapk" "$f/report.json" >"$f/scan-private.log" 2>&1; then
+              echo WORD_GUIDE_SOURCE_SCANNER_HOLD
+              exit 1
+          fi
+          echo WORD_GUIDE_SOURCE_SCANNER_READY
+      - name: Save only sanitized metadata to verified private repo
+        if: always() && !cancelled()
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          f="$RUNNER_TEMP/word-guide-source"
+          test -f "$f/custody.py"
+          python3 -I "$f/custody.py" store "$f"
+      - name: Purge private working material
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/word-guide-source"

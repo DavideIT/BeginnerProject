@@ -1,4 +1,4 @@
-name: Bounded ARM64 candidate replay
+name: Repair archived ARM64 candidate
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -7,7 +7,7 @@ permissions: {}
 concurrency: block-arm64-bounded
 jobs:
   build-arm:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture archived original references'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify ARM64 recovery tracks'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -15,58 +15,81 @@ jobs:
       commit: ${{ steps.publish.outputs.commit }}
       digest: ${{ steps.publish.outputs.digest }}
     steps:
-      - name: Fetch and verify exact private source
+      - name: Fetch immutable private repair scripts
         env:
           APK_READ: ${{ secrets.APK_READ }}
         run: |
           set -eu
           umask 077
-          mkdir -p "$RUNNER_TEMP/block"
+          mkdir -p "$RUNNER_TEMP/block/failure"
           cd "$RUNNER_TEMP/block"
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry/transport.py?ref=64bb2ff757be9f54013fb3df0f2724b3a45dc35a' -o transport.py
-          for name in identity.py quarantine.py; do
-            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry/$name?ref=0b88446c498f0566e4adc8fb061948f4b64221f6" -o "$name"
+          base='https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry'
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
+          for name in read_quarantine.py repair_manifest.py identity.py verify_repaired.py test_repair_manifest.py publish_repaired.py; do
+            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/$name?ref=e4a7fcc07fe7a20871b7c3d7717221ac4032f3e7" -o "$name"
           done
-          python3 -m py_compile transport.py identity.py quarantine.py
-          python3 transport.py source "$PWD"
-      - name: Build ARM64-only package
+      - name: Check repair code and test structural fixture
         shell: bash
         run: |
           set -eu
           cd "$RUNNER_TEMP/block"
           exec 3>&1
-          phase=TOOLS
+          trap 'echo PROBE_REPAIR_FIXTURE >&3' ERR
+          exec >private-unit.log 2>&1
+          python3 -m py_compile transport.py read_quarantine.py repair_manifest.py identity.py verify_repaired.py test_repair_manifest.py publish_repaired.py
+          python3 -m unittest -v test_repair_manifest
+          echo DIAG_REPAIR_FIXTURE_PASS >&3
+      - name: Recover immutable quarantined package
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/block"
+          python3 read_quarantine.py quarantined.apk
+      - name: Repair exact AXML, align and re-sign candidate
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/block"
+          exec 3>&1
+          phase=REPAIR
           trap 'echo "PROBE_$phase" >&3' ERR
-          exec >private-build.log 2>&1
-          curl -fsSL --retry 3 https://raw.githubusercontent.com/DavideIT/BeginnerProject/cf2bca86e2f1567d5ec0feab86b3548b54681bc2/lab/export.sh -o export.sh
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('export.sh');s=p.read_text()
-          for old,new in (('architectures/arm64-v8a=false','architectures/arm64-v8a=true'),('architectures/x86_64=true','architectures/x86_64=false'),('lib/x86_64/','lib/arm64-v8a/')):
-              assert s.count(old)==1
-              s=s.replace(old,new)
-          p.write_text(s)
-          PY
-          phase=EXPORT
-          bash export.sh project "$PWD/test.apk"
-          phase=IDENTITY
+          exec >private-repair.log 2>&1
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
-          mkdir -p failure
+          set +e
+          python3 repair_manifest.py quarantined.apk unsigned.apk failure/repair.json > repair.diag 2>&1
+          rc=$?
+          set -e
+          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' repair.diag >&3 || true
+          test "$rc" = 0
+          phase=ALIGN
+          "$tools/zipalign" -f -P 16 4 unsigned.apk aligned.apk
+          phase=SIGN
+          keytool -genkeypair -keystore "$PWD/qa.keystore" -storepass android -alias qa -keypass android -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Android Debug,O=Android,C=US'
+          "$tools/apksigner" sign --ks qa.keystore --ks-pass pass:android --ks-key-alias qa --key-pass pass:android --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --out test.apk aligned.apk
+          phase=IDENTITY
           set +e
           python3 identity.py test.apk "$tools" failure/receipt.json > identity.diag 2>&1
           rc=$?
           set -e
           grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' identity.diag >&3 || true
           test "$rc" = 0
-      - name: Preserve exact APK in private archive
+          phase=PAYLOAD
+          set +e
+          python3 verify_repaired.py test.apk failure/repair.json failure/receipt.json > payload.diag 2>&1
+          rc=$?
+          set -e
+          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' payload.diag >&3 || true
+          test "$rc" = 0
+      - name: Preserve exact repaired APK and its private receipts
         id: publish
         env:
           APK_READ: ${{ secrets.APK_READ }}
         run: |
           set -eu
           cd "$RUNNER_TEMP/block"
-          python3 transport.py store-apk test.apk
-      - name: Preserve build failure receipt privately
+          python3 publish_repaired.py test.apk failure/repair.json failure/receipt.json
+      - name: Preserve failed repair receipt privately
         if: failure()
         env:
           APK_READ: ${{ secrets.APK_READ }}
@@ -76,18 +99,16 @@ jobs:
           test -f transport.py
           mkdir -p failure
           if [ ! -f failure/receipt.json ]; then
-            printf '%s\n' '{"status":"failed","phase":"build","source":"eb6f47a05a60412d9a58e412bbc90173a3f4cf16","certified_paths":0}' > failure/receipt.json
+            printf '%s\n' '{"status":"failed","phase":"repair-or-sign","source":"eb6f47a05a60412d9a58e412bbc90173a3f4cf16","certified_paths":0}' > failure/receipt.json
           fi
+          printf '%s\n' '{"status":"failed","phase":"repair-job","certified_paths":0}' > failure/job-status.json
           python3 transport.py store-result failure
-          if [ -s test.apk ] && python3 -c 'import json;d=json.load(open("failure/receipt.json"));assert d.get("status")=="failed" and d.get("apk_sha256")'; then
-            python3 quarantine.py test.apk failure/receipt.json
-          fi
       - name: Remove disposable private files
         if: always()
         run: rm -rf "$RUNNER_TEMP/block"
   replay-arm:
     needs: build-arm
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture archived original references'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify ARM64 recovery tracks'
     environment: android-lab
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 24
@@ -102,9 +123,9 @@ jobs:
           umask 077
           mkdir -p "$RUNNER_TEMP/block/results"
           cd "$RUNNER_TEMP/block"
-          for name in transport.py replay.py; do
-            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry/$name?ref=64bb2ff757be9f54013fb3df0f2724b3a45dc35a" -o "$name"
-          done
+          base='https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry'
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/replay.py?ref=e4a7fcc07fe7a20871b7c3d7717221ac4032f3e7" -o replay.py
           python3 -m py_compile transport.py replay.py
           python3 transport.py read-apk test.apk "$APK_COMMIT" "$APK_DIGEST"
           python3 transport.py reference "$PWD"

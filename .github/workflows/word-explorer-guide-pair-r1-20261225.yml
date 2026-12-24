@@ -1,0 +1,200 @@
+name: Word Explorer actual L1 guide paired Android attempt
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/word-explorer-guide-pair-r1-20261225.yml'
+permissions:
+  contents: read
+jobs:
+  word-guide-pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Attempt Word Explorer exact source guide Android pair with live 2D admission'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      WORD_BUILD_SOURCE: 4db3037ccb4cc8349f7dd2b698e25c34e015956a
+      WORD_PAIR_APPROVED: '1'
+      WORD_GUIDE_NATIVE_REVIEW_APPROVED: '1'
+      WORD_PRELOCK_PLAN_SHA: 9d1265f3d2283210c23a39e2f872ccbdf807fcb245748434defa7fb1e3f6b298
+      CANDIDATE_APK_STORE_APPROVED: '1'
+    steps:
+      - name: Gate exact system Python renderer dependencies before private assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update > "$RUNNER_TEMP/word-pair-apt.log" 2>&1
+          sudo apt-get -qq install -y python3-pil python3-numpy python3-scipy tesseract-ocr acl unzip >> "$RUNNER_TEMP/word-pair-apt.log" 2>&1
+          /usr/bin/python3 -c 'from PIL import Image; import numpy; print("SYSTEM_PILLOW_NUMPY_READY", Image.__version__)'
+          command -v tesseract >/dev/null
+      - name: Fetch immutable sanitized generic preflight tools only
+        id: scripts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('READ_TOKEN','');root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          def checked(path,sha,ref):
+              d=fetch('/contents/'+path+'?ref='+ref);raw=base64.b64decode(d['content'])
+              assert d['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==d['sha']==sha
+              return raw
+          try:
+              d=fetch();assert d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork']
+              f=Path(os.environ['RUNNER_TEMP'])/'word-pair-tools';f.mkdir(mode=0o700)
+              for dirname,source_path,source_ref,pins in [
+                ('upstream','Factory3D/AndroidQA/shared-render-preflight/','858950b13e0dc0eaf0360548627b3cd37bba4abc',{"capture_probe.py":"51e910eb12e245a4ff9a25f3adf1d35e76bef089","probe.gd":"e3703885bc3863576fa3175c37accc218e664b93","public_tools.sh":"825242f81ce0e9e08844a08c3103f29ecae2b1d5","isolated_probe.sh":"4b62d78d1e925d99f9fefd3f033e1f9b834154de","build_probe.sh":"1e6a2628c8998963515e649e108f0473b73b599e","build_synthetic.py":"7850a12a5fe7c94549d6a01555a505b7e51bd58d","shader_log_classifier.py":"9d66b0193798b2483acf54d7c915274b957817e7"}),
+                ('supervisor','android-qa/replica-registry/visual-baseline-20261224/android-capture-v4/','3e7b539637c0bf42036aa3de5e67fda7e078c599',{"capture_admission.py":"68d2caf3691dd8e280bda39decd0a70759a2ee2c","probe_2d_adapter.py":"906b41642fe130bc32347dab27004d64609b6ce4","android_capture_gate.py":"73ad4312ddd4f33aaad6f3a7ac753da9a9ffe61b"})]:
+                  target=f/dirname;target.mkdir(mode=0o700)
+                  for name,sha in pins.items():(target/name).write_bytes(checked(source_path+name,sha,source_ref))
+              for path,sha,ref,dest in [
+                ('Factory3D/AndroidQA/live-guest-supervisor/live_guest_supervisor.sh','bfde3a929d6ef1bdc7a6747783552921ae44309a','1722e7f075ec94b3045b0fd5fee898e2392ebbe9','supervisor/live_guest_supervisor.sh'),
+                ('Factory3D/AndroidQA/live-guest-supervisor/verify_live.py','f89a02f607498cf859efa0a6cf1e8463444027b6','1722e7f075ec94b3045b0fd5fee898e2392ebbe9','supervisor/verify_live.py'),
+                ('Factory3D/AndroidQA/live-guest-supervisor/compose_typed_prefix.py','3352f10f77f7e1a2e1dc159c550fe57c3dd50723','2b99cddab9e9f9f1204cf92786dbbecadd9326b5','supervisor/compose_typed_prefix.py'),
+                ('android-qa/replica-registry/visual-baseline-20261224/visual_regression.py','f2565488873b464e14450f7cfb6c1547a262898b','3e7b539637c0bf42036aa3de5e67fda7e078c599','visual_regression.py'),
+                ('android-qa/block-out/qa/android-visual-draft-20261224/runner_preflight.sh','7e3996bd9fcf3c44bd53860c97c2e64e9d4b28a1','ede939cfcb909e85a0b142003b0250441462bc51','runner_preflight.sh')]:
+                  (f/dest).write_bytes(checked(path,sha,ref))
+          except http.HTTPError as e:sys.exit('WORD_PAIR_GENERIC_HTTP_'+str(e.code))
+          except Exception:sys.exit('WORD_PAIR_GENERIC_PINS_HOLD')
+          print('WORD_GENERIC_PUBLIC_ONLY_TOOLS_PINNED')
+          PY
+      - name: Qualify tools and independently build public synthetic 2D probe
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          f="$RUNNER_TEMP/word-pair"; t="$RUNNER_TEMP/word-pair-tools"; p="$RUNNER_TEMP/word-pair-probe"
+          mkdir -m 700 "$f" "$p"
+          bash "$t/runner_preflight.sh" "$f"
+          python3 "$t/supervisor/probe_2d_adapter.py" --source-dir "$t/upstream" --source-commit 858950b13e0dc0eaf0360548627b3cd37bba4abc --out "$t/probe-2d"
+          export GODOT="$f/tools/godot" JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}" XDG_DATA_HOME="$f/home/data" XDG_CONFIG_HOME="$p/config" BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          bash "$t/probe-2d/build_probe.sh" "$p"
+      - name: Admit exact live Android boot with actual 2D GPU and framebuffer swatches
+        id: admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/word-pair-tools"; p="$RUNNER_TEMP/word-pair-probe"; f="$RUNNER_TEMP/word-pair"
+          bash "$t/supervisor/live_guest_supervisor.sh" start "$p" "$t/probe-2d" "$t/supervisor" swangle 30 858950b13e0dc0eaf0360548627b3cd37bba4abc 2D --required-abi armeabi-v7a --required-abi x86_64
+          bash "$t/supervisor/live_guest_supervisor.sh" check "$p"
+          cp "$p/admission.json" "$f/admission.json"
+          cp "$p/renderer_admission_receipt.json" "$f/renderer_admission_receipt.json"
+      - name: Fetch Word exact private code and original only after same-live 2D admission
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/word-pair-tools"; p="$RUNNER_TEMP/word-pair-probe"; f="$RUNNER_TEMP/word-pair"
+          bash "$t/supervisor/live_guest_supervisor.sh" check "$p"
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          root='https://api.github.com/repos/DavideIT/reskin';token=os.environ['READ_TOKEN']
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          def checked(path,sha,ref):
+              d=fetch('/contents/'+path+'?ref='+ref);raw=base64.b64decode(d['content'])
+              assert d['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==d['sha']==sha
+              return raw
+          try:
+              d=fetch();assert d['private'] is True and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork']
+              t=Path(os.environ['RUNNER_TEMP'])/'word-pair-tools';f=Path(os.environ['RUNNER_TEMP'])/'word-pair';p=f/'project';p.mkdir(mode=0o700)
+              for path,sha,ref,dest in [("android-qa/replica-registry/word-explorer-guide-pair-r1-20261225/materialize_visual_fixture.py","8601febed2482636c4837d401b4391cf639fab29","4db3037ccb4cc8349f7dd2b698e25c34e015956a","materialize_visual_fixture.py"),("android-qa/replica-registry/word-explorer-guide-pair-r1-20261225/build_only_guard.py","05e1380a66cb68cfe16f0d79fe9652a80bb619bd","4db3037ccb4cc8349f7dd2b698e25c34e015956a","build_only_guard.py"),("android-qa/replica-registry/word-explorer-guide-pair-r1-20261225/runner_export.sh","a293feec0cfc373e8595781f65005c9ffce46b46","4db3037ccb4cc8349f7dd2b698e25c34e015956a","runner_export.sh"),("android-qa/replica-registry/word-explorer-guide-pair-r1-20261225/GuideClock.java","82e743be23ddf471ec14a9a8497556bbda197232","4db3037ccb4cc8349f7dd2b698e25c34e015956a","GuideClock.java"),("android-qa/replica-registry/word-explorer-guide-pair-r1-20261225/build_clock.sh","4dadc4a027af11e61c643da5b957a86d39a49d44","4db3037ccb4cc8349f7dd2b698e25c34e015956a","build_clock.sh"),("android-qa/replica-registry/word-explorer-guide-pair-r1-20261225/prepare_original_splits.py","04341fa2ec5bb6208279a9f86701ed90aa0c02eb","4db3037ccb4cc8349f7dd2b698e25c34e015956a","prepare_original_splits.py"),("android-qa/replica-registry/word-explorer-guide-pair-r1-20261225/official_job_identity.py","15ad54e6528697887a04537b6357fc9afd359b20","4db3037ccb4cc8349f7dd2b698e25c34e015956a","official_job_identity.py"),("android-qa/replica-registry/word-explorer-guide-pair-r1-20261225/pair_capture.py","171af1235bed894d724aedb2bf25ef136288fa96","4db3037ccb4cc8349f7dd2b698e25c34e015956a","pair_capture.py"),("android-qa/replica-registry/word-explorer-guide-pair-r1-20261225/private_pair_store.py","a1aefb897d2e37f2712eb379c9fd260358ab969a","4db3037ccb4cc8349f7dd2b698e25c34e015956a","private_pair_store.py"),("android-qa/replica-registry/word-explorer-guide-native-r1-20261225/candidate.patch","58f93b19ed5ced056e785747f2561894e6c42de4","0cef2bd3f432f7ee5d587d47dde375a8902f99b6","candidate.patch"),("android-qa/replica-registry/word-explorer-guide-native-r1-20261225/materialize_glove.py","c315e466814656ea4ce70a9ace602dcb48e298ed","0cef2bd3f432f7ee5d587d47dde375a8902f99b6","materialize_glove.py"),("android-qa/replica-registry/word-explorer-guide-native-r1-20261225/materialize_l1_test_fixture.py","3d565d4aeeeadc753f4be4315eed94bebb437051","0cef2bd3f432f7ee5d587d47dde375a8902f99b6","materialize_l1_test_fixture.py"),("android-qa/replica-registry/word-explorer-guide-native-r1-20261225/guide_geometry_scene_qa.gd","1f941e8170b99c5cd81d6c87a0c5fbc3a45157de","0cef2bd3f432f7ee5d587d47dde375a8902f99b6","guide_geometry_scene_qa.gd"),("android-qa/replica-registry/word-explorer-guide-native-r1-20261225/custody_native.py","a975ec958e2959201bf0bd54f748485eb85723fe","ef09f9a18727a356cee8c498c8fbc91bfe416343","custody_native.py"),("android-qa/replica-registry/word-explorer-guide-native-r1-20261225/test_native_custody.py","3742db4335942f0358b228acfd44ec408e72fc62","ef09f9a18727a356cee8c498c8fbc91bfe416343","test_native_custody.py"),("android-qa/device/wordsearch_phase_observation.py","3448322fff13ad51bf85081644dd3306b37bde47","c9fc164befe6bcd9bae89a99c2cb6b2711695bd9","wordsearch_phase_observation.py"),("android-qa/device/wordsearch_original_capture.py","e3e6ed290f66cd3fb16e304a6ab7024a91b87b42","d42f54eaeea517f05435e26aecf9fad88b37f1f3","wordsearch_original_capture.py"),("android-qa/device/first_move.py","258b77927a08364087f7551d4c0e7194a5bf9084","bb132b761bfdec10754cd3f12c1b92d7b1f3d56a","first_move.py"),("android-qa/wordsearch/qa/word_consent_ocr_r49.py","a46e5303205ec3726954ad54a40c2b8904eb2df1","7a5757703c9abe13d3b78e863501925de8ba5d6d","word_consent_ocr_r49.py"),("android-qa/wordsearch/qa/phase-probe-r52/phase_features.py","9f9152ccbdaddd8647eff1478c21dbe469aa5303","11e6f08ab1a5943a71e5c7daa3909262b97802c4","phase_features.py"),("android-qa/replica-registry/word-phase-interval-20261224/phase_interval.py","0055cb10c72b01b6b7b17aea54408d11585b4e9d","4d8f33d65ad2ed8094e9a467e09eb39853eead36","phase_interval.py"),("android-qa/wordsearch/qa/coverage-expansion-r55/terminal_guards.py","ae9326691a5ef25434e1154ad2766d1a69c7ec70","845327359572e80ee947d985206f43c15c7c83ed","terminal_guards.py"),("android-qa/device/active-five/block-arm-retry/repair_manifest.py","58ecce59a79395501567c5454cad348573583b59","905da19b228aac36e7bf31e93eb101f4d0021190","repair_manifest.py"),("android-qa/device/godot_presign_exact_x86_core.py","09b5a781b0d6984db1e9bbcd3807c46a86322d87","98c58a22738b53236de1b4f8944eba6f80efecfd","presign_core.py"),("Factory3D/AndroidQA/derived-apk-store-helper/store_candidate_apk.py","e4297b285d3d923358d2b2c3a41f4772a9be893c","6e48a78823c6a82949a928991be9849266851175","store_candidate_apk.py"),("android-qa/replica-registry/visual-baseline-20261224/android-capture-v4/word-explorer-independent-prelock-plan.json","768e1efd6d48bd217c3483034955f52d33751aff","221c62e7a69cdeda05bb2a436cac4c55c3fa2428","prelock-plan.json")]:
+                  target=f/dest if dest=="prelock-plan.json" else t/dest
+                  target.write_bytes(checked(path,sha,ref))
+              for name,want in [("animation.gd","1d29103174987c7cce75404e8a15a21282690fad"),("rendering.gd","3da245d31f267c54446e50764cb17cbe965b7976"),("main.gd","018cc96d4535f32a26b62a5c756a5428f9cd6288"),("logic.gd","e5fcc7dba1ae9f4a7f68f2507d2d2998c9b3aabe"),("input_router.gd","db96720492f75129468fe6eb483f11fac3105943"),("persistence.gd","14c4dff5d291cb807714f678133252e71f9aa88a"),("project.godot","5b8b41c7fa2c786ac186c01430dddcab07307ec2"),("main.tscn","1f176fe0c98b10835bf2d043292fe58ea34a6ee5"),("config.gd","34294b836151a0080ac750899ff6f3a9f5704c3f"),("touch_qa.gd","08f3d917226c56e48136aa0e51b5f8e8db2f2a6f")]:
+                  (p/name).write_bytes(checked('android-qa/wordsearch/'+name,want,'f2aa7b92b4b746b8d2b664c35fc1deb6e533a7df'))
+          except http.HTTPError as e:sys.exit('WORD_PAIR_PRIVATE_HTTP_'+str(e.code))
+          except Exception:sys.exit('WORD_PAIR_PRIVATE_PINS_HOLD')
+          print('WORD_PAIR_PRIVATE_SOURCE_PINS_READY')
+          PY
+          cp "$t/upstream/shader_log_classifier.py" "$t/"
+          printf 'READY\n' > "$f/public-preflight.ok"
+          /usr/bin/python3 "$t/custody_native.py" fetch "$f"
+          /usr/bin/python3 "$t/prepare_original_splits.py" "$f/archive.xapk" "$f"
+          (cd "$t" && python3 -m unittest -q test_native_custody.py)
+          python3 "$t/official_job_identity.py" "$f/job_identity.json"
+          bash "$t/build_clock.sh" "$f" "$t"
+      - name: Fresh actual source L1 native regression, export and first sign exact candidate
+        id: export
+        shell: bash
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/word-pair-tools"; p="$RUNNER_TEMP/word-pair-probe"; f="$RUNNER_TEMP/word-pair"
+          bash "$t/supervisor/live_guest_supervisor.sh" check "$p"
+          bash "$t/runner_export.sh" "$f" "$t"
+      - name: Persist generated signed candidate privately, reverify complete bytes
+        id: archive
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          f="$RUNNER_TEMP/word-pair"; t="$RUNNER_TEMP/word-pair-tools"
+          /usr/bin/python3 "$t/store_candidate_apk.py" "$f/candidate.apk" "$f/apk_receipt.json" "$ANDROID_HOME/build-tools/35.0.0" "$f/candidate_archive_receipt.json"
+          rm -rf "$f/archive.xapk" "$f/project" "$f/home" "$f/native-test-data" "$f/native-test-config" "$f/native-test-cache" "$f/unsigned.apk" "$f/corrected-unsigned.apk" "$f/corrected-aligned.apk" "$f/synthetic-signed.apk"
+      - name: Original exact installed L1, real gesture and bounded raw post-JOY capture
+        id: original
+        shell: bash
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/word-pair-tools"; p="$RUNNER_TEMP/word-pair-probe"; f="$RUNNER_TEMP/word-pair"
+          bash "$t/supervisor/live_guest_supervisor.sh" run "$p" "$t/pair_capture.py" "$f" original "$t/supervisor" "$t/supervisor/compose_typed_prefix.py"
+      - name: Lock actual original exact PNG and phase privately before any candidate observation
+        id: lock
+        if: always() && steps.archive.outcome == 'success'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          f="$RUNNER_TEMP/word-pair";t="$RUNNER_TEMP/word-pair-tools"
+          /usr/bin/python3 "$t/private_pair_store.py" lock "$f"
+      - name: Candidate exact installed APK, same independently fixed L1 gesture and timed slot
+        id: candidate
+        if: steps.lock.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/word-pair-tools";p="$RUNNER_TEMP/word-pair-probe";f="$RUNNER_TEMP/word-pair"
+          bash "$t/supervisor/live_guest_supervisor.sh" run "$p" "$t/pair_capture.py" "$f" candidate "$t/supervisor" "$t/supervisor/compose_typed_prefix.py"
+      - name: Stop exact owned live guest and preserve admission receipt
+        if: always() && steps.scripts.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/word-pair-tools";p="$RUNNER_TEMP/word-pair-probe";f="$RUNNER_TEMP/word-pair"
+          mkdir -p "$f"
+          for name in admission.json renderer_admission_receipt.json;do if [ -f "$p/$name" ];then cp "$p/$name" "$f/$name";fi;done
+          if [ -d "$p" ];then bash "$t/supervisor/live_guest_supervisor.sh" stop "$p";fi
+      - name: Preserve actual screenshots, typed observations and phase HOLD or pending review privately
+        id: save
+        if: always() && steps.lock.outcome == 'success'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          f="$RUNNER_TEMP/word-pair";t="$RUNNER_TEMP/word-pair-tools"
+          /usr/bin/python3 "$t/private_pair_store.py" final "$f"
+      - name: Purge private working input and temporary generated bytes
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/word-pair" "$RUNNER_TEMP/word-pair-tools" "$RUNNER_TEMP/word-pair-probe"

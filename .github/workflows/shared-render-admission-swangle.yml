@@ -17,7 +17,7 @@ jobs:
     env:
       PREFLIGHT_API: '30'
       PREFLIGHT_GPU: swangle
-      PREFLIGHT_CODE_COMMIT: 430cd87ef972825f66780278bd154276dab67919
+      PREFLIGHT_CODE_COMMIT: 858950b13e0dc0eaf0360548627b3cd37bba4abc
     steps:
       - name: Fetch immutable sanitized generic preflight tools only
         id: code
@@ -36,8 +36,8 @@ jobs:
           repo='https://api.github.com/repos/DavideIT/reskin'
           def get(path):
             with op.open(urllib.request.Request(repo+path,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+tok,'User-Agent':'public-synthetic-renderer-admission'}),timeout=90) as r:return r.read()
-          ref=os.environ['PREFLIGHT_CODE_COMMIT'];pins={"store_receipt.py":"94e2059007ada43ac9e63d4e0dc2125c17f22234","probe.gd":"e3703885bc3863576fa3175c37accc218e664b93","build_synthetic.py":"7850a12a5fe7c94549d6a01555a505b7e51bd58d","public_tools.sh":"825242f81ce0e9e08844a08c3103f29ecae2b1d5","build_probe.sh":"1e6a2628c8998963515e649e108f0473b73b599e","isolated_probe.sh":"4b62d78d1e925d99f9fefd3f033e1f9b834154de","capture_probe.py":"8265feab03d066411585398261163d3419c274df"}
-          assert re.fullmatch('[a-f0-9]{40}',ref) and len(pins)==7
+          ref=os.environ['PREFLIGHT_CODE_COMMIT'];pins={"store_receipt.py":"94e2059007ada43ac9e63d4e0dc2125c17f22234","probe.gd":"e3703885bc3863576fa3175c37accc218e664b93","build_synthetic.py":"7850a12a5fe7c94549d6a01555a505b7e51bd58d","public_tools.sh":"825242f81ce0e9e08844a08c3103f29ecae2b1d5","build_probe.sh":"1e6a2628c8998963515e649e108f0473b73b599e","isolated_probe.sh":"4b62d78d1e925d99f9fefd3f033e1f9b834154de","capture_probe.py":"51e910eb12e245a4ff9a25f3adf1d35e76bef089","shader_log_classifier.py":"9d66b0193798b2483acf54d7c915274b957817e7"}
+          assert re.fullmatch('[a-f0-9]{40}',ref) and len(pins)==8
           out=Path(os.environ['RUNNER_TEMP'])/'renderer-admission-scripts';out.mkdir(mode=0o700)
           try:
             with op.open(urllib.request.Request(repo,headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+tok}),timeout=60) as r:d=json.load(r)

@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   associations-original-bounded:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Associations original reference'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Pixel linked-shot solver'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -54,7 +54,7 @@ jobs:
               (dst/'probe.py').write_bytes(data)
               (dst/'gate.py').write_bytes(get('android-qa/gate.py'))
               adapter='android-qa/associations-native-diagnostic-20261224/state-gate/original_guarded.py'
-              (dst/'original_guarded.py').write_bytes(get(adapter,'9788b5c41dd6ec61f5fe328e5f83e714f46ecaa4'))
+              (dst/'original_guarded.py').write_bytes(get(adapter,'da779f9117c53b106960c6130c9f1843c52757bf'))
               images=dst/'reference';images.mkdir()
               ir='9153d0d8b9d8a631defee1ec1a0f30d395db1f87'
               pins=json.loads(get('index.json',ir))['sha256']
@@ -227,6 +227,14 @@ jobs:
           import replay as r
           from original_guarded import run
           ok=run(Path('sessions'),Path(sys.argv[1])/'reference',r)
+          import json
+          receipt=json.loads(Path('sessions/health.json').read_text())
+          for tag in ('A','B'):
+              s=receipt['sessions'][tag]
+              for name,g in s.get('gate_stages',{}).items():
+                  print('DIAG_'+tag+'_GATE_'+name.upper()+'_'+g['outcome']+'_'+str(g.get('poll_elapsed_ms',0))+'MS')
+              if s.get('modal_review_required'):print('DIAG_'+tag+'_SYSTEM_MODAL_REVIEW_REQUIRED')
+              if s.get('system_notification_denied'):print('DIAG_'+tag+'_SYSTEM_NOTIFICATION_DENIED')
           print('DIAG_ASSOC_ORIGINAL_PAIR_PASS' if ok else 'DIAG_ASSOC_ORIGINAL_PAIR_HOLD')
           PY
           grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3
@@ -235,7 +243,7 @@ jobs:
         env:
           CAPTURE_WRITE: ${{ secrets.APK_READ }}
           SLOT: ${{ matrix.slot }}
-          COUNT: '13'
+          COUNT: '17'
         run: |
           /usr/bin/python3 -I - <<'PY'
           import os,re,sys,json,base64,urllib.request as http,hashlib
@@ -284,7 +292,7 @@ jobs:
               check(source.is_file() and not source.is_symlink() and source.stat().st_size<16384)
               info=json.loads(source.read_text());check(info['scope']=='original-only' and info['package']=='com.hitappsgames.wordsolitaire')
               files['source.json']=source.read_bytes()
-              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':info['source'],'scope':'Original only state-guarded tutorial; no candidate or SSIM','installed_bytes_verified':info['installed_bytes_verified'],'certified_paths':0,'states':{'000':'launch_observed','001':'initial_1','002':'initial_2','003':'immediate','004':'after_1','005':'after_2','006-011':'optional guarded stock receipts','012':'restart_observed'},'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':info['source'],'scope':'Original only state-guarded tutorial; no candidate or SSIM','installed_bytes_verified':info['installed_bytes_verified'],'certified_paths':0,'states':{'000':'launch_observed','001':'initial_1','002':'initial_2','003':'immediate','004':'after_1','005':'after_2','006-011':'optional guarded stock receipts','012':'restart_observed','013':'system_modal_first','014':'system_modal_repeat','015':'last_unrecognized','016':'restart_immediate'},'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']

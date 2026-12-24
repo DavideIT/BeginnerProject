@@ -24,7 +24,7 @@ jobs:
           root="https://api.github.com/repos/DavideIT/reskin"
           source="84a6897b8ef1185a996e6d3a4a434f5053a5188a"
           subset="9632027f7f2e39a3de7534ad5d50be7de712d848"
-          harness="94491ab5c2d429f193d83d26da00b22ab09b7a42"
+          harness="b7e91f19886f180866618526e444ddd5618eb08e"
           token=os.environ.pop("READ_TOKEN","")
           class NoRedirect(http.HTTPRedirectHandler):
               def redirect_request(self,*a):return None
@@ -56,6 +56,7 @@ jobs:
                   pathlib.Path(n).write_bytes(get("android-qa/pixel/"+n,harness))
               rb=get("qa-report.json","55c2fd9c09a69c5095b2cdc710e703d77f9a3b9a");need(blob(rb)=="61ed9cb015dc4965c5439a27769b19d9a5b1df62");pathlib.Path("old-report.json").write_bytes(rb)
               pathlib.Path("qa_subset_batch.py").write_bytes(get("android-qa/pixel/qa_subset_batch.py",harness))
+              sb=get("qa-report.json","qa/pixel-interleaved-51590594319-1");need(blob(sb)=="6bf577f20d91f5c31bddc1d4c6ca0c29a2b99472");pathlib.Path("saved-l1-report.json").write_bytes(sb)
               guard()
           except Exception:sys.exit("PROBE_PIXEL_QA_FETCH_FAILED")
           print("DIAG_PIXEL_QA_SOURCE_VERIFIED")
@@ -70,7 +71,7 @@ jobs:
             exit 1
           fi
           set +e
-          python3 qa_interleaved_batch.py --preflight > preflight.log 2>&1
+          python3 qa_interleaved_batch.py --preflight project saved-l1-report.json > preflight.log 2>&1
           rc=$?
           set -e
           grep -E '^(DIAG|PROBE)_PIXEL_MODEL_[A-Z0-9_]{1,70}$' preflight.log || true
@@ -82,6 +83,7 @@ jobs:
             exit 1
           fi
           grep -qx DIAG_PIXEL_MODEL_SYNTHETIC_PASS preflight.log
+          grep -qx DIAG_PIXEL_MODEL_SAVED_CONTROL_1_PASS preflight.log
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
           echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
           unzip -qo engine.zip

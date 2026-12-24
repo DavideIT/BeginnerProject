@@ -9,12 +9,12 @@ permissions:
   contents: read
 jobs:
   marble-original-launch:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Marble translated launch'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Marble translated launch R2 corrected static'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      SCRIPT_PIN: b1f2389758f80a04db57f341584045083de7a18d
+      SCRIPT_PIN: 1698b550db910648ab5162998c84eb1bc041e4b4
     steps:
       - name: Fetch pinned scripts only, no original archive
         id: scripts
@@ -42,8 +42,8 @@ jobs:
               folder=Path(os.environ['RUNNER_TEMP'])/'marble-x86-launch-tools'
               folder.mkdir(mode=0o700)
               rows=[
-                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/marble-launch-draft/marble_x86_isolated_launch.py','marble_x86_isolated_launch.py','085ce50adc3665a90293b62e29f0942d8a8c8903'),
-                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/marble-launch-draft/test_marble_x86_foreground.py','test_marble_x86_foreground.py','7c3bf6392475c9dd1f78cafb06d18d7410935304')]
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/marble-launch-draft/marble_x86_isolated_launch.py','marble_x86_isolated_launch.py','0b399dc808cdbbe17134afbc0dc945f4e0bf4e54'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/wave18/marble-launch-draft/test_marble_x86_foreground.py','test_marble_x86_foreground.py','835cfcd6e451018f508f952b695f8927ac423ad0')]
               for ref,path,name,blob in rows:
                   require(re.fullmatch(r'[0-9a-f]{40}',ref))
                   data=fetch('/contents/'+path+'?ref='+ref)
@@ -70,7 +70,7 @@ jobs:
           /usr/bin/python3 -m py_compile *.py
           /usr/bin/python3 -m unittest test_marble_x86_foreground
           echo PROBE_FOREGROUND_AND_SIGNATURE_PROFILE_CONTROLS_PASS >&3
-          sdkmanager --install 'system-images;android-35;google_apis;x86_64' emulator | tail -c 320
+          sdkmanager --install 'system-images;android-35;google_apis;x86_64' 'build-tools;37.0.0' emulator | tail -c 320
           echo PROBE_MARBLE_TOOLS_READY >&3
       - name: Isolate before boot and archive fetch, verify exact static splits, one launch only
         id: launch
@@ -201,7 +201,7 @@ jobs:
           echo PROBE_MARBLE_ISOLATED_LAUNCH_COMPLETE_NOT_GOLD >&3
       - name: Persist only sanitized metadata and original-focused raw frames privately
         id: save
-        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Marble translated launch'
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe isolated Marble translated launch R2 corrected static'
         env:
           CAPTURE_WRITE: ${{ secrets.APK_READ }}
         shell: bash

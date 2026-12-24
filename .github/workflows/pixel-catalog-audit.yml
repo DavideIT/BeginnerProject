@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   pixel-catalog:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Pixel archive diagnostics'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Audit archived Pixel catalog'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -84,55 +84,7 @@ jobs:
           timeout 600 python3 catalog_scan.py archive.xapk import_levels.py levels.json catalog-report.json > scan.log 2>&1
           rc=$?
           set -e
-          grep -E '^(DIAG|PROBE)_CATALOG_[A-Z0-9_]{1,70}
-      - name: Publish only private metadata or terminal failure receipt
-        if: always()
-        env:
-          WRITE_TOKEN: ${{ secrets.APK_READ }}
-        run: |
-          python3 -I - <<'PY'
-          import base64,hashlib,json,os,pathlib,re,sys,urllib.request as http
-          token=os.environ.pop("WRITE_TOKEN","")
-          root="https://api.github.com/repos/DavideIT/reskin"
-          class NoRedirect(http.HTTPRedirectHandler):
-              def redirect_request(self,*a):return None
-          def request(path="",obj=None):
-              req=http.Request(root+path,data=None if obj is None else json.dumps(obj).encode(),headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
-              with http.build_opener(NoRedirect).open(req,timeout=60) as r:return json.load(r)
-          def req(ok):
-              if not ok:raise ValueError()
-          def guard():
-              d=request();req(d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"])
-          try:
-              req(token and os.environ["GITHUB_REPOSITORY"]=="DavideIT/BeginnerProject" and os.environ["GITHUB_ACTOR"]=="DavideIT" and os.environ["GITHUB_TRIGGERING_ACTOR"]=="DavideIT" and os.environ["GITHUB_REF"]=="refs/heads/qa/android-abi-lab-20261220" and os.environ["GITHUB_RUN_ATTEMPT"]=="1")
-              guard()
-              p=pathlib.Path(os.environ["RUNNER_TEMP"])/"pixel-catalog/catalog-report.json"
-              present=p.is_file() and not p.is_symlink() and 0<p.stat().st_size<4*1024*1024
-              report=json.loads(p.read_bytes()) if present else {"status":"failed_before_report","certified_paths":0,"gold_gates_passed":0}
-              complete=present and report.get("status")=="complete"
-              req(report.get("certified_paths")==0 and report.get("gold_gates_passed")==0)
-              raw=json.dumps(report,indent=2,allow_nan=False).encode()
-              blobs=[]
-              for name,data in {"catalog-report.json":raw,"receipt.json":json.dumps({"workflow":os.environ["GITHUB_SHA"],"complete":complete,"report_sha256":hashlib.sha256(raw).hexdigest(),"scope":"catalog metadata only; no APK, media, gameplay or GOLD admissions"}).encode()}.items():
-                  sha=request("/git/blobs",{"content":base64.b64encode(data).decode(),"encoding":"base64"})["sha"]
-                  readback=request("/git/blobs/"+sha)
-                  req(readback["encoding"]=="base64" and base64.b64decode(readback["content"])==data)
-                  blobs.append({"path":name,"mode":"100644","type":"blob","sha":sha})
-              guard()
-              tree=request("/git/trees",{"tree":blobs})["sha"]
-              commit=request("/git/commits",{"message":"[skip ci] private Pixel catalog metadata","tree":tree,"parents":[]})["sha"]
-              ref="refs/heads/qa/pixel-catalog-"+os.environ["GITHUB_RUN_ID"]+"-1"
-              req(re.fullmatch(r"refs/heads/qa/pixel-catalog-[0-9]+-1",ref))
-              request("/git/refs",{"ref":ref,"sha":commit})
-              req(request("/git/ref/"+ref.removeprefix("refs/"))["object"]["sha"]==commit)
-          except Exception:sys.exit("PROBE_CATALOG_PRIVATE_STORE_FAILED")
-          print("PROBE_PRIVATE_STORED")
-          if not complete:sys.exit("PROBE_CATALOG_INCOMPLETE")
-          PY
-      - name: Purge private working material
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/pixel-catalog"
- scan.log || true
+          grep -E '^(DIAG|PROBE)_CATALOG_[A-Z0-9_]{1,70}$' scan.log || true
           if [ "$rc" != 0 ]; then
             if [ ! -f catalog-report.json ]; then
               printf '%s\n' '{"status":"failed","stage":"TIMEOUT_OR_TERMINAL","certified_paths":0,"gold_gates_passed":0}' > catalog-report.json

@@ -1,0 +1,78 @@
+name: Omega private QA content archive benchmark once
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/omega-private-qa-archive-benchmark-once.yml'
+permissions:
+  contents: read
+jobs:
+  omega-qa-archive:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Benchmark Omega private QA archive once'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SCRIPT_PIN: ee4d68bb4863a340ce36fbfb28cf480d9d1d3da3
+    steps:
+      - name: Fetch exact private codec and adapter only
+        shell: bash
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'omega-private-qa-archive'
+              folder.mkdir(mode=0o700)
+              rows=[
+                (os.environ['SCRIPT_PIN'],'android-qa/omega-private-qa-archive-20261225/archive_delta.py','archive_delta.py','032e1e8e687966cca05350b7c46f582df2ebda38'),
+                (os.environ['SCRIPT_PIN'],'android-qa/omega-private-qa-archive-20261225/omega_reskin_qa_archive.py','omega_reskin_qa_archive.py','e72cd97c5d0e112aa1dea5f1283cdf92e6024d06'),
+                (os.environ['SCRIPT_PIN'],'android-qa/omega-private-qa-archive-20261225/test_omega_reskin_qa_archive.py','test_omega_reskin_qa_archive.py','c7a1cafc47f2705e9cf0b4734d4de3499d4427c9')]
+              for ref,path,name,blob in rows:
+                  require(re.fullmatch(r'[0-9a-f]{40}',ref))
+                  data=fetch('/contents/'+path+'?ref='+ref)
+                  raw=base64.b64decode(data['content'])
+                  require(data['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha']==blob)
+                  (folder/name).write_bytes(raw)
+          except Exception:sys.exit('OMEGA_PRIVATE_SCRIPT_PIN_HOLD')
+          print('OMEGA_PRIVATE_SCRIPTS_PINNED')
+          PY
+      - name: Synthetic controls only
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v zstd >/dev/null
+          cd "$RUNNER_TEMP/omega-private-qa-archive"
+          /usr/bin/python3 -m py_compile *.py
+          /usr/bin/python3 -m unittest test_omega_reskin_qa_archive >controls.log 2>&1 || { echo OMEGA_SYNTHETIC_HOLD; exit 1; }
+          echo OMEGA_SYNTHETIC_CONTROLS_PASS
+      - name: Benchmark exact candidate-only QA PNG and metadata, private atomic receipt
+        shell: bash
+        env:
+          QA_ARCHIVE_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/omega-private-qa-archive"
+          /usr/bin/python3 omega_reskin_qa_archive.py >benchmark.log 2>&1 || { echo OMEGA_QA_ARCHIVE_HOLD; exit 1; }
+          grep -qx OMEGA_PRIVATE_QA_BENCHMARK_VERIFIED benchmark.log
+          echo OMEGA_PRIVATE_QA_BENCHMARK_VERIFIED
+      - name: Clean local scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/omega-private-qa-archive"

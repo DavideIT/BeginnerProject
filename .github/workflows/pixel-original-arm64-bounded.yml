@@ -1,0 +1,116 @@
+name: Pixel original ARM64 bounded reference
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/pixel-original-arm64-bounded.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pixel-original-arm64-bounded
+  cancel-in-progress: false
+jobs:
+  pixel-original:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture archived original references'
+    environment: android-lab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    steps:
+      - name: Fetch pinned private script and archived input
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 - <<'PY'
+          import hashlib, os, pathlib, urllib.request, sys
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a): return None
+          p='android-qa/device/active-five/native-r3-admission-20261224/pixel_original_capture.py'
+          u='https://api.github.com/repositories/1478052763/contents/'+p+'?ref=8f702fe0a1470aebb0b9a47b669d428aaec5975d'
+          try:
+              req=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['READ_TOKEN'],'Accept':'application/vnd.github.raw+json'})
+              with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as r:b=r.read()
+              assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='dbfddce02ab04fd1052a5b80d37dcb42dde66607'
+              f=pathlib.Path(os.environ['RUNNER_TEMP'])/'pixel-original-capture.py'; f.write_bytes(b)
+              compile(b,str(f),'exec')
+          except Exception:sys.exit('PROBE_SCRIPT_FETCH_FAILED')
+          PY
+          python3 "$RUNNER_TEMP/pixel-original-capture.py" fetch
+      - name: Prepare ARM64 Android tools and isolated guest
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/pixel-private-boot.log" 2>&1
+          test "$(uname -m)" = aarch64
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y adb python3-pil tesseract-ocr tesseract-ocr-eng aapt apksigner
+          img=redroid/redroid@sha256:81889852444606824d33eb0232fa5813bce3f0993afe871785120af0d7c991ad
+          docker pull "$img"
+          export ANDROID_SERIAL=127.0.0.1:16555
+          adb start-server
+          docker network create --internal pixel-reference-internal
+          test "$(docker network inspect --format '{{.Internal}}' pixel-reference-internal)" = true
+          phase=BOOT
+          boot=0
+          for attempt in 1 2; do
+            if docker run -d --cgroupns=host --name pixel-original --privileged --network pixel-reference-internal -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true; then
+              for i in {1..45}; do
+                if ! docker inspect --format '{{.State.Running}}' pixel-original | grep -q true; then break; fi
+                timeout 6 adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
+                if timeout 6 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1 && timeout 6 adb -s "$ANDROID_SERIAL" shell cmd package path android | grep -q '^package:'; then boot=1; break; fi
+                sleep 2
+              done
+            fi
+            if [ "$boot" = 1 ]; then break; fi
+            adb disconnect "$ANDROID_SERIAL" || true
+            docker rm -f pixel-original || true
+            echo DIAG_NATIVE_BOOT_RETRY >&3
+            sleep 3
+          done
+          test "$boot" = 1
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | grep -qw arm64-v8a
+          adb -s "$ANDROID_SERIAL" shell input keyevent 82
+          adb -s "$ANDROID_SERIAL" shell settings put secure immersive_mode_confirmations confirmed
+          echo DIAG_NATIVE_BOOT >&3
+      - name: Install exact original and capture independent A and B
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel-original-capture.py" capture
+      - name: Shut down owned guest before private store
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          adb disconnect 127.0.0.1:16555 >/dev/null 2>&1 || true
+          docker rm -f pixel-original >/dev/null 2>&1 || true
+          docker network rm pixel-reference-internal >/dev/null 2>&1 || true
+          test -z "$(docker ps --filter name='^/pixel-original$' --format '{{.Names}}')"
+      - name: Persist bounded receipt in verified private reskin
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          # Failure before receipt initialization: record sanitized terminal code only.
+          if [ ! -f "$RUNNER_TEMP/pixel-original/sessions/health.json" ]; then
+            echo PROBE_NO_PRIVATE_RECEIPT_INITIALIZED
+            exit 1
+          fi
+          # PIL may not be installed if tooling setup failed. A no-frame failure receipt does not need PIL.
+          /usr/bin/python3 "$RUNNER_TEMP/pixel-original-capture.py" store
+      - name: Purge private working material
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/pixel-original" "$RUNNER_TEMP/pixel-original-capture.py" "$RUNNER_TEMP/pixel-private-boot.log"

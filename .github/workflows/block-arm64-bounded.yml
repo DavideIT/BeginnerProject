@@ -7,7 +7,7 @@ permissions: {}
 concurrency: block-arm64-bounded
 jobs:
   build-arm:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Continue targeted Android QA'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture archived original references'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -23,8 +23,11 @@ jobs:
           umask 077
           mkdir -p "$RUNNER_TEMP/block"
           cd "$RUNNER_TEMP/block"
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35' -o transport.py
-          python3 -m py_compile transport.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry/transport.py?ref=64bb2ff757be9f54013fb3df0f2724b3a45dc35a' -o transport.py
+          for name in identity.py quarantine.py; do
+            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry/$name?ref=0b88446c498f0566e4adc8fb061948f4b64221f6" -o "$name"
+          done
+          python3 -m py_compile transport.py identity.py quarantine.py
           python3 transport.py source "$PWD"
       - name: Build ARM64-only package
         shell: bash
@@ -48,17 +51,13 @@ jobs:
           bash export.sh project "$PWD/test.apk"
           phase=IDENTITY
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
-          "$tools/apksigner" verify test.apk
-          "$tools/aapt" dump badging test.apk | grep -q "package: name='org.example.replaylab'"
-          "$tools/aapt" dump badging test.apk | grep -q '^launchable-activity:'
-          if "$tools/aapt" dump permissions test.apk | grep -Eq 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)'; then echo DIAG_NETWORK_PERMISSION >&3; exit 1; fi
-          python3 - <<'PY'
-          import zipfile
-          with zipfile.ZipFile("test.apk") as z:
-              abi={p.split("/")[1] for p in z.namelist() if p.startswith("lib/") and p.endswith(".so")}
-              assert abi=={"arm64-v8a"}
-          PY
-          echo DIAG_ARM_PACKAGE_VERIFIED >&3
+          mkdir -p failure
+          set +e
+          python3 identity.py test.apk "$tools" failure/receipt.json > identity.diag 2>&1
+          rc=$?
+          set -e
+          grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' identity.diag >&3 || true
+          test "$rc" = 0
       - name: Preserve exact APK in private archive
         id: publish
         env:
@@ -76,14 +75,19 @@ jobs:
           cd "$RUNNER_TEMP/block"
           test -f transport.py
           mkdir -p failure
-          printf '%s\n' '{"status":"failed","phase":"build","source":"eb6f47a05a60412d9a58e412bbc90173a3f4cf16","certified_paths":0}' > failure/receipt.json
+          if [ ! -f failure/receipt.json ]; then
+            printf '%s\n' '{"status":"failed","phase":"build","source":"eb6f47a05a60412d9a58e412bbc90173a3f4cf16","certified_paths":0}' > failure/receipt.json
+          fi
           python3 transport.py store-result failure
+          if [ -s test.apk ] && python3 -c 'import json;d=json.load(open("failure/receipt.json"));assert d.get("status")=="failed" and d.get("apk_sha256")'; then
+            python3 quarantine.py test.apk failure/receipt.json
+          fi
       - name: Remove disposable private files
         if: always()
         run: rm -rf "$RUNNER_TEMP/block"
   replay-arm:
     needs: build-arm
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Continue targeted Android QA'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture archived original references'
     environment: android-lab
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 24
@@ -99,7 +103,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/block/results"
           cd "$RUNNER_TEMP/block"
           for name in transport.py replay.py; do
-            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry/$name?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o "$name"
+            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry/$name?ref=64bb2ff757be9f54013fb3df0f2724b3a45dc35a" -o "$name"
           done
           python3 -m py_compile transport.py replay.py
           python3 transport.py read-apk test.apk "$APK_COMMIT" "$APK_DIGEST"

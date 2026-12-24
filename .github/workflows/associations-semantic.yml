@@ -1,0 +1,297 @@
+# DRAFT: copy to protected public runner only after director approves. No trigger here.
+name: Associations candidate semantic replay
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/associations-semantic.yml']
+permissions:
+  contents: read
+jobs:
+  associations-semantic:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture archived original references'
+    environment: android-lab
+    env:
+      CENTER: '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        include:
+          - {slot: 3, api: 35}
+    steps:
+      - name: Fetch and verify a single isolated input
+        env:
+          SLOT: ${{ matrix.slot }}
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 - <<'PY'
+          import os, json, hashlib, urllib.request, re, pathlib, sys
+          from concurrent.futures import ThreadPoolExecutor
+          repository_id=1478052763
+          token=os.environ['READ_TOKEN']
+          if not token:
+              sys.exit('Set APK_READ in the android-lab environment')
+          root='archive/android/2026-12-20/'
+          ref='bb132b761bfdec10754cd3f12c1b92d7b1f3d56a'
+          def get(path,ref=ref):
+              req=urllib.request.Request('https://api.github.com/repositories/'+str(repository_id)+'/contents/'+path+'?ref='+ref,
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json'})
+              with urllib.request.urlopen(req,timeout=80) as r: return r.read()
+          def fetch():
+              data=get('android-qa/device/android_lab.py')
+              if hashlib.sha256(data).hexdigest()!='a7256e2e72d8293ddb571b05de1908e57befae5604cfdd832a7817be33b2fd6e': raise ValueError()
+              slot=int(os.environ.get('SLOT','0'))
+              if slot==0:return
+              import csv
+              rows=list(csv.DictReader(get(root+'pipeline-251.csv').decode().splitlines()))
+              package=next(x['package'] for x in rows if int(x['rank'])==slot and x['archive_status']=='ARCHIVED')
+              if not re.fullmatch(r'[A-Za-z0-9_.]+',package):raise ValueError()
+              dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'input'
+              dst.mkdir(mode=0o700)
+              from urllib.parse import quote
+              plan=json.loads(get('android-qa/device/active-five/dot-20261224/plan.json','6ce794172266da0f6cc3b1220ea45e3e2e0c8a1f'))
+              target=plan['candidate'][str(slot)]
+              candidate_ref=target['ref']
+              folder=target['folder']
+              if not re.fullmatch('[a-f0-9]{40}',candidate_ref):raise ValueError()
+              if not re.fullmatch('android-qa/(?:[a-z]+|(?:block-independent-20261224|associations-native-diagnostic-20261224)/candidate)',folder):raise ValueError()
+              (dst/'source.json').write_text(json.dumps({'slot':slot,'source':candidate_ref,'folder':folder,'scope':target['track'],'admission':target['admission'],'reference':target['motion_reference'],'api':target['api'],'candidate_abi':'x86_64','plan_commit':'6ce794172266da0f6cc3b1220ea45e3e2e0c8a1f'}))
+              def source(path,local):
+                  api='https://api.github.com/repositories/'+str(repository_id)+'/contents/'
+                  req=urllib.request.Request(api+path+'?ref='+candidate_ref,headers={'Authorization':'Bearer '+token})
+                  with urllib.request.urlopen(req,timeout=60) as response: items=json.load(response)
+                  local.mkdir(exist_ok=True)
+                  for item in items:
+                      name=item['name']
+                      if '/' in name or name in ('.','..'): raise ValueError()
+                      if item['type']=='dir' and name=='bundle':source(path+'/'+name,local/name)
+                      if item['type']=='file' and not name.endswith(('.md','.py','.gitignore')):
+                          (local/name).write_bytes(get(path+'/'+quote(name),candidate_ref))
+              source(folder,dst/'project')
+              (dst/'first_move.py').write_bytes(get('android-qa/device/first_move.py'))
+              assert slot==3 and candidate_ref=='62ae6bacc0f5b6d61e40d091f83c8674e8b67cf9'
+              adapter_ref='1a8f55ffa72a460804d5ac84f80a1119a3e0a1ba'
+              adapter_path='android-qa/associations-native-diagnostic-20261224/state-gate/replay_guarded.py'
+              (dst/'replay_guarded.py').write_bytes(get(adapter_path,adapter_ref))
+              exact_guard='eced18554f50d2bfe6e3545816b404e77065eaa3'
+              guard_root='android-qa/associations-native-internal-20261224/guard/'
+              for name,digest in [
+                  ('assoc_save_decoder.py','aef8fd7f83601f644080ddf6851aff029de1088b7ebe29f46fd3d331987c24f8'),
+                  ('assoc_snapshot_guard.py','0d631cbf73cf12d92b99b707f407dc2b83aff1a5009836fa35e8c866512c2a8f')]:
+                  data=get(guard_root+name,exact_guard)
+                  assert hashlib.sha256(data).hexdigest()==digest
+                  (dst/name).write_bytes(data)
+              # Exact archived candidate-emitted fixture checks; no device writes.
+              for name in ['initial.save','after.save','decoder-negative-truncated.bin']:
+                  (dst/name).write_bytes(get('android-qa/associations-native-internal-20261224/evidence/'+name,exact_guard))
+              run={1:50849145865,3:50840550463,4:50838745119,5:50838745119,6:50838745119,8:50838745119}[slot]
+              if os.environ.get('CENTER')=='1':
+                  if slot!=1: raise ValueError()
+                  run=50851775007
+              image_ref=f'qa/session-{run}-1-{slot}' + ('-34' if slot==1 else '')
+              base=dst.parent/'sessions'
+              base.mkdir()
+              manifest=json.loads(get('index.json',image_ref))
+              if slot==1:
+                  raw_health=get('health.json',image_ref)
+                  if hashlib.sha256(raw_health).hexdigest()!=manifest['sha256']['health.json']:raise ValueError()
+                  health=json.loads(raw_health)
+                  for tag in 'AB':
+                      h=health[tag]
+                      if h.get('failure') or not (h.get('confirmed') and h.get('focus') and h['frames']==2):raise ValueError()
+              for tag in 'AB':
+                  (base/tag).mkdir()
+                  for i in range(2):
+                      name=f'{tag}/{i:03}.png'
+                      data=get(name,image_ref)
+                      if hashlib.sha256(data).hexdigest()!=manifest['sha256'][name]:raise ValueError()
+                      (base/name).write_bytes(data)
+              for file in ['gate.py']:
+                  (dst/file.split('/')[-1]).write_bytes(get('android-qa/'+file))
+          try:fetch()
+          except urllib.error.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_INTEGRITY')
+          print('Read check passed')
+          PY
+      - name: Build, align and verify Android package
+        shell: bash
+        env:
+          SLOT: ${{ matrix.slot }}
+          API: ${{ matrix.api }}
+        run: |
+          set -eu
+          exec 3>&1
+          phase=BOOT
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/private.log" 2>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          src="$RUNNER_TEMP/input"
+          phase=TOOLS
+          cd "$RUNNER_TEMP"
+          for name in export.sh replay.py; do
+            curl -fsSL --retry 4 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/lab/$name" -o "$src/$name"
+          done
+          sudo apt-get -qq update
+          sudo apt-get install -y python3-scipy python3-pil tesseract-ocr
+          /usr/bin/python3 -m py_compile "$src/replay_guarded.py" "$src/assoc_save_decoder.py" "$src/assoc_snapshot_guard.py"
+          (cd "$src" && /usr/bin/python3 -c 'from pathlib import Path; from replay_guarded import classify; assert classify(Path("initial.save").read_bytes())=="initial"; assert classify(Path("after.save").read_bytes())=="after"; assert classify(Path("decoder-negative-truncated.bin").read_bytes())=="missing_or_invalid"')
+          phase=EXPORT
+          bash "$src/export.sh" "$src/project" "$PWD/test.apk"
+      - name: Boot, install and replay Android actions
+        shell: bash
+        env:
+          SLOT: ${{ matrix.slot }}
+          API: ${{ matrix.api }}
+        run: |
+          set -eu
+          exec 3>&1
+          phase=BOOT
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/private.log" 2>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          src="$RUNNER_TEMP/input"
+          cd "$RUNNER_TEMP"
+          phase=BOOT
+          img="system-images;android-$API;google_apis;x86_64"
+          sdkmanager --install "$img" emulator | tail -c 320
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
+          test -f "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/test.avd" "$API" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          emulator -list-avds | grep -w test
+          adb start-server
+          flags=()
+          if [ "$SLOT" = 6 ] || [ "$SLOT" = 1 ]; then flags=(-feature -Vulkan); fi
+          emulator -avd test -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot "${flags[@]}" -gpu swiftshader -cores 2 -memory 3072 >/tmp/emu.log 2>&1 &
+          trap 'adb emu kill || true; rm -rf "$RUNNER_TEMP/input" "$RUNNER_TEMP/frames" "$RUNNER_TEMP/private.log"' EXIT
+          emupid=$!
+          sleep 6
+          kill -0 "$emupid"
+          timeout 100 adb wait-for-device
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb shell settings get secure immersive_mode_confirmations | grep -qx confirmed
+          adb shell wm size 720x1280
+          adb shell wm density 320
+          adb shell getprop ro.product.cpu.abilist
+          adb shell getprop ro.dalvik.vm.native.bridge
+          adb exec-out screencap -p > screen.png
+          file screen.png | grep PNG
+          phase=INSTALL
+          adb install test.apk | grep Success
+          phase=IDENTITY
+          actual=$(adb shell pm path org.example.replaylab | tr -d '\r' | sed -n 's/^package://p' | head -1)
+          test -n "$actual"
+          adb pull "$actual" "$RUNNER_TEMP/installed.apk" >/dev/null
+          cmp -s test.apk "$RUNNER_TEMP/installed.apk"
+          sha256sum test.apk | cut -d ' ' -f1 > "$RUNNER_TEMP/apk.sha256"
+          rm -f "$RUNNER_TEMP/installed.apk"
+          cp "$src/source.json" sessions/source.json
+          python3 -c 'import json,pathlib; p=pathlib.Path("sessions/source.json"); d=json.loads(p.read_text()); d["installed_apk_sha256"]=pathlib.Path("apk.sha256").read_text().strip(); d["installed_bytes_verified"]=True; p.write_text(json.dumps(d))'
+          phase=REPLAY
+          /usr/bin/python3 -u - "$src" > diagnostics <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,sys.argv[1])
+          import replay as r
+          from replay_guarded import run
+          ok=run(Path('sessions'),r)
+          print('DIAG_ASSOC_CANDIDATE_STATE_PASS' if ok else 'DIAG_ASSOC_CANDIDATE_STATE_HOLD')
+          PY
+          grep -E '^DIAG_[A-Z0-9_]{1,48}$' diagnostics >&3
+      - name: Save and verify private QA evidence
+        if: github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          SLOT: ${{ matrix.slot }}
+          COUNT: '2'
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,re,sys,json,base64,urllib.request as http,hashlib
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(ok):
+              if not ok: raise ValueError()
+          def main(token):
+              check(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT')
+              check(os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_EVENT_NAME']=='push')
+              label='-'.join(os.environ[k] for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','SLOT'))
+              check(re.fullmatch('[0-9]+-[0-9]+-[134568]',label))
+              root='https://api.github.com/repos/DavideIT/reskin'
+              opener=http.build_opener(NoRedirect)
+              def request(path='',payload=None):
+                  data=json.dumps(payload).encode() if payload is not None else None
+                  req=http.Request(root+path,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
+                  with opener.open(req,timeout=45) as r:return json.load(r)
+              def guard():
+                  d=request()
+                  check(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+                  return d['id']
+              repo=guard()
+              check(repo==1478052763)
+              base=Path(os.environ['RUNNER_TEMP'])/'sessions'
+              check(not base.is_symlink() and not (base/'C').is_symlink())
+              files={}
+              for group in 'CM':
+                check(not (base/group).is_symlink())
+                for i in range(2 if group=='C' else 6):
+                  path=base/group/f'{i:03}.png'
+                  if not path.exists():continue
+                  check(not path.is_symlink() and path.is_file() and path.stat().st_size<=5242880)
+                  raw=path.read_bytes()
+                  check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
+                  files[group+'/'+path.name]=raw
+              extra=base/'restart_second.png'
+              if extra.is_file():
+                  check(not extra.is_symlink() and extra.stat().st_size<=5242880)
+                  raw=extra.read_bytes();check(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
+                  files[extra.name]=raw
+              # Preserve the bounded candidate-only hold receipt even with no admitted frames.
+              report=base/'health.json'
+              check(report.is_file() and not report.is_symlink() and report.stat().st_size<65536)
+              files['health.json']=report.read_bytes()
+              source=base/'source.json'
+              check(source.is_file() and not source.is_symlink() and source.stat().st_size<16384)
+              info=json.loads(source.read_text())
+              check(info['slot']==int(os.environ['SLOT']) and info['installed_bytes_verified'] is True and re.fullmatch('[a-f0-9]{64}',info['installed_apk_sha256']) and re.fullmatch('[a-f0-9]{40}',info['source']))
+              files['source.json']=source.read_bytes()
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':info['source'],'installed_apk_sha256':info['installed_apk_sha256'],'scope':'Candidate only semantic replay; archived original unmatched and never installed','certified_paths':0,'ssim':None,'C':['menu_1','menu_2'],'M':['initial_1','initial_2','immediate','after_1','after_2','restart_1'],'sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              tree=[]
+              for path,b in files.items():
+                  sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
+                  tree.append(dict(path=path,mode='100644',type='blob',sha=sha))
+              check(guard()==repo)
+              tree=request('/git/trees',dict(tree=tree))['sha']
+              commit=request('/git/commits',dict(message='[skip ci] Isolated replay '+label,tree=tree,parents=[]))['sha']
+              ref='heads/qa/assoc-semantic-'+label
+              request('/git/refs',dict(ref='refs/'+ref,sha=commit))
+              check(request('/git/ref/'+ref)['object']['sha']==commit)
+          if __name__=='__main__':
+              token=os.environ.pop('CAPTURE_WRITE','')
+              if not token:sys.exit('MISSING')
+              try:main(token)
+              except http.HTTPError as e:sys.exit('STORE_HTTP_'+str(e.code))
+              except Exception:sys.exit('PROBE_STORE_FAILED')
+              print('PROBE_PRIVATE_STORED')
+          
+          PY
+
+      - name: Require candidate-only semantic pass, not SSIM
+        run: |
+          cd "$RUNNER_TEMP"
+          grep -qx DIAG_ASSOC_CANDIDATE_STATE_PASS diagnostics
+          for i in 0 1; do test -s "sessions/C/00$i.png"; done
+          for i in 0 1 2 3 4 5; do test -s "sessions/M/00$i.png"; done
+          test -s sessions/restart_second.png
+

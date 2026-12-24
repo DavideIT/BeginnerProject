@@ -6,7 +6,7 @@ permissions: {}
 concurrency: android-lab-${{ github.event.head_commit.message == 'Recover interrupted Android sample' && 'recover' || github.event.head_commit.message == 'Score active Android observations' && 'measure' || github.event.head_commit.message == 'Verify corrected lane inputs' && 'lane' || github.event.head_commit.message == 'Verify active Android moves' && 'active' || github.event.head_commit.message == 'Verify native line clearing' && 'verifydrop' || github.event.head_commit.message == 'Calibrate native drop height' && 'height' || github.event.head_commit.message == 'Inspect active tutorial resources' && 'assets' || github.event.head_commit.message == 'Exercise five Android first moves' && 'five' || github.event.head_commit.message == 'Recheck five archived boards' && 'five' || contains(fromJSON('["Inspect archived art","Inspect first map textures"]'),github.event.head_commit.message) && 'assets' || startsWith(github.event.head_commit.message, 'Preview ') && 'preview' || github.event.head_commit.message == 'Verify first map' && 'map' || github.event.head_commit.message == 'Verify two Android tutorials' && 'tutorials' || github.event.head_commit.message == 'Test Godot scenes' && 'functional' || contains(fromJSON('["Run native Android stability","Sample ARM tutorial"]'),github.event.head_commit.message) && 'native' || 'device' }}
 jobs:
   read-check:
-    if: github.event.head_commit.message != 'Continue targeted Android QA' && github.event.head_commit.message != 'Recover interrupted Android sample' && github.event.head_commit.message != 'Score active Android observations' && github.event.head_commit.message != 'Verify corrected lane inputs' && github.event.head_commit.message != 'Verify active Android moves' && github.event.head_commit.message != 'Verify native line clearing' && github.event.head_commit.message != 'Calibrate native drop height' && github.event.head_commit.message != 'Inspect active tutorial resources' && github.event.head_commit.message != 'Exercise five Android first moves' && github.event.head_commit.message != 'Recheck five archived boards' && github.event.head_commit.message != 'Verify first map' && github.event.head_commit.message != 'Inspect first map textures' && github.event.head_commit.message != 'Inspect archived art' && github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
+    if: github.event.head_commit.message != 'Capture archived original references' && github.event.head_commit.message != 'Continue targeted Android QA' && github.event.head_commit.message != 'Recover interrupted Android sample' && github.event.head_commit.message != 'Score active Android observations' && github.event.head_commit.message != 'Verify corrected lane inputs' && github.event.head_commit.message != 'Verify active Android moves' && github.event.head_commit.message != 'Verify native line clearing' && github.event.head_commit.message != 'Calibrate native drop height' && github.event.head_commit.message != 'Inspect active tutorial resources' && github.event.head_commit.message != 'Exercise five Android first moves' && github.event.head_commit.message != 'Recheck five archived boards' && github.event.head_commit.message != 'Verify first map' && github.event.head_commit.message != 'Inspect first map textures' && github.event.head_commit.message != 'Inspect archived art' && github.event.head_commit.message != 'Compare centered tutorial' && github.event.head_commit.message != 'Sample ARM tutorial' && github.event.head_commit.message != 'Verify two Android tutorials' && github.event.head_commit.message != 'Preview Block tutorial' && github.event.head_commit.message != 'Preview Word tutorial' && github.event.head_commit.message != 'Verify Block comparison' && github.event.head_commit.message != 'Test Godot scenes' && github.event.head_commit.message != 'Run native Android stability' && github.event.head_commit.message != 'Preview six Godot scenes' && github.event.head_commit.message != 'Check Block Android board' && github.event.head_commit.message != 'Assess six Android boards' && github.event.head_commit.message != 'Assess five Android boards' && github.event.head_commit.message != 'Check six private Android candidates' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -4133,7 +4133,7 @@ jobs:
 
 
   measure-active:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Score active Android observations'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture archived original references'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 14
@@ -4142,9 +4142,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {slot: 3}
           - {slot: 4}
-          - {slot: 5}
     steps:
       - name: Verify immutable source and reference snapshots
         env:
@@ -4167,14 +4165,15 @@ jobs:
               url='https://api.github.com/repositories/1478052763/contents/'+path+'?ref='+ref
               req=request.Request(url,headers={'Accept':'application/vnd.github.raw+json','Authorization':'Bearer '+token})
               with request.urlopen(req,timeout=60) as res:return res.read()
-          plan=json.loads(get('android-qa/device/active-five/dot-20261224/plan.json','6ce794172266da0f6cc3b1220ea45e3e2e0c8a1f'))
+          plan=json.loads(get('android-qa/device/active-five/dot-20261224/harvest-fix-plan.json','26fde8a0141e20355a765ea91aa3341c194dcfef'))
           Path('strict_diagnostic.py').write_bytes(get('android-qa/device/active-five/dot-20261224/strict_diagnostic.py','95debc6181058a62b70f31488c4e2ed8d4573c3d'))
+          Path('harvest_strict_layer.py').write_bytes(get('android-qa/device/active-five/dot-20261224/harvest_strict_layer.py','a64c23a8ba38db494e35cce73b259579d20ac1ec'))
           Path('canonical.py').write_bytes(get('Factory3D/Orbita03/qa/gold_screenshot_verify.py','edaca3ad330785818063c20778bdfd0e130e6444'))
           import time,urllib.error
           slot=os.environ['SLOT']
           ids={"3":"95a5e05921c048fbeadcdb6941c827cc9197703d","4":"30d7285c50d5a506093c9adf592f0a1921cda8c9","5":"6145613882c282e6649777e206db1835282276ed"}
           target=plan['candidate'][slot]
-          ref=f'qa/active-51581619525-1-{slot}'
+          ref=f'qa/active-51583514253-1-{slot}'
           url='https://api.github.com/repositories/1478052763/git/ref/heads/'+ref
           req=request.Request(url,headers={'Accept':'application/vnd.github+json','Authorization':'Bearer '+token})
           for i in range(31):
@@ -4186,13 +4185,13 @@ jobs:
                   time.sleep(12)
           names=['entry','move_600ms','move_2s','move_5s','resume','restart']
           case=[dict(slot=int(slot),source=target['ref'],reference=ids[slot],candidate=candidate,tag='C',kind='fixed',states=['startup','resume']),dict(slot=int(slot),source=target['ref'],reference=target['motion_reference'],candidate=candidate,tag='M',kind='after_resume',states=names)]
-          refs=sorted(set([ids[slot],target['motion_reference'],candidate]))
+          refs=sorted(set([ids[slot],target['motion_reference'],candidate,'23c492405de54982e2c6c40512bd6abe948f7549']))
           assert all(re.fullmatch('[a-f0-9]{40}',sha) for sha in refs)
           auth=base64.b64encode(('x-access-token:'+token).encode()).decode()
           env=dict(os.environ,GIT_CONFIG_COUNT='1',GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0='AUTHORIZATION: basic '+auth,GIT_TERMINAL_PROMPT='0')
           sp.run(['git','fetch','--no-tags','--depth=1','https://github.com/DavideIT/reskin.git',*refs],env=env,check=True,timeout=120)
           index=json.loads(sp.check_output(['git','show',candidate+':index.json']))
-          assert index['workflow']=='2c1677b50b83a3e7b9d9e67762393fc48abad7fa' and index['source']==target['ref']
+          assert index['workflow']=='b4b837dcf3d3ebbc855c12b94ae4f0c09e83371d' and index['source']==target['ref']
           Path('case.json').write_text(json.dumps(case))
           PY
           echo DIAG_INPUT_OK >&3
@@ -4211,6 +4210,11 @@ jobs:
           phase=CHECK
           /usr/bin/python3 strict_diagnostic.py case.json canonical.py sessions/inventory.json
           echo DIAG_STRICT_DIAGNOSTIC_COMPLETE >&3
+          phase=LAYER
+          if ! /usr/bin/python3 harvest_strict_layer.py case.json canonical.py sessions/harvest-regression.json; then
+            printf '%s\n' '{"status":"rejected","certified_paths":0,"reason":"targeted pair or receipt verification failed"}' > sessions/harvest-regression.json
+            echo DIAG_LAYER_REJECTED >&3
+          fi
       - name: Save and verify private QA evidence
         if: github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
         env:
@@ -4244,7 +4248,9 @@ jobs:
               base=Path(os.environ['RUNNER_TEMP'])/'sessions'
               report=base/'inventory.json'
               check(not base.is_symlink() and report.is_file() and not report.is_symlink() and 0<report.stat().st_size<900000)
-              files={'inventory.json':report.read_bytes()}
+              regression=base/'harvest-regression.json'
+              check(regression.is_file() and not regression.is_symlink() and 0<regression.stat().st_size<900000)
+              files={'inventory.json':report.read_bytes(),'harvest-regression.json':regression.read_bytes()}
               tree=[]
               for path,b in files.items():
                   sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']

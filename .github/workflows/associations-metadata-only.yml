@@ -1,0 +1,145 @@
+# PRIVATE DRAFT: metadata only, no emulator or public output.
+name: Associations structural metadata
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/associations-metadata-only.yml']
+permissions:
+  contents: read
+jobs:
+  associations-metadata-only:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Scan Associations structural metadata'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Fetch pinned scanner and run structural self-tests
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json,os,pathlib,urllib.request,hashlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'assoc-meta';root.mkdir(mode=0o700)
+          (root/'receipt.json').write_text(json.dumps({'scope':'metadata_only','result':'HOLD','stage':'fetch_scanner','ssim':None,'certified_paths':0}))
+          token=os.environ['READ_TOKEN'];assert token
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=urllib.request.build_opener(NoRedirect)
+          def get(url,accept='application/vnd.github+json'):
+              req=urllib.request.Request(url,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with opener.open(req,timeout=60) as res:return res.read()
+          repo=json.loads(get('https://api.github.com/repos/DavideIT/reskin'))
+          assert repo['private'] is True and repo['visibility']=='private' and repo['owner']['id']==19571992 and repo['full_name']=='DavideIT/reskin' and not repo['fork'] and repo['id']==1478052763
+          path='android-qa/associations-native-diagnostic-20261224/state-gate/metadata_only_scan.py'
+          url='https://api.github.com/repositories/1478052763/contents/'+path+'?ref=356c2999da9bf31c452c3428048c0b269c66af0e'
+          b=get(url,'application/vnd.github.raw+json')
+          assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\x00'+b).hexdigest()=='1973661e47c57941491cc4571134e2ec37e173bb'
+          (root/'metadata_only_scan.py').write_bytes(b)
+          PY
+          python3 -m py_compile "$RUNNER_TEMP/assoc-meta/metadata_only_scan.py"
+          python3 "$RUNNER_TEMP/assoc-meta/metadata_only_scan.py" --self-test
+      - name: Fetch only exact archive parts into private transient runner
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 - <<'PY'
+          import os,json,hashlib,urllib.request,pathlib,sys
+          from concurrent.futures import ThreadPoolExecutor
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'assoc-meta'
+          token=os.environ['READ_TOKEN'];assert token
+          pkg='com.hitappsgames.wordsolitaire'
+          base='https://api.github.com/repositories/1478052763/contents/archive/android/2026-12-20/'
+          ref='eb6cab0178c1fdbd6684a15a8c9e40672a98558c'
+          (root/'receipt.json').write_text(json.dumps({'scope':'metadata_only','result':'HOLD','stage':'fetch_parts','ssim':None,'certified_paths':0}))
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def safe_get(url,accept='application/vnd.github+json'):
+              req=urllib.request.Request(url,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with urllib.request.build_opener(NoRedirect).open(req,timeout=80) as h:return h.read()
+          repo=json.loads(safe_get('https://api.github.com/repos/DavideIT/reskin'))
+          assert repo['private'] is True and repo['visibility']=='private' and repo['owner']['id']==19571992 and repo['full_name']=='DavideIT/reskin' and not repo['fork'] and repo['id']==1478052763
+          def get(path):return safe_get(base+path+'?ref='+ref,'application/vnd.github.raw+json')
+          try:
+              b=get(pkg+'.json');index=json.loads(b)
+              assert index['package']==pkg and index['version']=='1.30.0' and index['sha256']=='619016f938b039dd9fa9e306f3d57b65ceb642c4afdd1c1bc02acf1fefb50981'
+              assert len(index['parts'])==45 and index['bytes']==283014089
+              (root/(pkg+'.json')).write_bytes(b)
+              (root/pkg).mkdir(mode=0o700)
+              def part(i):
+                  path=pkg+'/%03d.part'%i
+                  b=get(path)
+                  assert len(b)==index['parts'][i]['bytes'] and hashlib.sha256(b).hexdigest()==index['parts'][i]['sha256']
+                  (root/path).write_bytes(b)
+              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(45)))
+          except Exception:sys.exit('DIAG_METADATA_ARCHIVE_HOLD')
+          print('DIAG_METADATA_ARCHIVE_PARTS_VERIFIED')
+          PY
+      - name: Scan only structural metadata, no media or original execution
+        run: |
+          set -eu
+          root="$RUNNER_TEMP/assoc-meta"
+          python3 -c 'import json,pathlib,sys;p=pathlib.Path(sys.argv[1]);p.write_text(json.dumps({"scope":"metadata_only","result":"HOLD","stage":"metadata_scan","ssim":None,"certified_paths":0}))' "$root/receipt.json"
+          python3 "$root/metadata_only_scan.py" --parts "$root" --report "$root/metadata-report.json" > "$root/scan.log" 2>&1 || { echo DIAG_METADATA_SCAN_HOLD; exit 1; }
+          python3 -c 'import json,pathlib,sys;p=pathlib.Path(sys.argv[1]);p.write_text(json.dumps({"scope":"metadata_only","result":"COMPLETE_NOT_GOLD","stage":"metadata_scan","ssim":None,"certified_paths":0}))' "$root/receipt.json"
+          rm -rf "$root/com.hitappsgames.wordsolitaire"
+          echo DIAG_METADATA_SCAN_COMPLETE
+      - name: Save and verify private metadata receipt
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,base64,hashlib,re,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(ok):
+              if not ok:raise ValueError()
+          try:
+              check(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220')
+              label=os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+              check(re.fullmatch(r'[0-9]+-[0-9]+',label))
+              token=os.environ.pop('CAPTURE_WRITE','');check(token)
+              root='https://api.github.com/repos/DavideIT/reskin'
+              opener=http.build_opener(NoRedirect)
+              def request(path='',payload=None):
+                  data=json.dumps(payload).encode() if payload is not None else None
+                  req=http.Request(root+path,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
+                  with opener.open(req,timeout=45) as r:return json.load(r)
+              def guard():
+                  d=request();check(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'] and d['id']==1478052763)
+              guard()
+              p=Path(os.environ['RUNNER_TEMP'])/'assoc-meta'
+              check(not p.is_symlink())
+              files={}
+              for name in ['receipt.json','metadata-report.json']:
+                  f=p/name
+                  if not f.exists():continue
+                  check(f.is_file() and not f.is_symlink() and f.stat().st_size<=4*1024*1024)
+                  b=f.read_bytes();data=json.loads(b)
+                  if name=='metadata-report.json':
+                      check(data['scope']=='metadata-only exact user archive' and data['authentic_original_level_count'] is None and data['stock_identities'] is None and data['certified_paths']==0)
+                  files[name]=b
+              check('receipt.json' in files)
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'eb6cab0178c1fdbd6684a15a8c9e40672a98558c','scope':'Private structural metadata only, no original media/catalog output','sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              tree=[]
+              for name,data in files.items():
+                  oid=request('/git/blobs',dict(content=base64.b64encode(data).decode(),encoding='base64'))['sha']
+                  tree.append(dict(path=name,mode='100644',type='blob',sha=oid))
+              guard();tid=request('/git/trees',dict(tree=tree))['sha']
+              commit=request('/git/commits',dict(message='[skip ci] Associations private structural metadata '+label,tree=tid,parents=[]))['sha']
+              ref='heads/qa/assoc-metadata-'+label
+              request('/git/refs',dict(ref='refs/'+ref,sha=commit))
+              check(request('/git/ref/'+ref)['object']['sha']==commit)
+              saved=request('/git/trees/'+tid)['tree']
+              check({x['path']:x['sha'] for x in saved}=={x['path']:x['sha'] for x in tree})
+              for item in tree:
+                  raw=request('/git/blobs/'+item['sha'])
+                  check(raw['encoding']=='base64' and base64.b64decode(raw['content'])==files[item['path']])
+          except Exception:raise SystemExit('DIAG_METADATA_PRIVATE_STORE_FAILED')
+          print('DIAG_METADATA_PRIVATE_STORED')
+          PY
+      - name: Remove all transient inputs
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/assoc-meta"

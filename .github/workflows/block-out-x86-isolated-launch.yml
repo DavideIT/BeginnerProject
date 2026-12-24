@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 35
     env:
       SLOT: '11'
-      SCRIPT_PIN: a4c518d0d86056f491d216af2a808a9b06088c56
+      SCRIPT_PIN: b3e9ad480e5e41c3b2a79bdfbedfefbf546fddae
     steps:
       - name: Fetch pinned scripts only, no original archive
         id: scripts
@@ -44,8 +44,8 @@ jobs:
               folder.mkdir(mode=0o700)
               rows=[
                 (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/block-out-offline-draft-20261224/block_out_archive.py','block_out_archive.py','7382a21c9f80ca94aba7665ec20a8e2e82f15ac7'),
-                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/block-out-offline-draft-20261224/block_out_x86_isolated_launch.py','block_out_x86_isolated_launch.py','79673cbdbd085161b9b893e507c2369cc848844d'),
-                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/block-out-offline-draft-20261224/test_block_out_x86_foreground.py','test_block_out_x86_foreground.py','23a19e95b00905e8142db73c4cc6af6a931b8437')]
+                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/block-out-offline-draft-20261224/block_out_x86_isolated_launch.py','block_out_x86_isolated_launch.py','53b1277a03888554afe4606f8026d3c74a530de1'),
+                (os.environ['SCRIPT_PIN'],'android-qa/device/active-five/block-out-offline-draft-20261224/test_block_out_x86_foreground.py','test_block_out_x86_foreground.py','21b5029ff1e1c4d64b095f6f38aa78769139e1ef')]
               for ref,path,name,blob in rows:
                   require(re.fullmatch(r'[0-9a-f]{40}',ref))
                   data=fetch('/contents/'+path+'?ref='+ref)
@@ -72,7 +72,7 @@ jobs:
           /usr/bin/python3 -m py_compile *.py
           /usr/bin/python3 -m unittest test_block_out_x86_foreground
           echo PROBE_EXACT_FOREGROUND_PARSER_CONTROL_PASS >&3
-          sdkmanager --install 'system-images;android-35;google_apis;x86_64' emulator | tail -c 320
+          sdkmanager --install 'system-images;android-35;google_apis;x86_64' 'build-tools;37.0.0' emulator | tail -c 320
           echo PROBE_BLOCKOUT_TOOLS_READY >&3
       - name: Isolate before boot and archive fetch, verify exact static splits, one launch only
         id: launch

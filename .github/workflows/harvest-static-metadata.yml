@@ -1,0 +1,130 @@
+# Inactive private template, no emulator, no candidate build.
+name: Harvest exact archive static metadata
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+permissions: {}
+concurrency:
+  group: harvest-original-static-metadata
+  cancel-in-progress: false
+jobs:
+  harvest-original-static:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Scan Harvest exact archive metadata only'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      HARVEST_STATIC_PIN: 14cd40e978c468a286d1cc80b82b15a27a1be8e7
+      HARVEST_STATIC_BLOB: 249b4b526dab506dcbfbab8000d19890e36faf83
+    steps:
+      - name: Fetch and compile immutable private static scanner only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >harvest-static-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_HARVEST_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' harvest-static-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_HARVEST_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_HARVEST_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['HARVEST_STATIC_PIN']
+              blob=os.environ['HARVEST_STATIC_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/harvest_static_metadata.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('harvest_static_metadata.py').write_bytes(script)
+              print('DIAG_HARVEST_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_HARVEST_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile harvest_static_metadata.py
+          echo DIAG_HARVEST_COMPILE_OK
+          safe_fetch_markers
+      - name: Fetch exact archive and verify split digests
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 harvest_static_metadata.py fetch "$RUNNER_TEMP/harvest-static-input" | tee harvest-static-input-stage.txt
+          grep -qx DIAG_PRIVATE_INPUT_VERIFIED harvest-static-input-stage.txt
+      - name: Inspect bounded non-media metadata only
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 harvest_static_metadata.py scan "$RUNNER_TEMP/harvest-static-input" "$RUNNER_TEMP/harvest-static-report.json" | tee harvest-static-scan-stage.txt
+          grep -qx DIAG_HARVEST_STATIC_SCAN_OK harvest-static-scan-stage.txt
+      - name: Persist private report or sanitized negative receipt
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 -m py_compile harvest_static_metadata.py
+          /usr/bin/python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          p=Path('harvest-static-report.json')
+          stages={}
+          for label in ('input','scan'):
+              f=Path('harvest-static-'+label+'-stage.txt')
+              stages[label]=[x for x in f.read_text().splitlines() if re.fullmatch(r'(?:DIAG|PROBE)_[A-Z0-9_]{1,125}',x)] if f.is_file() else []
+          success='DIAG_HARVEST_STATIC_SCAN_OK' in stages['scan']
+          if not success or not p.is_file():
+              d={'status':'stopped','scope':'negative structural-only scan receipt','package':'net.supertreat.solitaire',
+                 'archive_sha256':'c1466b893757a81ec4e0ff98eaa4cbc8287865fd1c8713784b8f8b4cfac6fe2c',
+                 'source_pin':os.environ['HARVEST_STATIC_PIN'],'workflow':os.environ['GITHUB_SHA'],
+                 'certified_paths':0,'phase_admitted':False}
+          else:d=json.loads(p.read_text())
+          d['stages']=stages
+          p.write_text(json.dumps(d,indent=2))
+          PY
+          /usr/bin/python3 harvest_static_metadata.py store "$RUNNER_TEMP/harvest-static-report.json"
+      - name: Remove disposable private working material
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/harvest-static-input"
+          rm -f "$RUNNER_TEMP/harvest_static_metadata.py" "$RUNNER_TEMP/harvest-static-private-fetch.log" "$RUNNER_TEMP"/harvest-static-*-stage.txt "$RUNNER_TEMP/harvest-static-report.json"

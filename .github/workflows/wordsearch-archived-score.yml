@@ -1,0 +1,178 @@
+name: Word Search archived observations (read-only strict RGB)
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/wordsearch-archived-score.yml'
+permissions:
+  contents: read
+jobs:
+  slot5-score:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Score archived Word Search observations'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SLOT: '5'
+      REVIEW_SOURCE: 4abba1f0b54504f3f6cfe8500379223f19e57a72
+      CANONICAL_SOURCE: edaca3ad330785818063c20778bdfd0e130e6444
+    steps:
+      - name: Fetch immutable private review, original and candidate evidence
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib,json,os,pathlib,re,sys,urllib.request as http
+          from concurrent.futures import ThreadPoolExecutor
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          review_ref=os.environ['REVIEW_SOURCE']
+          canonical=os.environ['CANONICAL_SOURCE']
+          def get(path='',ref=None,raw=True):
+              url=root+path if ref is None else root+'/contents/'+path+'?ref='+ref
+              req=http.Request(url,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'})
+              with http.build_opener(NoRedirect).open(req,timeout=60) as r:return r.read()
+          def guard():
+              d=json.loads(get(raw=False))
+              require(d['private'] is True and d['visibility']=='private' and d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+          def digest(raw):return hashlib.sha256(raw).hexdigest()
+          def main():
+              require(token and all(re.fullmatch(r'[0-9a-f]{40}',x) for x in (review_ref,canonical)))
+              require(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT' and os.environ['GITHUB_TRIGGERING_ACTOR']=='DavideIT' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push')
+              guard()
+              out=pathlib.Path(os.environ['RUNNER_TEMP'])/'word-score-input'
+              out.mkdir(mode=0o700)
+              raw=get('android-qa/device/wordsearch-archived-review.json',review_ref)
+              review=json.loads(raw)
+              require(review['schema']=='wordsearch-archived-visual-review-v1' and review['pair_policy']['phase_admitted_count']==0 and review['pair_policy']['gold_credit']==0)
+              (out/'review.json').write_bytes(raw)
+              (out/'wordsearch_archived_score.py').write_bytes(get('android-qa/device/wordsearch_archived_score.py',review_ref))
+              for name in ('gold_screenshot_verify.py','gold_e2e_benchmark.py','gold_measurement.py'):
+                  (out/name).write_bytes(get('Factory3D/Orbita03/qa/'+name,canonical))
+              expected={f'{g}/{i:03}.png' for g,n in (('A',6),('B',6),('C',2),('M',6)) for i in range(n)}
+              require(set(review['frames'])==expected)
+              for side,groups,receipts in (
+                  ('original','AB',{'health.json':review['original']['health_sha256'],'device.json':review['original']['device_sha256']}),
+                  ('candidate','CM',{'health.json':review['candidate']['health_sha256'],'source.json':review['candidate']['source_receipt_sha256']})):
+                  ref=review[side]['commit']
+                  require(re.fullmatch('[0-9a-f]{40}',ref))
+                  dst=out/side
+                  dst.mkdir(mode=0o700)
+                  raw=get('index.json',ref)
+                  index=json.loads(raw)
+                  (dst/'index.json').write_bytes(raw)
+                  for name,sha in receipts.items():
+                      raw=get(name,ref)
+                      require(digest(raw)==sha==index['sha256'][name])
+                      (dst/name).write_bytes(raw)
+                  for group in groups:(dst/group).mkdir(mode=0o700)
+                  paths=[p for p in sorted(expected) if p[0] in groups]
+                  def frame(path):
+                      meta=review['frames'][path]
+                      require(meta['side']==side and meta['phase_admitted'] is False)
+                      raw=get(path,ref)
+                      require(0<len(raw)<=5242880 and digest(raw)==meta['sha256']==index['sha256'][path])
+                      require(raw.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in raw[-16:])
+                      (dst/path).write_bytes(raw)
+                  with ThreadPoolExecutor(4) as pool:list(pool.map(frame,paths))
+              guard()
+          try:main()
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_FETCH_FAILED')
+          print('PROBE_ARCHIVED_REVIEW_INPUTS_VERIFIED')
+          PY
+      - name: Strict RGB raw diagnostic (no emulator)
+        id: score
+        shell: bash
+        run: |
+          set -eu
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/word-score.log" 2>&1
+          src="$RUNNER_TEMP/word-score-input"
+          sudo apt-get -qq update
+          sudo apt-get install -y python3-numpy python3-pil
+          phase=SCORE
+          /usr/bin/python3 -m py_compile "$src/wordsearch_archived_score.py"
+          /usr/bin/python3 "$src/wordsearch_archived_score.py" --original "$src/original" --candidate "$src/candidate" --review "$src/review.json" --output "$src/score.json"
+          echo PROBE_SCORE_COMPLETE >&3
+      - name: Verify and preserve private diagnostic receipt
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Score archived Word Search observations'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          FETCH_OUTCOME: ${{ steps.fetch.outcome }}
+          SCORE_OUTCOME: ${{ steps.score.outcome }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,re,sys,json,base64,urllib.request as http,hashlib
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(ok):
+              if not ok:raise ValueError()
+          def digest(b):return hashlib.sha256(b).hexdigest()
+          def main(token):
+              check(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT' and os.environ['GITHUB_TRIGGERING_ACTOR']=='DavideIT' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push')
+              label='-'.join(os.environ[k] for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','SLOT'))
+              check(re.fullmatch('[0-9]+-1-5',label))
+              root='https://api.github.com/repos/DavideIT/reskin'
+              opener=http.build_opener(NoRedirect)
+              def request(path='',payload=None):
+                  data=json.dumps(payload).encode() if payload is not None else None
+                  req=http.Request(root+path,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
+                  with opener.open(req,timeout=60) as r:return json.load(r)
+              def guard():
+                  d=request()
+                  check(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+                  return d['id']
+              repo=guard()
+              src=Path(os.environ['RUNNER_TEMP'])/'word-score-input'
+              check(not src.is_symlink())
+              files={}
+              results={k.lower():os.environ.get(k+'_OUTCOME','unknown') for k in ('FETCH','SCORE')}
+              check(all(v in ('success','failure','cancelled','skipped','unknown') for v in results.values()))
+              complete=all(v=='success' for v in results.values())
+              if complete:
+                  for name in ('review.json','score.json'):
+                      p=src/name
+                      check(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<262144)
+                      files[name]=p.read_bytes()
+                  score=json.loads(files['score.json'])
+                  check(score['schema']=='wordsearch-adfree-archived-strict-rgb-diagnostic-v1' and score['status']=='diagnostic_only' and score['phase_eligible_count']==0 and score['certified_paths']==0 and score['gold_credit']==0 and score['review_sha256']==digest(files['review.json']) and score['canonical_checker']==os.environ['CANONICAL_SOURCE'])
+                  check(score['all_six_raw']['n']==6 and score['five_visual_semantic_board_subset']['n']==5)
+              receipt={'workflow':os.environ['GITHUB_SHA'],'review_source':os.environ['REVIEW_SOURCE'],'canonical':os.environ['CANONICAL_SOURCE'],'scope':'Archived radio-disabled Word Search original A/B vs prior M; strict RGB diagnostic only','status':'COMPLETE_DIAGNOSTIC' if complete else 'FAILED','step_outcomes':results,'phase_eligible_count':0,'certified_paths':0,'gold_credit':0,'sha256':{k:digest(v) for k,v in files.items()}}
+              files['index.json']=json.dumps(receipt,indent=2).encode()
+              tree=[]
+              for path,b in files.items():
+                  sha=request('/git/blobs',dict(content=base64.b64encode(b).decode(),encoding='base64'))['sha']
+                  tree.append(dict(path=path,mode='100644',type='blob',sha=sha))
+              check(guard()==repo)
+              tree_sha=request('/git/trees',dict(tree=tree))['sha']
+              commit=request('/git/commits',dict(message='[skip ci] Archived Word Search strict RGB diagnostic '+label,tree=tree_sha,parents=[]))['sha']
+              ref='heads/qa/word-score-'+label
+              request('/git/refs',dict(ref='refs/'+ref,sha=commit))
+              check(request('/git/ref/'+ref)['object']['sha']==commit)
+              for item in tree:
+                  result=request('/git/blobs/'+item['sha'])
+                  check(result['encoding']=='base64' and base64.b64decode(result['content'])==files[item['path']])
+              print('PROBE_PRIVATE_STORED')
+              print('PROBE_DIAGNOSTIC_COMPLETE' if complete else 'PROBE_FAILURE_RECEIPT')
+              check(complete)
+          token=os.environ.pop('CAPTURE_WRITE','')
+          if not token:sys.exit('MISSING')
+          try:main(token)
+          except http.HTTPError as e:sys.exit('STORE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_STORE_OR_SCORE_FAILED')
+          PY
+      - name: Remove private runner inputs
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/word-score-input"
+          rm -f "$RUNNER_TEMP/word-score.log"

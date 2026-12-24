@@ -1,0 +1,134 @@
+# Inert private draft: independent source parser integrity; synthetic rows only.
+name: Royal source count bound synthetic integrity
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/royal-source-count-bounds.yml']
+permissions:
+  contents: read
+jobs:
+  source-integrity:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Royal source count bounds before iteration'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch exact independent source and synthetic tests only
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,json,os,pathlib,urllib.request as http
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("READ_TOKEN","");assert token
+          api="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def fetch(path="",raw=False):
+              q=http.Request(api+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with opener.open(q,timeout=60) as h:return h.read() if raw else json.loads(h.read())
+          d=fetch();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"royal-count-bounds";root.mkdir(mode=0o700)
+          for lane in ("old","new"):(root/lane).mkdir()
+          rows=[
+            ('android-qa/replica-queue/royal-match-r2-exact-source-spawn-model-20261224/native/spawn_source.gd','spawn_source.gd','ce4dc6745f9a6265b8bdf8242c32a3a22406e850'),
+            ('android-qa/replica-queue/royal-match-r2-exact-source-spawn-model-20261224/native/counted_spawn_source.gd','counted_spawn_source.gd','4ea309ac2a7b594f7517727da55a06f6770c18da'),
+            ('android-qa/replica-queue/royal-match-r2-exact-source-spawn-model-20261224/native/test_spawn_count_bounds.gd','test_spawn_count_bounds.gd','cb7e29789f90cb27b9f38c8046ab0c1dc0539fb6'),
+            ('android-qa/replica-queue/royal-match-r2-exact-source-spawn-model-20261224/native/test_spawn_transaction.gd','test_spawn_transaction.gd','42a9b6a0733463c2415522bc6be9a6cd065d76f8'),
+            ('android-qa/replica-queue/royal-match-r2-exact-source-spawn-model-20261224/native/project.godot','project.godot','e581e80516f2af0608eee75a93e3f3f79f6c1bf2'),
+            ('android-qa/replica-queue/royal-match-r2-exact-source-spawn-model-20261224/native/proven_model.gd','proven_model.gd','74c700c6e1c908232111570c1dc69d31c4a74fa0'),
+            ('android-qa/replica-queue/royal-match-r2-exact-source-spawn-model-20261224/native/test_proven_model.gd','test_proven_model.gd','b56c6dd701b2710f78bdf73874b3f0f84bc6a7bc')
+          ]
+          for path,name,blob in rows:
+              raw=fetch("/contents/"+path+"?ref=334cb906865ac52dc777825ec741de3d01d52750",True)
+              assert len(raw)<20000 and hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()==blob
+              (root/"new"/name).write_bytes(raw)
+              if name!="spawn_source.gd":(root/"old"/name).write_bytes(raw)
+              else:
+                  base=fetch("/contents/"+path+"?ref=4a795995e98237f37df20fcba428e3a946b44d4a",True)
+                  assert hashlib.sha1(("blob "+str(len(base))+"\0").encode()+base).hexdigest()=="1dcad65a556a97ed877a7a9519ad11c40ea934c8"
+                  (root/"old"/name).write_bytes(base)
+          print("ROYAL_SOURCE_PINS_PASS")
+          PY
+      - name: Exact Godot engine and synthetic old failure/new pass only
+        shell: bash
+        run: |
+          set -eu
+          root="$RUNNER_TEMP/royal-count-bounds"
+          cd "$root"
+          curl --proto '=https' -fsSL --retry 2 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o engine.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip' | sha256sum -c
+          unzip -q engine.zip Godot_v4.8-stable_linux.x86_64
+          chmod 700 Godot_v4.8-stable_linux.x86_64
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,json,os,pathlib,re,subprocess
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"royal-count-bounds"
+          out={"scope":"synthetic source parser transaction safety; no original/APK/emulator/gameplay/SSIM","status":"HOLD","baseline_source":"4a795995e98237f37df20fcba428e3a946b44d4a","candidate_source":"334cb906865ac52dc777825ec741de3d01d52750","gold_credit":0,"actual_android_pairs":0,"actual_playable_layouts":0,"runs":{}}
+          def need(ok,code):
+              if not ok:raise RuntimeError(code)
+          def run(lane,script):
+              folder=root/lane;home=folder/"isolated-home";home.mkdir(exist_ok=True)
+              env={"PATH":"/usr/bin:/bin","HOME":str(home),"XDG_DATA_HOME":str(home/"data"),"XDG_CONFIG_HOME":str(home/"config"),"XDG_CACHE_HOME":str(home/"cache")}
+              p=subprocess.run([str(root/"Godot_v4.8-stable_linux.x86_64"),"--headless","--audio-driver","Dummy","--path",str(folder),"--script","res://"+script],env=env,capture_output=True,timeout=60)
+              b=p.stdout+p.stderr;t=b.decode("utf-8","replace")
+              rows=[]
+              for l in t.splitlines():
+                  if l.startswith("{"):
+                      try:rows.append(json.loads(l))
+                      except ValueError:pass
+              out["runs"][lane+"/"+script]={"rc":p.returncode,"log_sha256":hashlib.sha256(b).hexdigest(),"parse_error":bool(re.search(r"Parse Error:|SCRIPT ERROR:",t)),"expected_old_excess_read_error":"EXCESS_READS_BEFORE_REJECT" in t,"json":rows}
+              return out["runs"][lane+"/"+script]
+          try:
+              old=run("old","test_spawn_count_bounds.gd")
+              need(old["rc"]!=0 and old["expected_old_excess_read_error"] and not old["parse_error"],"BASELINE_DEFECT_NOT_REPRODUCED")
+              bound=run("new","test_spawn_count_bounds.gd")
+              need(bound["rc"]==0 and not bound["parse_error"] and len(bound["json"])==1,"EARLY_COUNT_TEST_HOLD")
+              br=bound["json"][0]
+              need(br["result"]=="PASS" and br["malformed_count_cases"]==4 and br["valid_roundtrips"]==5 and len(br["read_calls"])==4 and br["max_early_read_calls"]==max(br["read_calls"])<=16 and br["gold_credit"]==0,"EARLY_COUNT_TEST_COUNTERS")
+              new=run("new","test_spawn_transaction.gd")
+              need(new["rc"]==0 and not new["parse_error"] and len(new["json"])==1,"TRANSACTION_TEST_HOLD")
+              r=new["json"][0];need(r["result"]=="PASS" and r["invalid_cases"]==9 and r["valid_reload_checks"]==10 and r["gold_credit"]==0,"TRANSACTION_COUNTERS")
+              m=run("new","test_proven_model.gd")
+              need(m["rc"]==0 and not m["parse_error"] and len(m["json"])==1 and m["json"][0]["native_source_model_checks"]==24 and m["json"][0]["gold_credit"]==0,"MODEL_REGRESSION")
+              out["status"]="SYNTHETIC_COUNT_BOUNDS_PASS"
+          except Exception as e:out["failure"]=str(e) if isinstance(e,RuntimeError) else type(e).__name__
+          finally:(root/"receipt.json").write_text(json.dumps(out,sort_keys=True,allow_nan=False))
+          if out["status"]!="SYNTHETIC_COUNT_BOUNDS_PASS":raise SystemExit(1)
+          print("ROYAL_SOURCE_COUNT_BOUNDS_SYNTHETIC_PASS")
+          PY
+      - name: Preserve private sanitized synthetic receipt or HOLD
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Royal source count bounds before iteration'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,json,os,pathlib,base64,re,urllib.request as http
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("WRITE_TOKEN","");assert token
+          api="https://api.github.com/repos/DavideIT/reskin";opener=http.build_opener(NoRedirect)
+          def req(path="",payload=None):
+              q=http.Request(api+path,data=None if payload is None else json.dumps(payload).encode(),headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with opener.open(q,timeout=60) as h:return json.loads(h.read())
+          d=req();assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and not d["fork"]
+          p=pathlib.Path(os.environ["RUNNER_TEMP"])/"royal-count-bounds/receipt.json"
+          raw=p.read_bytes() if p.exists() else b'{"status":"HOLD_BEFORE_SYNTHETIC","gold_credit":0}'
+          assert len(raw)<20000 and json.loads(raw)["gold_credit"]==0
+          files={"receipt.json":raw,"index.json":json.dumps({"sha256":{"receipt.json":hashlib.sha256(raw).hexdigest()},"gold_credit":0}).encode()}
+          entries=[]
+          for name,b in files.items():
+              h=req("/git/blobs",{"encoding":"base64","content":base64.b64encode(b).decode()})["sha"]
+              assert h==hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest() and base64.b64decode(req("/git/blobs/"+h)["content"])==b
+              entries.append({"path":name,"mode":"100644","type":"blob","sha":h})
+          tree=req("/git/trees",{"tree":entries})["sha"]
+          commit=req("/git/commits",{"message":"[skip ci] Royal synthetic count bound receipt","tree":tree,"parents":[]})["sha"]
+          label=os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"];assert re.fullmatch(r"\d+-1",label)
+          ref="heads/qa/royal-source-count-bounds-"+label
+          req("/git/refs",{"ref":"refs/"+ref,"sha":commit});assert req("/git/ref/"+ref)["object"]["sha"]==commit
+          print("ROYAL_SOURCE_PRIVATE_RECEIPT")
+          PY
+      - name: Cleanup
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/royal-count-bounds"

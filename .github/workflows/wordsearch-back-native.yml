@@ -1,0 +1,248 @@
+name: Word Search incremental back chrome native diagnostic
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/wordsearch-back-native.yml'
+permissions:
+  contents: read
+jobs:
+  native-word-back:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Word Search incremental native chrome'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      SLOT: '5'
+      SCRIPT_SOURCE: 701e4af0b1efe142937c501f27ed5e3ade5f7147
+      CORE_SOURCE: 98c58a22738b53236de1b4f8944eba6f80efecfd
+      SCORE_SOURCE: edaca3ad330785818063c20778bdfd0e130e6444
+    steps:
+      - name: Fetch exact private diagnostic scripts only
+        id: scripts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'word-back-native-tools'
+              folder.mkdir(mode=0o700)
+              rows=[
+                (os.environ['SCRIPT_SOURCE'],'android-qa/device/wordsearch_back_native.py','wordsearch_back_native.py'),
+                ('c050d9db16bf21523288813658d42608d2ca01a8','android-qa/device/wordsearch_back_local.py','wordsearch_back_local.py'),
+                (os.environ['CORE_SOURCE'],'android-qa/device/godot_presign_exact_x86_core.py','presign_core.py'),
+                ('905da19b228aac36e7bf31e93eb101f4d0021190','android-qa/device/active-five/block-arm-retry/repair_manifest.py','repair_manifest.py'),
+                ('bb132b761bfdec10754cd3f12c1b92d7b1f3d56a','android-qa/device/first_move.py','first_move.py'),
+                ('bb132b761bfdec10754cd3f12c1b92d7b1f3d56a','android-qa/gate.py','gate.py'),
+                ('c9fc164befe6bcd9bae89a99c2cb6b2711695bd9','android-qa/device/wordsearch_phase_observation.py','wordsearch_phase_observation.py'),
+                ('681e4be3be5e1d05824120ceb8a65efe136bb4c2','android-qa/device/wordsearch_phase_candidate_retry.py','wordsearch_phase_candidate_retry.py'),
+                ('d42f54eaeea517f05435e26aecf9fad88b37f1f3','android-qa/device/wordsearch_original_capture.py','wordsearch_original_capture.py'),
+                ('9fdc2c88ff10a9390c268b3b47157deea48ba8aa','android-qa/wordsearch/qa/phase-probe-r52/phase_features.py','phase_features.py'),
+                ('845327359572e80ee947d985206f43c15c7c83ed','android-qa/wordsearch/qa/coverage-expansion-r55/terminal_guards.py','terminal_guards.py')]
+              rows.extend((os.environ['SCORE_SOURCE'],'Factory3D/Orbita03/qa/'+n,n) for n in ('gold_screenshot_verify.py','gold_e2e_benchmark.py','gold_measurement.py'))
+              for ref,path,name in rows:
+                  require(re.fullmatch(r'[0-9a-f]{40}',ref))
+                  data=fetch('/contents/'+path+'?ref='+ref)
+                  raw=base64.b64decode(data['content'])
+                  require(data['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha'])
+                  (folder/name).write_bytes(raw)
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_SCRIPT_FETCH_FAILED')
+          print('PROBE_NATIVE_SCRIPTS_PINNED')
+          PY
+      - name: Prepare standard runner tools and pinned exporter
+        id: tools
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/word-back-native-tools"
+          exec 3>&1
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >tools.log 2>&1
+          sudo apt-get -qq update
+          sudo apt-get install -y python3-scipy python3-pil python3-numpy tesseract-ocr unzip
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/DavideIT/BeginnerProject/2c1677b50b83a3e7b9d9e67762393fc48abad7fa/lab/export.sh' -o export-original.sh
+          echo '79c7c161add9b71948f5df14044b58cca856abb25b45ca8198ad386610a082b9  export-original.sh' | sha256sum -c
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/DavideIT/BeginnerProject/20d56c325af489826ad126aa1a5de34cd9e31be1/lab/replay.py' -o replay.py
+          /usr/bin/python3 -m py_compile *.py
+          echo PROBE_NATIVE_TOOLS_READY >&3
+      - name: Verify measured local improvement, exact source and archived comparisons
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/word-back-native-tools"
+          /usr/bin/python3 wordsearch_back_native.py fetch "$RUNNER_TEMP/word-back-native"
+      - name: One fresh x86 export, exact unsigned manifest guard and first signing
+        id: build
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/word-back-native-tools"
+          exec 3>&1
+          phase=UNSIGNED
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >build.log 2>&1
+          export EXACT_DIR="$RUNNER_TEMP/word-back-native"
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path("export-original.sh").read_text()
+          anchor='test -s unsigned.apk\n'
+          assert s.count(anchor)==1
+          assert s.count('architectures/x86_64=true')==1 and s.count('architectures/arm64-v8a=false')==1
+          s=s.split(anchor)[0]+anchor+'cp "$work/unsigned.apk" "$EXACT_DIR/unsigned.apk"\n'
+          Path("export-unsigned.sh").write_text(s)
+          PY
+          bash export-unsigned.sh "$EXACT_DIR/project" "$EXACT_DIR/never-created.apk"
+          test -s "$EXACT_DIR/unsigned.apk"
+          test ! -e "$EXACT_DIR/never-created.apk"
+          phase=STATIC
+          /usr/bin/python3 presign_core.py "$EXACT_DIR"
+          echo PROBE_EXACT_PRESIGN_STATIC_PASS >&3
+      - name: Persist new static diagnostic APK privately and reconstruct exact bytes
+        id: stage
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/word-back-native-tools"
+          /usr/bin/python3 wordsearch_back_native.py stage "$RUNNER_TEMP/word-back-native"
+      - name: Boot candidate-only API30 inside host default-deny network namespace
+        id: capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          exec 3>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          folder="$RUNNER_TEMP/word-back-native"
+          exec >"$RUNNER_TEMP/word-back-native-tools/capture.log" 2>&1
+          phase=TOOLS
+          stage() { phase="$1"; printf '%s\n' "$phase" >>"$folder/isolation-stages.txt"; }
+          trap 'echo "PROBE_$phase" >&3; printf "FAIL_%s\n" "$phase" >>"$folder/isolation-stages.txt"' ERR
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          # Tool downloads complete before any namespace or guest is launched.
+          img="system-images;android-30;google_apis;x86_64"
+          sdkmanager --install "$img" emulator | tail -c 320
+          stage HOST_AVD
+          export ANDROID_AVD_HOME="$folder/avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$folder/isolated-home"
+          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          test "$(emulator -list-avds | grep -c '^test$')" = 1
+          stage NAMESPACE_CREATE
+          ns="wordback-${GITHUB_RUN_ID}"
+          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
+          sudo ip netns add "$ns"
+          trap 'sudo ip netns pids "$ns" | xargs -r sudo kill -TERM || true; sudo ip netns del "$ns" || true' EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          stage HOST_NAMESPACE_ROUTE_PASS
+          host_netns="$(readlink /proc/self/ns/net)"
+          test "$(readlink -f /var/run)" = /run
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          cat >"$folder/namespace.sh" <<'NS'
+          set -euo pipefail
+          folder="$RUNNER_TEMP/word-back-native"
+          stage() { printf '%s\n' "$1" >>"$folder/isolation-stages.txt"; }
+          test "$(ip -o link show | wc -l)" = 1
+          test "$(ip -o link show | awk -F': ' '{print $2}')" = lo
+          test -z "$(ip -4 route show table main)"
+          test -z "$(ip -6 route show table main)"
+          test "$(readlink /proc/self/ns/net)" != "$HOST_NETNS"
+          test ! -S /run/systemd/resolve/io.systemd.Resolve
+          test ! -S /run/dbus/system_bus_socket
+          test ! -S /var/run/nscd/socket
+          grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status
+          test "$(id -u)" != 0
+          if ip -4 route get 192.0.2.1 >/dev/null 2>&1; then exit 1; fi
+          if ip -6 route get 2001:db8::1 >/dev/null 2>&1; then exit 1; fi
+          stage INNER_NAMESPACE_VERIFIED_NO_UPSTREAM
+          env -u ADB_SERVER_SOCKET adb start-server
+          stage LOCAL_ADB_STARTED
+          adb devices >/dev/null
+          emulator -avd test -port 5554 -dns-server 127.0.0.1 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >"$folder/emu.log" 2>&1 &
+          emupid=$!
+          trap 'adb -s emulator-5554 emu kill || true; adb kill-server || true; kill "$emupid" 2>/dev/null || true' EXIT
+          sleep 6
+          kill -0 "$emupid"
+          test "$(readlink /proc/"$emupid"/ns/net)" = "$(readlink /proc/self/ns/net)"
+          stage ISOLATED_QEMU_ALIVE
+          timeout 100 adb -s emulator-5554 wait-for-device
+          timeout 300 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          test "$(adb devices | awk '/^emulator-5554[[:space:]]+device$/{n++} END{print n+0}')" = 1
+          test "$(adb devices | awk 'NR>1 && NF>=2 {n++} END{print n+0}')" = 1
+          test "$(adb -s emulator-5554 shell id -u | tr -d '\r')" = 2000
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
+          adb -s emulator-5554 shell wm size 720x1280
+          adb -s emulator-5554 shell wm density 320
+          adb -s emulator-5554 shell svc wifi disable
+          adb -s emulator-5554 shell svc data disable
+          stage GUEST_BOOTED_IN_ISOLATION_NO_APK
+          cd "$RUNNER_TEMP/word-back-native-tools"
+          /usr/bin/python3 wordsearch_back_native.py capture "$folder"
+          stage CANDIDATE_CAPTURE_DONE
+          NS
+          bash -n "$folder/namespace.sh"
+          chmod 700 "$folder/namespace.sh"
+          stage ISOLATED_MOUNT_ENTER
+          sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
+            set -eu
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            test ! -S /run/systemd/resolve/io.systemd.Resolve
+            test ! -S /run/dbus/system_bus_socket
+            test ! -S /var/run/nscd/socket
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" USER="$4" PATH="$5" ANDROID_HOME="$6" ANDROID_SDK_ROOT="$6" ANDROID_AVD_HOME="$7/word-back-native/avd" RUNNER_TEMP="$7" HOST_NETNS="$8" ADB_SERVER_SOCKET="tcp:127.0.0.1:5037" ANDROID_SERIAL="emulator-5554" SLOT=5 bash "$7/word-back-native/namespace.sh"
+          ' _ "$(id -u)" "$(id -g)" "$folder/isolated-home" "$USER" "$PATH" "$ANDROID_HOME" "$RUNNER_TEMP" "$host_netns"
+          stage ISOLATED_CAPTURE_COMPLETE
+          echo PROBE_NATIVE_ISOLATED_DIAGNOSTIC_COMPLETE >&3
+      - name: Compare exact old native baseline and original pairs, no phase credit
+        id: score
+        if: always() && steps.stage.outcome == 'success'
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/word-back-native-tools"
+          /usr/bin/python3 wordsearch_back_native.py score "$RUNNER_TEMP/word-back-native"
+      - name: Preserve all candidate raw frames and positive or HOLD receipt privately
+        id: save
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Word Search incremental native chrome'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/word-back-native-tools"
+          /usr/bin/python3 wordsearch_back_native.py store "$RUNNER_TEMP/word-back-native"
+      - name: Clean private runner scratch
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/word-back-native-tools" "$RUNNER_TEMP/word-back-native"

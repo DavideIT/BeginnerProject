@@ -14,8 +14,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      HARVEST_SECOND_TAP_PIN: 61b8e9648edf6c61bcc6ca3ba98f25ae9348a169
-      HARVEST_SECOND_TAP_BLOB: aace2a99cbe313d5458ce762f56dc3bda1515926
+      HARVEST_SECOND_TAP_PIN: ecd1448e1efce68b3c0b45d0f99ca92d4859340f
+      HARVEST_SECOND_TAP_BLOB: fe2bfe292fc3de39362133ac2573c092ed0d3729
     steps:
       - name: Fetch immutable private original and guard program
         env:
@@ -26,31 +26,58 @@ jobs:
           exec 3>&1
           cd "$RUNNER_TEMP"
           exec >harvest-private-fetch.log 2>&1
-          trap 'echo PROBE_HARVEST_FETCH_FAILED >&3' ERR
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_HARVEST_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' harvest-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_HARVEST_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
           python3 - <<'PY'
-          import hashlib,json,os,re,urllib.request as h
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
           from pathlib import Path
-          token=os.environ['APK_READ']
-          assert token
-          class NoRedirect(h.HTTPRedirectHandler):
-              def redirect_request(self,*a):return None
-          opener=h.build_opener(NoRedirect)
-          api='https://api.github.com/repos/DavideIT/reskin'
-          def pull(path,raw=False):
-              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
-              with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
-          d=json.loads(pull(''))
-          assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False
-          pin=os.environ['HARVEST_SECOND_TAP_PIN']
-          blob=os.environ['HARVEST_SECOND_TAP_BLOB']
-          assert re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob)
-          script=pull('/contents/android-qa/device/active-five/harvest_original_second_tap.py?ref='+pin,True)
-          assert hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob
-          Path('harvest_original_second_tap.py').write_bytes(script)
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_HARVEST_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['HARVEST_SECOND_TAP_PIN']
+              blob=os.environ['HARVEST_SECOND_TAP_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/harvest_original_second_tap.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('harvest_original_second_tap.py').write_bytes(script)
+              print('DIAG_HARVEST_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_HARVEST_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
           PY
+          phase=COMPILE
           /usr/bin/python3 -m py_compile harvest_original_second_tap.py
+          echo DIAG_HARVEST_COMPILE_OK
+          phase=PRIVATE_INPUT
           /usr/bin/python3 harvest_original_second_tap.py fetch "$RUNNER_TEMP/harvest-input"
-          grep -E '^DIAG_PRIVATE_INPUT_VERIFIED$' harvest-private-fetch.log >&3
+          grep -qx 'DIAG_PRIVATE_INPUT_VERIFIED' harvest-private-fetch.log
+          safe_fetch_markers
       - name: Boot disposable API35 and perform two exact guarded original sessions
         shell: bash
         run: |

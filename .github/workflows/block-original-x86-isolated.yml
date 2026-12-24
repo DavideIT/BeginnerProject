@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   block-original-x86:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose Block original in isolated API35 x86 translation'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose Block original in isolated API35 x86 translation R3 typed manifest'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -31,13 +31,20 @@ jobs:
             ('android-qa/device/active-five/native-r3-admission-20261224/pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),
             ('android-qa/device/active-five/block-arm-retry/transport.py','50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35','8c30030b4dc47b5c202a68c1b61193ad28b718f9','transport.py'),
             ('android-qa/device/active-five/block-arm-retry/block_original_foreground_transition.py','50f2bf1a387fc13d7226f994f6e1ff204946d088','5f461c6b49428a5970630c92d2941fc1e5c571e0','block-original-guard.py'),
-            ('android-qa/device/active-five/block-arm-retry/block_original_x86_isolated_adapter.py','402f2fdf03810b8dc2c51d836cad68f9ceb96e7a','22f431df17314452c8b6bb85fb75bce354a47a56','block-x86-adapter.py'),
+            ('android-qa/device/active-five/block-arm-retry/block_original_x86_isolated_adapter.py','d9baaf0d59c1150111aebcf43d96c4d4a6cb74ff','575d73576dc297763e5dbb570a7c048e569fbf09','block-x86-adapter.py'),
+            ('android-qa/device/active-five/block-arm-retry/block_manifest_probe.py','8a636609f73f39bff864fa85fbb26be2d6c1ca0f','c6728caddc99327cda17de0622ccb8382d534f03','block-manifest-probe.py'),
+            ('android-qa/device/wave18/candy-saga-launch-draft/candy_saga_x86_isolated_launch.py','fedf8e20f50d5aeb4c951a01b478d1ab3ae392f9','ace6fd4b88f30e4565a9c78ede05388a8a9ed13d','candy-sdk-parser.py'),
+            ('android-qa/device/wave18/candy-saga-launch-draft/test_candy_saga_x86_foreground.py','fedf8e20f50d5aeb4c951a01b478d1ab3ae392f9','c9fbe33530e7a3d797ab903fa32c79e2fd2c4f99','candy-sdk-tests.py'),
             ('android-qa/device/active-five/block-arm-retry/block_mount_guard.py','1c7ecfaa5a14c5c33b87b6e2c0f5fb9716e55be0','0b8fb611ff2a74c5f7008c515073b87f0d266c0a','block-mount-guard.py'),
             ('android-qa/associations-native-diagnostic-20261224/state-gate/host_namespace_capability.py','cdfe320518658a660f2f49744b759dd1ad2acb56','792df8a912cbb513b1a5ffe0dd634849a589dbcf','block-hostcap.py')]
           for path,ref,sha,out in pins:
               b=req('/contents/'+path+'?ref='+ref,'application/vnd.github.raw+json')
               assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha and len(b)<250000
               compile(b,out,'exec');(pathlib.Path(os.environ['RUNNER_TEMP'])/out).write_bytes(b)
+          b=req('/contents/report.json?ref=56a18e13ce6fe4a1a03923db2234b3f82738cbf5','application/vnd.github.raw+json')
+          assert len(b)<16000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='7fb91604c6638fe0174518a79a1647f9cdde6b01'
+          assert json.loads(b)['status']=='STATIC_TYPED_MANIFEST_PROBE_COMPLETE'
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'block-manifest-prior.json').write_bytes(b)
           print('DIAG_PRIVATE_BLOCK_CODE_PINS_VERIFIED')
           PY
       - name: Host-only official x86 API35 AVD and namespace preflight without APK
@@ -65,7 +72,17 @@ jobs:
             sdkmanager --install "build-tools;35.0.0" | tail -c 320
           fi
           test -f "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" || test -f "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" || test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          if ! test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"; then
+            sdkmanager --install "build-tools;37.0.0" | tail -c 320
+          fi
+          test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          /usr/bin/python3 "$RUNNER_TEMP/block-manifest-probe.py" preflight
+          /usr/bin/python3 - <<'PY'
+          import hashlib,pathlib,os
+          d=pathlib.Path(os.environ['ANDROID_HOME'])/'build-tools/37.0.0'
+          assert hashlib.sha256((d/'aapt2').read_bytes()).hexdigest()=='0f1c0e560f99db510a76ebc99ad5c3e68438f62e8e8617018a716ca4a589a699'
+          assert hashlib.sha256((d/'source.properties').read_bytes()).hexdigest()=='fbd87c8567afbc6dc78e140097fcde234f4a61fa7065e85081d43e442ccd3d24'
+          PY
           test -c /dev/kvm
           sudo setfacl -m u:"$USER":rw /dev/kvm
           command -v nsenter

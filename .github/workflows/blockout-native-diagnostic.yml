@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      PRIVATE_SOURCE: d7e94b0f2e8bcd44d94079339b2d832969e35351
+      PRIVATE_SOURCE: 202af1a68cb186844f67a3ffd38630bc3af0a82f
     steps:
       - name: Fetch exact private diagnostic tools only
         id: scripts
@@ -46,10 +46,10 @@ jobs:
               require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
               folder=Path(os.environ['RUNNER_TEMP'])/'blockout-native-tools'
               folder.mkdir(mode=0o700)
-              ref=os.environ['PRIVATE_SOURCE'];require(ref=='d7e94b0f2e8bcd44d94079339b2d832969e35351')
+              ref=os.environ['PRIVATE_SOURCE'];require(ref=='202af1a68cb186844f67a3ffd38630bc3af0a82f')
               prefix='android-qa/block-out/qa/android-export-draft-20261224/'
-              cfg=json.loads(checked(prefix+'FILES.json','cdacf3005e61e163b5af0ad5c47e2ba2e6ee46cd',ref))
-              require(len(cfg['files'])==33)
+              cfg=json.loads(checked(prefix+'FILES.json','5bc8652e24a98714e896f7e3f150f982472da4c9',ref))
+              require(len(cfg['files'])==34)
               for path,sha in cfg['files'].items():
                   require(re.fullmatch(r'(?:project/|source-tools/)?[a-zA-Z0-9_.-]+',path) and '..' not in path and re.fullmatch(r'[a-f0-9]{40}',sha))
                   raw=checked(prefix+path,sha,ref);out=folder/path;out.parent.mkdir(exist_ok=True,mode=0o700);out.write_bytes(raw)

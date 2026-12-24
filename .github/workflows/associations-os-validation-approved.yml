@@ -1,0 +1,279 @@
+# Private draft only; director activation on protected branch.
+name: Associations approved OS validation through bounded local broker
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/associations-os-validation-approved.yml']
+permissions:
+  contents: read
+jobs:
+  approved-os-validation-only:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Validate approved Android OS endpoints only'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch pinned small OS-only scripts from private repo
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('READ_TOKEN','');assert token
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          base=pathlib.Path(os.environ['RUNNER_TEMP'])
+          receipt=base/'assoc-host-ns-receipt.json'
+          receipt.write_text(json.dumps({'scope':'host_only_namespace_capability','result':'HOLD','failure':'FETCH_NOT_COMPLETE','original_archive_read':False,'emulator_started':False,'guest_started':False,'app_installed':False,'external_game_traffic':False,'certified_paths':0,'ssim':None,'stages':[]}))
+          def get(path='',accept='application/vnd.github+json'):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with opener.open(req,timeout=45) as h:return h.read()
+          d=json.loads(get());assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and not d['fork']
+          p='/contents/android-qa/associations-native-diagnostic-20261224/state-gate/host_namespace_capability.py?ref=cdfe320518658a660f2f49744b759dd1ad2acb56'
+          b=get(p,'application/vnd.github.raw+json')
+          assert len(b)<20000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='792df8a912cbb513b1a5ffe0dd634849a589dbcf'
+          (base/'assoc-host-ns-probe.py').write_bytes(b)
+          for name,ref,sha,out in [
+              ('os_validation_broker.py','594b4c94ba89ac17e7072a009e26b033ef32014e','f7c5f2c53064f49bc2c6df913ad26a13b37371b6','osv-broker.py'),
+              ('os_validation_approved_guest.py','4125c590270b426bd43cc95ef2b6c29cc24f9ba1','04085901bfecb4bd8ec2f4e76c5d0f89df452037','osv-guest.py')]:
+              p='/contents/android-qa/associations-native-diagnostic-20261224/state-gate/'+name+'?ref='+ref
+              b=get(p,'application/vnd.github.raw+json')
+              assert len(b)<30000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha
+              (base/out).write_bytes(b)
+          print('DIAG_PRIVATE_PROBE_PINS_VERIFIED')
+          PY
+      - name: Check host namespace capability with no APK or guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -m py_compile "$RUNNER_TEMP/assoc-host-ns-probe.py"
+          /usr/bin/python3 "$RUNNER_TEMP/assoc-host-ns-probe.py"
+      - name: Prepare official host-only API35 Android image and tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          img="system-images;android-35;google_apis;x86_64"
+          if ! test -f "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img"; then
+            sdkmanager --install "$img" emulator | tail -c 320
+          fi
+          test -f "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img"
+          test -x "$ANDROID_HOME/emulator/emulator"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          command -v ss
+          /usr/bin/python3 - <<'PY'
+          import os,pathlib,json,re
+          p=pathlib.Path(os.environ['ANDROID_HOME'])/'system-images/android-35/google_apis/x86_64/source.properties'
+          keys={'Pkg.Revision','AndroidVersion.ApiLevel','SystemImage.Abi','SystemImage.TagId'}
+          vals={}
+          for line in p.read_text().splitlines():
+              k,sep,v=line.partition('=')
+              if sep and k in keys and re.fullmatch(r'[A-Za-z0-9._ -]{1,60}',v):vals[k]=v
+          assert vals.get('Pkg.Revision')=='9' and vals.get('AndroidVersion.ApiLevel')=='35' and vals.get('SystemImage.Abi')=='x86_64' and vals.get('SystemImage.TagId')=='google_apis'
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'os-validation-image.json').write_text(json.dumps(vals))
+          PY
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          /usr/bin/python3 -m py_compile "$RUNNER_TEMP/osv-broker.py" "$RUNNER_TEMP/osv-guest.py"
+          /usr/bin/python3 "$RUNNER_TEMP/osv-broker.py" selftest
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/os-validation-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
+          test -f "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          emulator -list-avds | grep -w test
+          echo DIAG_OS_ONLY_AVD_READY
+      - name: Observe approved OS validation through local broker without app
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/os-validation-avd"
+          exec 3>&1
+          exec >"$RUNNER_TEMP/os-validation-private.log" 2>&1
+          phase=BEFORE_NAMESPACE
+          stage() { phase="$1"; printf '%s\n' "$phase" >>"$RUNNER_TEMP/os-validation-stages.txt"; }
+          trap 'rc=$?; printf "FAIL_%s_%s\n" "$phase" "$rc" >>"$RUNNER_TEMP/os-validation-stages.txt"; echo "DIAG_OS_$phase" >&3' ERR
+          ns="assoc-os-${GITHUB_RUN_ID}"
+          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
+          stage NAMESPACE_CREATE
+          sudo ip netns add "$ns"
+          broker_pid=''
+          cleanup() {
+            rc=$?
+            set +e
+            trap - ERR
+            rm -f "$RUNNER_TEMP/osv-broker-private/arm"
+            if test -n "$broker_pid"; then
+              kill -TERM "$broker_pid" 2>/dev/null || true
+              wait "$broker_pid" 2>/dev/null || true
+              if kill -0 "$broker_pid" 2>/dev/null; then
+                printf "BROKER_CLEANUP_HOLD\n" >>"$RUNNER_TEMP/os-validation-stages.txt"; rc=1
+              else
+                printf "BROKER_STOPPED\n" >>"$RUNNER_TEMP/os-validation-stages.txt"
+              fi
+            fi
+            sudo ip netns pids "$ns" | xargs -r sudo kill -TERM
+            sudo ip netns del "$ns"
+            c=$?
+            if test "$c" = 0 && ! sudo ip netns list | grep -F "$ns"; then
+              printf "CLEANUP_NAMESPACE_ABSENT\n" >>"$RUNNER_TEMP/os-validation-stages.txt"
+            else
+              printf "CLEANUP_NAMESPACE_HOLD\n" >>"$RUNNER_TEMP/os-validation-stages.txt"
+              rc=1
+            fi
+            sudo rm -rf "$RUNNER_TEMP/os-validation-avd" "$RUNNER_TEMP/os-validation-private.log" "$RUNNER_TEMP/os-validation-namespace.sh" "$RUNNER_TEMP/os-validation-emu.log" "$RUNNER_TEMP/osv-broker-private" "$RUNNER_TEMP/osv-broker-private.log" "$RUNNER_TEMP/osv-relay-private.log" "$RUNNER_TEMP/osv-relay-ready" || rc=1
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          host_netns="$(readlink /proc/self/ns/net)"
+          stage NAMESPACE_READY
+          # Runner-owned Unix-only broker. External socket is impossible until
+          # approved request has passed parser AND guest guard-created arm file.
+          stage BROKER_START_UNARMED
+          /usr/bin/python3 "$RUNNER_TEMP/osv-broker.py" broker >"$RUNNER_TEMP/osv-broker-private.log" 2>&1 &
+          broker_pid=$!
+          for i in $(seq 1 30); do test -S "$RUNNER_TEMP/osv-broker-private/broker.sock" && break; sleep .1; done
+          test -S "$RUNNER_TEMP/osv-broker-private/broker.sock"
+          test "$(stat -c %a "$RUNNER_TEMP/osv-broker-private")" = 700
+          test "$(stat -c %a "$RUNNER_TEMP/osv-broker-private/broker.sock")" = 600
+          test ! -e "$RUNNER_TEMP/osv-broker-private/arm"
+          kill -0 "$broker_pid"
+          stage BROKER_READY_UNARMED
+          cat >"$RUNNER_TEMP/os-validation-namespace.sh" <<'NS'
+          set -euo pipefail
+          stage() { phase="$1"; printf '%s\n' "$phase" >>"$RUNNER_TEMP/os-validation-stages.txt"; }
+          phase=INNER_INIT
+          trap 'rc=$?; printf "FAIL_%s_%s\n" "$phase" "$rc" >>"$RUNNER_TEMP/os-validation-stages.txt"' ERR
+          stage INNER_NAMESPACE
+          test "$(ip -o link show | wc -l)" = 1
+          ip -o link show | grep -Eq '^[0-9]+: lo:'
+          test -z "$(ip -4 route show table main)"
+          test -z "$(ip -6 route show table main)"
+          test "$(readlink /proc/self/ns/net)" != "$HOST_NETNS"
+          test ! -S /run/systemd/resolve/io.systemd.Resolve
+          test ! -S /run/dbus/system_bus_socket
+          test ! -S /var/run/nscd/socket
+          grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status
+          stage RELAY_START
+          /usr/bin/python3 "$RUNNER_TEMP/osv-broker.py" relay >"$RUNNER_TEMP/osv-relay-private.log" 2>&1 &
+          relay_pid=$!
+          for i in $(seq 1 30); do test -f "$RUNNER_TEMP/osv-relay-ready" && break; sleep .1; done
+          test -f "$RUNNER_TEMP/osv-relay-ready"
+          kill -0 "$relay_pid"
+          ss -ltn | grep -Eq '127\.0\.0\.1:18080[[:space:]]'
+          stage RELAY_LOOPBACK_READY
+          stage ADB_LOCAL_SERVER
+          env -u ADB_SERVER_SOCKET adb start-server
+          adb devices >/dev/null
+          stage QEMU_LAUNCH
+          emulator -avd test -port 5554 -dns-server 127.0.0.1 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >"$RUNNER_TEMP/os-validation-emu.log" 2>&1 &
+          trap 'set +e; rm -f "$RUNNER_TEMP/osv-broker-private/arm"; adb -s emulator-5554 emu kill; adb kill-server; kill -TERM "$relay_pid"; true' EXIT
+          emupid=$!
+          sleep 6
+          kill -0 "$emupid"
+          stage GUEST_BOOT_WAIT
+          timeout 100 adb wait-for-device
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          test "$(adb devices | awk '/^emulator-5554[[:space:]]+device$/{n++} END{print n+0}')" = 1
+          stage GUEST_ROOT
+          adb root
+          timeout 45 adb wait-for-device
+          test "$(adb shell id -u | tr -d '\r')" = 0
+          test "$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')" = x86_64,arm64-v8a
+          test "$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')" = libndk_translation.so
+          stage OS_VALIDATION_OBSERVE
+          /usr/bin/python3 "$RUNNER_TEMP/osv-guest.py"
+          stage OS_VALIDATION_COMPLETE
+          NS
+          bash -n "$RUNNER_TEMP/os-validation-namespace.sh"
+          chmod 700 "$RUNNER_TEMP/os-validation-namespace.sh"
+          test "$(readlink -f /var/run)" = /run
+          stage NESTED_MOUNT_EXEC
+          sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
+            set -eu
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            test ! -S /run/systemd/resolve/io.systemd.Resolve
+            test ! -S /run/dbus/system_bus_socket
+            test ! -S /var/run/nscd/socket
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" USER="$4" PATH="$5" ANDROID_HOME="$6" ANDROID_SDK_ROOT="$6" ANDROID_AVD_HOME="$7/os-validation-avd" RUNNER_TEMP="$7" HOST_NETNS="$8" ADB_SERVER_SOCKET="tcp:127.0.0.1:5037" ANDROID_SERIAL="emulator-5554" bash "$7/os-validation-namespace.sh"
+          ' _ "$(id -u)" "$(id -g)" "$HOME" "$USER" "$PATH" "$ANDROID_HOME" "$RUNNER_TEMP" "$host_netns"
+          stage NESTED_COMPLETE
+          echo DIAG_APPROVED_OS_VALIDATION_OBSERVATION_COMPLETE_NOT_GOLD >&3
+      - name: Store and read back private OS-only receipt
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,re,json,base64,hashlib,urllib.request as http,pathlib,sys
+          token=os.environ.pop('CAPTURE_WRITE','');assert token
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          o=http.build_opener(NoRedirect)
+          root='https://api.github.com/repos/DavideIT/reskin'
+          def req(path='',payload=None):
+              body=json.dumps(payload).encode() if payload is not None else None
+              q=http.Request(root+path,data=body,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'})
+              with o.open(q,timeout=45) as h:return json.load(h)
+          def guard():
+              d=req();assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and not d['fork']
+          guard()
+          assert os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_EVENT_NAME']=='push' and os.environ['GITHUB_RUN_ATTEMPT']=='1'
+          label=os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT'];assert re.fullmatch('[0-9]+-[0-9]+',label)
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'assoc-host-ns-receipt.json'
+          if not p.exists():
+              b=json.dumps({'scope':'host_only_namespace_capability','result':'HOLD','failure':'PROBE_NOT_STARTED','original_archive_read':False,'emulator_started':False,'guest_started':False,'app_installed':False,'external_game_traffic':False,'certified_paths':0,'ssim':None,'stages':[]}).encode()
+          else:
+              assert p.is_file() and not p.is_symlink() and p.stat().st_size<16384
+              b=p.read_bytes()
+          d=json.loads(b);assert d['scope']=='host_only_namespace_capability' and all(d[k] is False for k in ('original_archive_read','emulator_started','guest_started','app_installed','external_game_traffic')) and d['certified_paths']==0 and d['ssim'] is None
+          files={'receipt.json':b,'index.json':json.dumps({'workflow':os.environ['GITHUB_SHA'],'probe_commit':'cdfe320518658a660f2f49744b759dd1ad2acb56','probe_blob':'792df8a912cbb513b1a5ffe0dd634849a589dbcf','scope':'host-only, no original, no emulator, no guest, no app, no DNS query','receipt_sha256':hashlib.sha256(b).hexdigest()}).encode()}
+          rootdir=pathlib.Path(os.environ['RUNNER_TEMP'])
+          op=rootdir/'osv-guest.json'
+          if op.is_file():
+              assert not op.is_symlink() and op.stat().st_size<32768
+              ob=op.read_bytes();od=json.loads(ob)
+              assert od['scope']=='approved_os_only_android_validation' and all(od[k] is False for k in ('original_archive_read','original_app_installed','candidate_installed','game_started','guest_upstream_dns_allowed')) and od['certified_paths']==0 and od['ssim'] is None
+              files['os-validation.json']=ob
+          bp=rootdir/'osv-broker.json'
+          if bp.is_file():
+              assert not bp.is_symlink() and bp.stat().st_size<16384
+              bb=bp.read_bytes();bd=json.loads(bb)
+              assert bd['scope']=='approved_os_validation_host_port_only' and bd['no_tls_mitm'] is True and bd['no_payload_logged'] is True and bd['game_installed'] is False
+              assert bd['allowed_http_hosts']==['connectivitycheck.gstatic.com','play.googleapis.com'] and bd['allowed_tls_host']=='www.google.com'
+              assert all(e.get('host') in (None,'connectivitycheck.gstatic.com','play.googleapis.com','www.google.com') for e in bd['events'])
+              files['broker.json']=bb
+          im=rootdir/'os-validation-image.json'
+          if im.is_file():
+              assert not im.is_symlink() and im.stat().st_size<4096
+              ib=im.read_bytes();iv=json.loads(ib)
+              assert iv.get('AndroidVersion.ApiLevel')=='35' and iv.get('SystemImage.Abi')=='x86_64' and iv.get('SystemImage.TagId')=='google_apis'
+              files['image.json']=ib
+          sp=rootdir/'os-validation-stages.txt'
+          if sp.is_file():
+              assert not sp.is_symlink() and sp.stat().st_size<8192
+              sb=sp.read_bytes();assert all(re.fullmatch(rb'[A-Z0-9_]{1,100}',l) for l in sb.splitlines())
+              files['harness-stages.txt']=sb
+          files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'host_probe_commit':'cdfe320518658a660f2f49744b759dd1ad2acb56','host_probe_blob':'792df8a912cbb513b1a5ffe0dd634849a589dbcf','broker_commit':'594b4c94ba89ac17e7072a009e26b033ef32014e','broker_blob':'f7c5f2c53064f49bc2c6df913ad26a13b37371b6','guest_commit':'4125c590270b426bd43cc95ef2b6c29cc24f9ba1','guest_blob':'04085901bfecb4bd8ec2f4e76c5d0f89df452037','scope':'Approved OS only; exact three hosts/ports, no original/archive/app','sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items() if k!='index.json'}}).encode()
+          entries=[]
+          for name,data in files.items():
+              sha=req('/git/blobs',{'content':base64.b64encode(data).decode(),'encoding':'base64'})['sha']
+              entries.append({'path':name,'mode':'100644','type':'blob','sha':sha})
+          guard()
+          tree=req('/git/trees',{'tree':entries})['sha']
+          commit=req('/git/commits',{'message':'[skip ci] Host capability receipt '+label,'tree':tree,'parents':[]})['sha']
+          ref='heads/qa/assoc-os-approved-'+label
+          req('/git/refs',{'ref':'refs/'+ref,'sha':commit})
+          assert req('/git/ref/'+ref)['object']['sha']==commit
+          for item in entries:assert base64.b64decode(req('/git/blobs/'+item['sha'])['content'])==files[item['path']]
+          print('DIAG_PRIVATE_APPROVED_OS_ONLY_RECEIPT_VERIFIED')
+          PY

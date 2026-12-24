@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   source-integrity:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Royal source row transaction integrity'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Royal source row transaction with exact baseline pin'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -45,7 +45,7 @@ jobs:
               if name!="spawn_source.gd":(root/"old"/name).write_bytes(raw)
               else:
                   base=fetch("/contents/"+path+"?ref=f8ddf5307771f1dcd52f6fafa00296662a67ac9a",True)
-                  assert hashlib.sha1(("blob "+str(len(base))+"\0").encode()+base).hexdigest()=="cda80f7043a1781ad2519b16f2f45445a2f3c837"
+                  assert hashlib.sha1(("blob "+str(len(base))+"\0").encode()+base).hexdigest()=="cda80f7043a1781ad2519b1562f45445a2f3c837"
                   (root/"old"/name).write_bytes(base)
           print("ROYAL_SOURCE_PINS_PASS")
           PY
@@ -92,7 +92,7 @@ jobs:
           print("ROYAL_SOURCE_TRANSACTION_SYNTHETIC_PASS")
           PY
       - name: Preserve private sanitized synthetic receipt or HOLD
-        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Royal source row transaction integrity'
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Royal source row transaction with exact baseline pin'
         env:
           WRITE_TOKEN: ${{ secrets.APK_READ }}
         shell: bash

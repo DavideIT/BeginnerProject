@@ -7,7 +7,7 @@ permissions: {}
 concurrency: block-arm64-bounded
 jobs:
   build-arm:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify ARM64 recovery tracks'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Pixel archive diagnostics'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -26,7 +26,7 @@ jobs:
           base='https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry'
           curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
           for name in read_quarantine.py repair_manifest.py identity.py verify_repaired.py test_repair_manifest.py publish_repaired.py; do
-            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/$name?ref=e4a7fcc07fe7a20871b7c3d7717221ac4032f3e7" -o "$name"
+            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/$name?ref=905da19b228aac36e7bf31e93eb101f4d0021190" -o "$name"
           done
       - name: Check repair code and test structural fixture
         shell: bash
@@ -57,7 +57,7 @@ jobs:
           exec >private-repair.log 2>&1
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V |tail -1)
           set +e
-          python3 repair_manifest.py quarantined.apk unsigned.apk failure/repair.json > repair.diag 2>&1
+          python3 repair_manifest.py quarantined.apk unsigned.apk failure/repair.json "$tools" > repair.diag 2>&1
           rc=$?
           set -e
           grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' repair.diag >&3 || true
@@ -108,7 +108,7 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/block"
   replay-arm:
     needs: build-arm
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify ARM64 recovery tracks'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Pixel archive diagnostics'
     environment: android-lab
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 24
@@ -125,7 +125,7 @@ jobs:
           cd "$RUNNER_TEMP/block"
           base='https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry'
           curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
-          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/replay.py?ref=e4a7fcc07fe7a20871b7c3d7717221ac4032f3e7" -o replay.py
+          curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/replay.py?ref=905da19b228aac36e7bf31e93eb101f4d0021190" -o replay.py
           python3 -m py_compile transport.py replay.py
           python3 transport.py read-apk test.apk "$APK_COMMIT" "$APK_DIGEST"
           python3 transport.py reference "$PWD"

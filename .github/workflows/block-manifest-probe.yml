@@ -1,0 +1,60 @@
+# Private draft only: host-only exact manifest probe; no guest/install/app/media.
+name: Block exact host-only manifest SDK probe
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/block-manifest-probe.yml']
+permissions:
+  contents: read
+jobs:
+  block-manifest-probe:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Probe exact Block original typed manifest SDK without guest'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch pinned private code only
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('READ_TOKEN','');assert token
+          root='https://api.github.com/repos/DavideIT/reskin';opener=http.build_opener(NoRedirect)
+          def req(path='',accept='application/vnd.github+json'):
+              q=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with opener.open(q,timeout=60) as h:return h.read()
+          d=json.loads(req());assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and not d['fork']
+          pins=[
+            ('android-qa/device/active-five/block-arm-retry/block_manifest_probe.py','8a636609f73f39bff864fa85fbb26be2d6c1ca0f','c6728caddc99327cda17de0622ccb8382d534f03','block-manifest-probe.py'),
+            ('android-qa/device/active-five/block-arm-retry/block_original_foreground_transition.py','50f2bf1a387fc13d7226f994f6e1ff204946d088','5f461c6b49428a5970630c92d2941fc1e5c571e0','block-original-guard.py'),
+            ('android-qa/device/wave18/candy-saga-launch-draft/candy_saga_x86_isolated_launch.py','fedf8e20f50d5aeb4c951a01b478d1ab3ae392f9','ace6fd4b88f30e4565a9c78ede05388a8a9ed13d','candy-sdk-parser.py'),
+            ('android-qa/device/wave18/candy-saga-launch-draft/test_candy_saga_x86_foreground.py','fedf8e20f50d5aeb4c951a01b478d1ab3ae392f9','c9fbe33530e7a3d797ab903fa32c79e2fd2c4f99','candy-sdk-tests.py')]
+          for path,ref,sha,out in pins:
+              b=req('/contents/'+path+'?ref='+ref,'application/vnd.github.raw+json')
+              assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha and len(b)<250000
+              compile(b,out,'exec');(pathlib.Path(os.environ['RUNNER_TEMP'])/out).write_bytes(b)
+          print('DIAG_PRIVATE_BLOCK_CODE_PINS_VERIFIED')
+          PY
+      - name: Verify Build Tools 37 and exact R2 parser fixtures before archive access
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;37.0.0" | tail -c 320
+          fi
+          test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          /usr/bin/python3 "$RUNNER_TEMP/block-manifest-probe.py" preflight
+      - name: Verify exact original archive and typed manifest, no guest or install
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 "$RUNNER_TEMP/block-manifest-probe.py" probe
+      - name: Store immutable private manifest metadata receipt
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 "$RUNNER_TEMP/block-manifest-probe.py" store

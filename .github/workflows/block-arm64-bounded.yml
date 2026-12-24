@@ -1,4 +1,4 @@
-name: Replay exact archived ARM64 candidate
+name: Replay exact archived ARM64 candidate API35 diagnostic
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -7,12 +7,12 @@ permissions: {}
 concurrency: block-arm64-bounded
 jobs:
   replay-arm:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Pixel archive diagnostics'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Replay repaired ARM candidate API35'
     environment: android-lab
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 18
     steps:
-      - name: Read exact already repaired signed APK and pinned original reference
+      - name: Read exact already repaired signed APK and pinned API35 original reference
         env:
           APK_READ: ${{ secrets.APK_READ }}
         run: |
@@ -22,13 +22,13 @@ jobs:
           cd "$RUNNER_TEMP/block"
           base='https://api.github.com/repositories/1478052763/contents/android-qa/device/active-five/block-arm-retry'
           curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/transport.py?ref=50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35" -o transport.py
-          for name in read_repaired.py replay.py; do
-            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/$name?ref=456f6c501c38be99842cb170ce274b94b23a207f" -o "$name"
+          for name in read_repaired.py read_reference35.py replay_api35.py; do
+            curl -fsS --retry 3 -H "Authorization: Bearer $APK_READ" -H 'Accept: application/vnd.github.raw+json' "$base/$name?ref=4b322409da2d22eacd5bea6d205269327185a23a" -o "$name"
           done
-          python3 -m py_compile transport.py read_repaired.py replay.py
+          python3 -m py_compile transport.py read_repaired.py read_reference35.py replay_api35.py
           python3 read_repaired.py test.apk
-          python3 transport.py reference "$PWD"
-      - name: Boot exact API34 ARM guest with bounded infrastructure diagnostics
+          python3 read_reference35.py fetch "$PWD"
+      - name: Boot exact API35 ARM guest with bounded infrastructure diagnostics
         shell: bash
         run: |
           set -eu
@@ -54,8 +54,10 @@ jobs:
           phase=TOOLS
           sudo apt-get -qq update
           sudo apt-get -qq install -y adb python3-pil python3-numpy tesseract-ocr tesseract-ocr-eng
+          phase=REFERENCE_BOARD_GUARD
+          /usr/bin/python3 read_reference35.py visual "$PWD"
           phase=IMAGE_PULL
-          img=redroid/redroid@sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c
+          img=redroid/redroid@sha256:81889852444606824d33eb0232fa5813bce3f0993afe871785120af0d7c991ad
           docker pull "$img"
           test "$(docker image inspect --format '{{.Architecture}}' "$img")" = arm64
           echo DIAG_IMAGE_ARM64_PINNED >&3
@@ -63,9 +65,33 @@ jobs:
           test -z "$(docker ps -aq)"
           export ANDROID_SERIAL=127.0.0.1:16555
           adb start-server
+          # Same isolated standard-runner bridge gate used by Pixel API35.
+          phase=NETWORK_GUARD
+          test "$(docker network inspect --format '{{.EnableIPv6}}' bridge)" = false
+          test "$(docker network inspect --format '{{index .Options "com.docker.network.bridge.name"}}' bridge)" = docker0
+          test -d /sys/class/net/docker0
+          sudo iptables -C FORWARD -j DOCKER-USER
+          sudo iptables -S FORWARD | grep '^-A' | head -n1 | grep -Fx -- '-A FORWARD -j DOCKER-USER'
+          if sudo iptables -S BLOCKREF_FWD >/dev/null 2>&1 || sudo iptables -S BLOCKREF_HOST >/dev/null 2>&1; then echo DIAG_NETWORK_CHAIN_COLLISION >&3; exit 1; fi
+          touch firewall-owned
+          sudo iptables -N BLOCKREF_FWD
+          sudo iptables -A BLOCKREF_FWD -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -A BLOCKREF_FWD -j DROP
+          sudo iptables -I DOCKER-USER 1 -i docker0 -j BLOCKREF_FWD
+          sudo iptables -N BLOCKREF_HOST
+          sudo iptables -A BLOCKREF_HOST -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -A BLOCKREF_HOST -j DROP
+          sudo iptables -I INPUT 1 -i docker0 -j BLOCKREF_HOST
+          sudo iptables -S DOCKER-USER | grep '^-A' | head -n1 | grep -Fx -- '-A DOCKER-USER -i docker0 -j BLOCKREF_FWD'
+          sudo iptables -S INPUT | grep '^-A' | head -n1 | grep -Fx -- '-A INPUT -i docker0 -j BLOCKREF_HOST'
+          sudo ip6tables -I FORWARD 1 -i docker0 -m comment --comment blockref-owned -j DROP
+          sudo ip6tables -I INPUT 1 -i docker0 -m comment --comment blockref-owned -j DROP
+          sudo ip6tables -C FORWARD -i docker0 -m comment --comment blockref-owned -j DROP
+          sudo ip6tables -C INPUT -i docker0 -m comment --comment blockref-owned -j DROP
+          echo DIAG_NETWORK_GUARD_VERIFIED >&3
           phase=CONTAINER_RUN
           set +e
-          docker run -d --cgroupns=host --name block-arm-replay --privileged -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true > container-start.log 2>&1
+          docker run -d --cgroupns=host --name block-arm-replay --privileged --dns 192.0.2.1 -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true > container-start.log 2>&1
           rc=$?
           set -e
           if [ "$rc" != 0 ]; then
@@ -106,14 +132,14 @@ jobs:
             exit 1
           fi
           phase=ABI_SDK
-          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 34
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
           adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | grep -qw arm64-v8a
           phase=DISPLAY
           adb -s "$ANDROID_SERIAL" shell input keyevent 82
           adb -s "$ANDROID_SERIAL" shell wm size 720x1280
           adb -s "$ANDROID_SERIAL" shell wm density 320
           adb -s "$ANDROID_SERIAL" shell settings put secure immersive_mode_confirmations confirmed
-          echo DIAG_NATIVE_BOOT_API34_ARM64 >&3
+          echo DIAG_NATIVE_BOOT_API35_ARM64 >&3
       - name: Install exact repaired bytes and replay guarded candidate
         shell: bash
         run: |
@@ -121,7 +147,7 @@ jobs:
           cd "$RUNNER_TEMP/block"
           exec 3>&1
           set +e
-          /usr/bin/python3 replay.py test.apk 3cfd144323413453334c92f70276144b99f6fcee87cd772bea4ef1cc06a6b389 guard.py results > replay.diag 2>&1
+          /usr/bin/python3 replay_api35.py test.apk 3cfd144323413453334c92f70276144b99f6fcee87cd772bea4ef1cc06a6b389 guard.py results > replay.diag 2>&1
           rc=$?
           set -e
           grep -E '^(DIAG|PROBE)_[A-Z0-9_]{1,60}$' replay.diag >&3 || true
@@ -135,6 +161,17 @@ jobs:
             adb disconnect 127.0.0.1:16555 >/dev/null 2>&1 || true
             docker rm -f block-arm-replay >/dev/null 2>&1 || true
             test -z "$(docker ps -a --filter name='^/block-arm-replay$' --format '{{.Names}}')"
+          fi
+          if [ -f "$RUNNER_TEMP/block/firewall-owned" ]; then
+            test -z "$(docker ps -a --filter name='^/block-arm-replay$' --format '{{.Names}}')"
+            sudo iptables -D DOCKER-USER -i docker0 -j BLOCKREF_FWD 2>/dev/null || true
+            sudo iptables -D INPUT -i docker0 -j BLOCKREF_HOST 2>/dev/null || true
+            sudo iptables -F BLOCKREF_FWD 2>/dev/null || true
+            sudo iptables -X BLOCKREF_FWD 2>/dev/null || true
+            sudo iptables -F BLOCKREF_HOST 2>/dev/null || true
+            sudo iptables -X BLOCKREF_HOST 2>/dev/null || true
+            sudo ip6tables -D FORWARD -i docker0 -m comment --comment blockref-owned -j DROP 2>/dev/null || true
+            sudo ip6tables -D INPUT -i docker0 -m comment --comment blockref-owned -j DROP 2>/dev/null || true
           fi
       - name: Preserve exact private receipt and any verified captures
         if: always()
@@ -153,7 +190,7 @@ jobs:
           p=Path("results/receipt.json")
           if p.is_file():d=json.loads(p.read_text())
           else:d={"status":"failed","phase":"pre-replay","source":"eb6f47a05a60412d9a58e412bbc90173a3f4cf16","certified_paths":0}
-          d.update({"repaired_apk_archive":"4da2e7bf0aba50b779d861c424acb21100c8685b","expected_apk_sha256":"3cfd144323413453334c92f70276144b99f6fcee87cd772bea4ef1cc06a6b389","reference":"390b60b92c9326d5b61903c4c5addb80a55bd0e1","planned_api":34,"planned_abi":"arm64-v8a","boot_attempts":1})
+          d.update({"repaired_apk_archive":"4da2e7bf0aba50b779d861c424acb21100c8685b","expected_apk_sha256":"3cfd144323413453334c92f70276144b99f6fcee87cd772bea4ef1cc06a6b389","reference":"c8e48db7cbf4ed3b27669bd3e7ba33d64bfaf05e","planned_api":35,"cohort":"API35_native_original_board_class_only","full_phase_eligible":False,"planned_abi":"arm64-v8a","boot_attempts":1})
           f=Path("boot-stages.txt")
           if f.is_file():d["boot_stages"]=[x for x in f.read_text().splitlines() if re.fullmatch(r"(?:DIAG|PROBE)_[A-Z0-9_]{1,60}",x)]
           p.write_text(json.dumps(d,indent=2,sort_keys=True))

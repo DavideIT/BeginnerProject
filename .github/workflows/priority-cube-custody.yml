@@ -1,0 +1,146 @@
+# PRIVATE DRAFT: original custody/signature only; no install or public output.
+name: Priority Cube original custody
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/priority-cube-custody.yml']
+permissions:
+  contents: read
+jobs:
+  verify-cubeaway-private-archive:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify priority Cube original custody'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Fetch pinned verifier and immutable prior receipt
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json,os,pathlib,urllib.request,hashlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'cube-custody';root.mkdir(mode=0o700)
+          (root/'receipt.json').write_text(json.dumps({'scope':'original_custody_only','result':'HOLD','stage':'fetch_verifier','ssim':None}))
+          token=os.environ['READ_TOKEN'];assert token
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def get(url,accept='application/vnd.github+json',limit=262144):
+              req=urllib.request.Request(url,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as res:
+                  b=res.read(limit+1);assert len(b)<=limit;return b
+          repo=json.loads(get('https://api.github.com/repos/DavideIT/reskin'))
+          assert repo['private'] is True and repo['visibility']=='private' and repo['owner']['id']==19571992 and repo['full_name']=='DavideIT/reskin' and not repo['fork'] and repo['id']==1478052763
+          def file(path,ref,oid,name):
+              url='https://api.github.com/repositories/1478052763/contents/'+path+'?ref='+ref
+              b=get(url,'application/vnd.github.raw+json')
+              assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\x00'+b).hexdigest()==oid
+              (root/name).write_bytes(b)
+          file('android-qa/replica-queue/priority-cube-custody-20261224/verify_cubeaway_custody.py','a16a6dfcdb0515240ff0074de9a96d2c2df82a0e','3ce07fbafb9dcb96f1b00d221c2ddaf8ffc26327','verify_cubeaway_custody.py')
+          file('android-qa/native-reference-coverage-20261224/3d-stream-custody/CUBE-EXACT-READBACK.json','8c133d0489238f6c7e6a66f787b3cb27352e86b6','8b62f3a637fe7ab13a614849c2e95fb5a2f84ba5','CUBE-EXACT-READBACK.json')
+          file('Factory3D/Inputs17/04.json','f7d72996eadde2b0e81190c9512fd4a95d02666e','156bef084eccca5e02b9f3b634fbd4762395c0ef','04.json')
+          file('Factory3D/Inputs17/android.json','f7d72996eadde2b0e81190c9512fd4a95d02666e','1c5f52aec659cbe2e09581bda56c120bcc2c604b','android.json')
+          PY
+          python3 -m py_compile "$RUNNER_TEMP/cube-custody/verify_cubeaway_custody.py"
+          python3 "$RUNNER_TEMP/cube-custody/verify_cubeaway_custody.py" --self-test
+      - name: Fetch only 25 already archived CubeAway parts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          python3 - <<'PY'
+          import os,json,hashlib,urllib.request,pathlib,re,sys
+          from concurrent.futures import ThreadPoolExecutor
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'cube-custody'
+          token=os.environ['READ_TOKEN'];assert token
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def get(url,accept='application/vnd.github+json',limit=262144):
+              req=urllib.request.Request(url,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with urllib.request.build_opener(NoRedirect).open(req,timeout=90) as h:
+                  b=h.read(limit+1);assert len(b)<=limit;return b
+          repo=json.loads(get('https://api.github.com/repos/DavideIT/reskin'))
+          assert repo['private'] is True and repo['visibility']=='private' and repo['owner']['id']==19571992 and repo['full_name']=='DavideIT/reskin' and not repo['fork'] and repo['id']==1478052763
+          base='https://api.github.com/repositories/1478052763/contents/Factory3D/Inputs17/'
+          ref='f7d72996eadde2b0e81190c9512fd4a95d02666e'
+          index=json.loads((root/'04.json').read_text())
+          assert index['name']=='CubeAway+-+3DPuzzle_1.9.0_APKPure.zip' and index['sha256']=='94dabef25a77ac4bb157e32e7bdd462b753ee75ded63dfec575fe7b0eacb674c' and index['bytes']==148923142 and len(index['parts'])==25 and index['format']=='raw'
+          (root/'receipt.json').write_text(json.dumps({'scope':'original_custody_only','result':'HOLD','stage':'fetch_parts','ssim':None}))
+          def part(i):
+              name,oid,pin=index['parts'][i]
+              assert name==f'04-{i:03}.part' and re.fullmatch('[a-f0-9]{40}',oid) and re.fullmatch('[a-f0-9]{64}',pin)
+              b=get(base+name+'?ref='+ref,'application/vnd.github.raw+json',6_000_000)
+              assert 0<len(b)<=6_000_000 and hashlib.sha256(b).hexdigest()==pin and hashlib.sha1(b'blob '+str(len(b)).encode()+b'\x00'+b).hexdigest()==oid
+              (root/name).write_bytes(b)
+          try:
+              with ThreadPoolExecutor(3) as pool:list(pool.map(part,range(25)))
+          except Exception:sys.exit('DIAG_CUBE_ARCHIVE_PART_HOLD')
+          print('DIAG_CUBE_ARCHIVE_PARTS_VERIFIED')
+          PY
+      - name: Verify outer inner APK identity and modern split signatures
+        run: |
+          set -eu
+          root="$RUNNER_TEMP/cube-custody"
+          python3 -c 'import json,pathlib,sys;p=pathlib.Path(sys.argv[1]);p.write_text(json.dumps({"scope":"original_custody_only","result":"HOLD","stage":"verify_signatures","ssim":None}))' "$root/receipt.json"
+          python3 "$root/verify_cubeaway_custody.py" --root "$root" --report "$root/combined-custody.json" >"$root/verify.log" 2>&1 || { grep -E '^DIAG_[A-Z0-9_]{1,100}$' "$root/verify.log" || echo DIAG_CUBE_VERIFIER_HOLD; exit 1; }
+          grep -E '^DIAG_[A-Z0-9_]{1,100}$' "$root/verify.log"
+          python3 -c 'import json,pathlib,sys;p=pathlib.Path(sys.argv[1]);p.write_text(json.dumps({"scope":"original_custody_only","result":"COMPLETE_PUBLISHER_PIN_HOLD","stage":"verify_signatures","ssim":None}))' "$root/receipt.json"
+          rm -f "$root"/04-*.part
+      - name: Persist and read back private combined custody receipt
+        if: always() && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,base64,hashlib,re,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def check(ok):
+              if not ok:raise ValueError()
+          try:
+              check(os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']=='DavideIT' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220')
+              label=os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+              check(re.fullmatch(r'[0-9]+-[0-9]+',label))
+              token=os.environ.pop('CAPTURE_WRITE','');check(token)
+              root='https://api.github.com/repos/DavideIT/reskin'
+              opener=http.build_opener(NoRedirect)
+              def request(path='',payload=None):
+                  data=json.dumps(payload).encode() if payload is not None else None
+                  req=http.Request(root+path,data=data,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
+                  with opener.open(req,timeout=45) as r:return json.load(r)
+              def guard():
+                  d=request();check(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and not d['fork'] and d['id']==1478052763)
+              guard()
+              p=Path(os.environ['RUNNER_TEMP'])/'cube-custody'
+              check(not p.is_symlink())
+              files={}
+              for name in ['receipt.json','combined-custody.json','partial-away.json']:
+                  f=p/name
+                  if not f.exists():continue
+                  check(f.is_file() and not f.is_symlink() and f.stat().st_size<=262144)
+                  b=f.read_bytes();data=json.loads(b)
+                  if name=='combined-custody.json':
+                      check(data['publisher_authenticated_originals']==0 and len(data['results'])==2 and data['candidate_installed'] is False)
+                  files[name]=b
+              check('receipt.json' in files)
+              files['index.json']=json.dumps({'workflow':os.environ['GITHUB_SHA'],'source':'f7d72996eadde2b0e81190c9512fd4a95d02666e','scope':'Private original custody receipts only; no media or publisher authentication claim','sha256':{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}).encode()
+              tree=[]
+              for name,data in files.items():
+                  oid=request('/git/blobs',dict(content=base64.b64encode(data).decode(),encoding='base64'))['sha']
+                  tree.append(dict(path=name,mode='100644',type='blob',sha=oid))
+              guard();tid=request('/git/trees',dict(tree=tree))['sha']
+              commit=request('/git/commits',dict(message='[skip ci] Priority Cube original custody '+label,tree=tid,parents=[]))['sha']
+              ref='heads/qa/priority-cube-custody-'+label
+              request('/git/refs',dict(ref='refs/'+ref,sha=commit))
+              check(request('/git/ref/'+ref)['object']['sha']==commit)
+              saved=request('/git/trees/'+tid)['tree']
+              check({x['path']:x['sha'] for x in saved}=={x['path']:x['sha'] for x in tree})
+              for item in tree:
+                  raw=request('/git/blobs/'+item['sha'])
+                  check(raw['encoding']=='base64' and base64.b64decode(raw['content'])==files[item['path']])
+          except Exception:raise SystemExit('DIAG_CUBE_PRIVATE_STORE_FAILED')
+          print('DIAG_CUBE_PRIVATE_STORED')
+          PY
+      - name: Remove transient archives and APKs
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/cube-custody"

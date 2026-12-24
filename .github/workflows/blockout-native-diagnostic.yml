@@ -9,13 +9,23 @@ permissions:
   contents: read
 jobs:
   blockout-native:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Qualify Block Out source art L1 on same live isolated Android'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Qualify Block Out source art L1 with exact system Pillow and same live isolated Android'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       PRIVATE_SOURCE: ede939cfcb909e85a0b142003b0250441462bc51
     steps:
+      - name: Gate exact system Python renderer dependencies before private inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! /usr/bin/python3 -c 'from PIL import Image' >/dev/null 2>&1; then
+            sudo apt-get -qq update > "$RUNNER_TEMP/blockout-pillow-install.log" 2>&1
+            sudo apt-get -qq install -y python3-pil >> "$RUNNER_TEMP/blockout-pillow-install.log" 2>&1
+          fi
+          /usr/bin/python3 -c 'from PIL import Image; print("SYSTEM_PILLOW_READY", Image.__version__)'
+          dpkg-query -W python3-pil || true
       - name: Fetch exact private diagnostic tools only
         id: scripts
         env:
@@ -122,7 +132,7 @@ jobs:
           if [ -d "$probe" ]; then bash "$tools/supervisor/live_guest_supervisor.sh" stop "$probe"; fi
       - name: Persist fresh frames or HOLD metadata privately
         id: save
-        if: always() && steps.scripts.outcome == 'success' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Qualify Block Out source art L1 on same live isolated Android'
+        if: always() && steps.scripts.outcome == 'success' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Qualify Block Out source art L1 with exact system Pillow and same live isolated Android'
         env:
           WRITE_TOKEN: ${{ secrets.APK_READ }}
         shell: bash

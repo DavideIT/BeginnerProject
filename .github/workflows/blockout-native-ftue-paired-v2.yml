@@ -1,0 +1,177 @@
+name: Block Out native source FTUE and guarded original V2
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/blockout-native-ftue-paired-v2.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  blockout-native:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Block Out source FTUE and exact original under neutral V2'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PRIVATE_SOURCE: 5b6381aaa2702038cb0b4e1a6d5ee61102e540b9
+      CAPTURE_SCOPE_APPROVED: '1'
+    steps:
+      - name: Gate exact system Python renderer dependencies before private inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! /usr/bin/python3 -c 'from PIL import Image' >/dev/null 2>&1; then
+            sudo apt-get -qq update > "$RUNNER_TEMP/blockout-pillow-install.log" 2>&1
+            sudo apt-get -qq install -y python3-pil >> "$RUNNER_TEMP/blockout-pillow-install.log" 2>&1
+          fi
+          /usr/bin/python3 -c 'from PIL import Image; print("SYSTEM_PILLOW_READY", Image.__version__)'
+          dpkg-query -W python3-pil || true
+      - name: Fetch exact private diagnostic tools only
+        id: scripts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          def checked(path,sha,ref):
+              d=fetch('/contents/'+path+'?ref='+ref)
+              raw=base64.b64decode(d['content'])
+              require(d['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==d['sha']==sha)
+              return raw
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'blockout-native-tools'
+              folder.mkdir(mode=0o700)
+              ref=os.environ['PRIVATE_SOURCE'];require(ref=='5b6381aaa2702038cb0b4e1a6d5ee61102e540b9')
+              prefix='android-qa/block-out/qa/android-ftue-export-draft-20261225/'
+              cfg=json.loads(checked(prefix+'FILES.json','db0fcec89ba4f200920f6b60d7a3e9a1012fa173',ref))
+              require(cfg['schema']=='blockout-native-ftue-export-closure-v1' and len(cfg['files'])==61)
+              for path,entry in cfg['files'].items():
+                  sha=entry['blob'];source_path=entry['path'];source_ref=entry['ref'];require(re.fullmatch(r'[a-f0-9]{40}',source_ref) and source_path.startswith('android-qa/block-out/qa/') and '..' not in source_path)
+                  require(re.fullmatch(r'(?:project/|source-tools/)?[a-zA-Z0-9_.-]+',path) and '..' not in path and re.fullmatch(r'[a-f0-9]{40}',sha))
+                  raw=checked(source_path,sha,source_ref);out=folder/path;out.parent.mkdir(exist_ok=True,mode=0o700);out.write_bytes(raw)
+              for dirname,source_path,source_ref,pins in [('upstream','Factory3D/AndroidQA/shared-render-preflight/','858950b13e0dc0eaf0360548627b3cd37bba4abc',{"capture_probe.py":"51e910eb12e245a4ff9a25f3adf1d35e76bef089","probe.gd":"e3703885bc3863576fa3175c37accc218e664b93","public_tools.sh":"825242f81ce0e9e08844a08c3103f29ecae2b1d5","isolated_probe.sh":"4b62d78d1e925d99f9fefd3f033e1f9b834154de","build_probe.sh":"1e6a2628c8998963515e649e108f0473b73b599e","build_synthetic.py":"7850a12a5fe7c94549d6a01555a505b7e51bd58d","shader_log_classifier.py":"9d66b0193798b2483acf54d7c915274b957817e7"}),('supervisor','android-qa/replica-registry/visual-baseline-20261224/android-capture-v4/','3e7b539637c0bf42036aa3de5e67fda7e078c599',{"capture_admission.py":"68d2caf3691dd8e280bda39decd0a70759a2ee2c","probe_2d_adapter.py":"906b41642fe130bc32347dab27004d64609b6ce4"})]:
+                  target=folder/dirname;target.mkdir(mode=0o700)
+                  for name,sha in pins.items():
+                      (target/name).write_bytes(checked(source_path+name,sha,source_ref))
+              # Corrected neutral V2 actual CubeLand admission pin; same guest and exact title profile.
+              for name,sha in {"live_guest_supervisor.sh":"47e9b13f7b23b1ed341bb054159f230b2f977c2b","viewport_gate.py":"ffe5d1df97f5f8465d1c098d1077934e855880f0","scope_contract.py":"aaae4c099e9e79597fc18e666b7075fd1f1a8536","verify_live.py":"cbabdba9c18b66a80b62d606b233ed787a40f589"}.items():
+                  (folder/'supervisor'/name).write_bytes(checked('Factory3D/AndroidQA/live-guest-viewport-v2/'+name,sha,'604a53203c504bebc8b5f564b18a4554777914ba'))
+              require(hashlib.sha256((folder/'android_capture.py').read_bytes()).hexdigest()=='efa6d4c73bf6cf232440252227acad54e05c364aec608a8fb2ffc27f2c493fb8')
+              (folder/'supervisor'/'export_closure.py').write_bytes(checked('Factory3D/AndroidQA/shared-export-closure-v1/export_closure.py','3c94478ad7f90eaa0a7b02b6df84096b09093344','ffb8d92ddeeadc601d5420dd335298981cb6bd3b'))
+              (folder/'supervisor'/'renderer_contract.py').write_bytes(checked('Factory3D/AndroidQA/shared-renderer-contract-v1/renderer_contract.py','46a7540eac0c764efcaaf070b222971aa6dfd4e1','69d6947173d0c6f0123f8a5c6d5225daa4eef33a'))
+              (folder/'supervisor'/'official_job_identity.py').write_bytes(checked('Factory3D/AndroidQA/shared-public-job-identity-v1/official_job_identity.py','6aa66849bf9dfa0fe0516b518729a6c31fe33abe','0932d45785a89381d789ae9c520ba5c7e44707f7'))
+              (folder/'supervisor'/'store_candidate_apk.py').write_bytes(checked('Factory3D/AndroidQA/derived-apk-store-helper/store_candidate_apk.py','e4297b285d3d923358d2b2c3a41f4772a9be893c','6e48a78823c6a82949a928991be9849266851175'))
+          except http.HTTPError as e:sys.exit('BLOCKOUT_PRIVATE_HTTP_'+str(e.code))
+          except Exception:sys.exit('BLOCKOUT_PRIVATE_SCRIPT_FETCH_FAILED')
+          print('BLOCKOUT_PRIVATE_TOOLS_PINNED')
+          PY
+      - name: Independently establish current public workflow job identity
+        id: job_identity
+        env:
+          GH_JOB_READ: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/blockout-native"; tools="$RUNNER_TEMP/blockout-native-tools"
+          mkdir -p -m 700 "$folder"
+          /usr/bin/python3 "$tools/supervisor/official_job_identity.py" --job blockout-native --out "$folder/job-identity.json"
+      - name: Qualify tools and independently build public synthetic 2D probe
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/blockout-native"; tools="$RUNNER_TEMP/blockout-native-tools"; probe="$RUNNER_TEMP/blockout-native-probe"
+          mkdir -p -m 700 "$folder" "$probe"
+          bash "$tools/runner_preflight.sh" "$folder"
+          python3 "$tools/supervisor/probe_2d_adapter.py" --source-dir "$tools/upstream" --source-commit 858950b13e0dc0eaf0360548627b3cd37bba4abc --out "$tools/probe-2d"
+          export GODOT="$folder/tools/godot" JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}" XDG_DATA_HOME="$folder/home/data" XDG_CONFIG_HOME="$probe/config" BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          bash "$tools/probe-2d/build_probe.sh" "$probe"
+      - name: Admit exact live Android boot with 2D GPU and framebuffer swatches
+        id: admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/blockout-native-tools"; probe="$RUNNER_TEMP/blockout-native-probe"; folder="$RUNNER_TEMP/blockout-native"
+          printf '%s\n' '{"schema":"native-android-title-viewport-declaration-v1","title_key":"blockout","source_commit":"974190b272c800ade082b8256c78282dabb006f6","source_path":"android-qa/block-out/qa/android-ftue-renderer-contract-20261225/android_capture.py","source_sha256":"efa6d4c73bf6cf232440252227acad54e05c364aec608a8fb2ffc27f2c493fb8","expected":{"wm_size":[720,1280],"framebuffer":[720,1280],"density":320,"orientation":"portrait","rotation":0,"rotation_locked":true}}' > "$tools/viewport-declaration.json"
+          bash "$tools/supervisor/live_guest_supervisor.sh" start "$probe" "$tools/probe-2d" "$tools/supervisor" swangle 30 858950b13e0dc0eaf0360548627b3cd37bba4abc 2D --required-abi arm64-v8a --required-abi x86_64 --wm-size 720x1280 --viewport 720x1280 --density 320 --orientation portrait --rotation 0 --profile-declaration "$tools/viewport-declaration.json" --declaration-sha 16d9590a8b7cc404936b3fb5cec9406d6634b9989f2903f77c2d60a8e4a85315
+          bash "$tools/supervisor/live_guest_supervisor.sh" check "$probe"
+          for name in admission.json viewport-profile.json viewport-profile.sha256 viewport-live-recheck.json; do cp "$probe/$name" "$folder/$name"; done
+      - name: Reassemble pinned authorized original only after live 2D admission
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/blockout-native-tools"; probe="$RUNNER_TEMP/blockout-native-probe"; folder="$RUNNER_TEMP/blockout-native"
+          bash "$tools/supervisor/live_guest_supervisor.sh" check "$probe"
+          python3 "$tools/android_capture.py" fetch "$folder"
+      - name: Rebuild source-authored native art, export and sign candidate
+        id: export
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/blockout-native-tools"; probe="$RUNNER_TEMP/blockout-native-probe"; folder="$RUNNER_TEMP/blockout-native"
+          bash "$tools/supervisor/live_guest_supervisor.sh" check "$probe"
+          bash "$tools/runner_export.sh" "$folder" "$tools" "$probe"
+      - name: Capture actual original bounded readiness and candidate source-art settled L1
+        id: capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/blockout-native-tools"; probe="$RUNNER_TEMP/blockout-native-probe"; folder="$RUNNER_TEMP/blockout-native"
+          bash "$tools/supervisor/live_guest_supervisor.sh" run "$probe" "$tools/android_capture.py" capture "$folder"
+      - name: Stop isolated guest and retain only sanitized admission receipts
+        if: always() && steps.scripts.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/blockout-native-tools"; probe="$RUNNER_TEMP/blockout-native-probe"; folder="$RUNNER_TEMP/blockout-native"
+          mkdir -p "$folder"
+          for name in admission.json renderer_admission_receipt.json viewport-profile.json viewport-profile.sha256 viewport-live-recheck.json supervisor-hold.json; do
+            if [ -f "$probe/$name" ]; then cp "$probe/$name" "$folder/$name"; fi
+          done
+          if [ -d "$probe" ]; then bash "$tools/supervisor/live_guest_supervisor.sh" stop "$probe"; fi
+      - name: Preserve exact generated signed native candidate APK in private CAS
+        id: apk_archive
+        if: always() && steps.export.outcome == 'success' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Block Out source FTUE and exact original under neutral V2'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          CANDIDATE_APK_STORE_APPROVED: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          folder="$RUNNER_TEMP/blockout-native"; tools="$RUNNER_TEMP/blockout-native-tools"
+          /usr/bin/python3 "$tools/supervisor/store_candidate_apk.py" "$folder/candidate.apk" "$folder/export-receipt.json" "$ANDROID_HOME/build-tools/35.0.0" "$folder/candidate-apk-archive-receipt.json"
+      - name: Persist fresh frames or HOLD metadata privately
+        id: save
+        if: always() && steps.scripts.outcome == 'success' && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Capture Block Out source FTUE and exact original under neutral V2'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/blockout-native"
+          python3 "$RUNNER_TEMP/blockout-native-tools/android_capture.py" store "$RUNNER_TEMP/blockout-native" --base-commit "$PRIVATE_SOURCE"
+      - name: Clean all private scratch
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/blockout-native-tools" "$RUNNER_TEMP/blockout-native" "$RUNNER_TEMP/blockout-native-probe"

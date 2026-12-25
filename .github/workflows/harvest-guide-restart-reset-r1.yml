@@ -1,0 +1,219 @@
+# Private inactive: code-only owned Harvest fresh-deal guide reset, no original/media/audio/Android/GOLD.
+name: Harvest own code-only fresh-deal guide timer reset R1
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/harvest-guide-restart-reset-r1.yml']
+permissions: {}
+concurrency:
+  group: harvest-guide-restart-reset-r1-local
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Harvest code-only fresh-deal guide reset R1 fail-first'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      HARVEST_GUIDE_DRIVER_PIN: 84d0f40b3ba5bbae5cd4a77d9b406453784c01ed
+      HARVEST_GUIDE_DRIVER_BLOB: fa86f0d5290e356b5e96b03a7b3bc840a7567849
+    steps:
+      - name: Fetch and compile immutable private route driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >harvest-guide-restart-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_HARVEST_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|BOOTSTRAP_STRUCTURE_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' harvest-guide-restart-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_HARVEST_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import ast,hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_HARVEST_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['HARVEST_GUIDE_DRIVER_PIN']
+              blob=os.environ['HARVEST_GUIDE_DRIVER_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/harvest-guide-restart-reset-r1-draft-20261225/harvest_guide_restart_r1.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('harvest_guide_restart_r1.py').write_bytes(script)
+              journal=Path('harvest-guide-restart-bootstrap-stage.json')
+              evidence={'driver_pin':pin,'driver_blob':blob,'status':'HOLD','stage':'bootstrap_driver_structure'}
+              journal.write_text(json.dumps(evidence,sort_keys=True))
+              try:
+                  tree=ast.parse(script,filename='harvest_guide_restart_r1.py')
+                  defs=[n.name for n in tree.body if isinstance(n,ast.FunctionDef)]
+                  main=[n for n in tree.body if isinstance(n,ast.If) and isinstance(n.test,ast.Compare) and isinstance(n.test.left,ast.Name) and n.test.left.id=='__name__']
+                  need(all(defs.count(n)==1 for n in ('fetch','execute','store')) and len(main)==1 and tree.body[-1] is main[0],'UNIQUE_DRIVER_ENTRY_STRUCTURE')
+                  compile(script,'harvest_guide_restart_r1.py','exec')
+              except SyntaxError as exc:
+                  evidence.update(failure='PYTHON_SYNTAX',line=exc.lineno,column=exc.offset)
+                  journal.write_text(json.dumps(evidence,sort_keys=True));raise
+              evidence.update(status='PASS',stage='bootstrap_driver_compiled')
+              journal.write_text(json.dumps(evidence,sort_keys=True))
+              print('DIAG_HARVEST_BOOTSTRAP_PIN_OK',flush=True)
+              print('DIAG_HARVEST_BOOTSTRAP_STRUCTURE_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_HARVEST_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile harvest_guide_restart_r1.py
+          echo DIAG_HARVEST_COMPILE_OK
+          safe_fetch_markers
+      - name: Prepare official pinned Godot engine before isolated run
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir -m700 -p "$RUNNER_TEMP/harvest-guide-restart-r1"
+          cd "$RUNNER_TEMP/harvest-guide-restart-r1"
+          curl --proto '=https' -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
+          unzip -qo engine.zip
+          chmod 700 Godot_v4.8-stable_linux.x86_64
+          rm engine.zip
+      - name: Fetch exact private maintained Godot source code only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/harvest_guide_restart_r1.py" fetch
+      - name: One isolated code-only fail-first baseline and variant with independent cold saves
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          folder="$RUNNER_TEMP/harvest-guide-restart-r1"
+          ns="harvest-guide-restart-r1-${GITHUB_RUN_ID}"
+          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
+          sudo ip netns add "$ns"
+          inode="$(sudo stat -Lc '%i' "/run/netns/$ns")"
+          [[ "$inode" =~ ^[0-9]+$ ]]
+          cleanup_owned_empty_namespace() {
+            local rc=$? current pids
+            trap - EXIT
+            set +e
+            current="$(sudo stat -Lc '%i' "/run/netns/$ns")"
+            if [ "$current" != "$inode" ]; then echo PROBE_NAMESPACE_OWNERSHIP_MISMATCH; exit 1; fi
+            for j in {1..10}; do
+              pids="$(sudo ip netns pids "$ns")" || exit 1
+              [ -z "$pids" ] && break
+              sleep 1
+            done
+            if [ -n "$pids" ]; then echo PROBE_NAMESPACE_NONEMPTY_NO_SIGNAL; exit 1; fi
+            current="$(sudo stat -Lc '%i' "/run/netns/$ns")"
+            if [ "$current" != "$inode" ]; then echo PROBE_NAMESPACE_OWNERSHIP_MISMATCH; exit 1; fi
+            sudo ip netns del "$ns" || exit 1
+            if sudo test -e "/run/netns/$ns"; then exit 1; fi
+            exit "$rc"
+          }
+          trap cleanup_owned_empty_namespace EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          host="$(readlink /proc/self/ns/net)"
+          mkdir -m700 "$folder/home"
+          if ! sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
+            set -eu
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3/home" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" GITHUB_ACTIONS=true GITHUB_REPOSITORY=DavideIT/BeginnerProject GITHUB_ACTOR=DavideIT GITHUB_TRIGGERING_ACTOR=DavideIT GITHUB_REF=refs/heads/qa/android-abi-lab-20261220 GITHUB_EVENT_NAME=push GITHUB_RUN_ATTEMPT=1 RUNNER_ENVIRONMENT=github-hosted GITHUB_RUN_ID="$6" GITHUB_SHA="$7" /usr/bin/python3 "$4/harvest_guide_restart_r1.py" execute
+          ' _ "$(id -u)" "$(id -g)" "$folder" "$RUNNER_TEMP" "$host" "$GITHUB_RUN_ID" "$GITHUB_SHA" >"$folder/private-execute.log" 2>&1; then
+            echo PROBE_HARVEST_GUIDE_RESTART_R1_HOLD
+            exit 1
+          fi
+          echo DIAG_HARVEST_GUIDE_RESTART_R1_CODE_ONLY_PASS_NOT_GOLD
+      - name: Preserve small exact code-only test receipt
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if ! /usr/bin/python3 - "$RUNNER_TEMP/harvest-guide-restart-bootstrap-stage.json" "$RUNNER_TEMP/harvest_guide_restart_r1.py" <<'PY'
+          import json,sys
+          from pathlib import Path
+          j,p=map(Path,sys.argv[1:])
+          try:
+              need=json.loads(j.read_text())["status"]=="PASS" and p.is_file()
+              if not need: raise ValueError("bootstrap_not_admitted")
+              compile(p.read_bytes(),p.name,"exec")
+          except Exception:sys.exit(1)
+          PY
+          then
+            /usr/bin/python3 - <<'PY'
+          import base64,hashlib,json,os,re,urllib.request as h
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          j=root/"harvest-guide-restart-bootstrap-stage.json"
+          evidence=json.loads(j.read_text()) if j.is_file() else {"status":"HOLD","stage":"bootstrap_driver_unavailable"}
+          evidence.update(status="HOLD",run_id=os.environ["GITHUB_RUN_ID"],run_attempt=os.environ["GITHUB_RUN_ATTEMPT"],source_fetch_started=False,android_installs=0,android_launches=0,gold_credit=0)
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=h.build_opener(NoRedirect)
+          api="https://api.github.com/repos/DavideIT/reskin"
+          token=os.environ["CAPTURE_WRITE"]
+          def call(path,body=None):
+              req=h.Request(api+path,data=None if body is None else json.dumps(body).encode(),headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          d=call("")
+          assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and d["fork"] is False
+          raw=json.dumps(evidence,sort_keys=True,indent=2).encode()
+          blob=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
+          assert call("/git/blobs",{"content":base64.b64encode(raw).decode(),"encoding":"base64"})["sha"]==blob
+          tr=call("/git/trees",{"tree":[{"path":"receipt.json","mode":"100644","type":"blob","sha":blob}]})
+          c=call("/git/commits",{"message":"[skip ci] Harvest guide restart R1 bootstrap held negative","tree":tr["sha"],"parents":[]})
+          run=os.environ["GITHUB_RUN_ID"]
+          assert re.fullmatch(r"\d+",run) and os.environ["GITHUB_RUN_ATTEMPT"]=="1"
+          ref="heads/qa/harvest-guide-restart-reset-r1-"+run+"-1"
+          call("/git/refs",{"ref":"refs/"+ref,"sha":c["sha"]})
+          assert call("/git/ref/"+ref)["object"]["sha"]==c["sha"]
+          assert base64.b64decode(call("/git/blobs/"+blob)["content"])==raw
+          print("PRIVATE_HARVEST_GUIDE_BOOTSTRAP_HOLD "+c["sha"])
+          PY
+            exit 1
+          fi
+          /usr/bin/python3 "$RUNNER_TEMP/harvest_guide_restart_r1.py" store
+      - name: Remove disposable private source workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/harvest-guide-restart-r1"
+          rm -f "$RUNNER_TEMP/harvest_guide_restart_r1.py" "$RUNNER_TEMP/harvest-guide-restart-private-fetch.log" "$RUNNER_TEMP/harvest-guide-restart-bootstrap-stage.json"

@@ -1,0 +1,151 @@
+# Private inactive template: one exact own-source broad wood material pair, no original acquisition/scoring/Android.
+name: Harvest broad wood material exact own-state local pair
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/harvest-wood-material-own-pair.yml']
+permissions: {}
+concurrency:
+  group: harvest-wood-material-own-local-pair
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Compare Harvest broad wood material exact own triple local pair'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HARVEST_SECOND_TAP_PIN: 594a5a0395539b4b4ac33d6b69f84c5ac20755e8
+      HARVEST_SECOND_TAP_BLOB: aa732c17684f8c4c731c926643691375d8c93650
+    steps:
+      - name: Fetch and compile immutable private paired regression driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >harvest-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_HARVEST_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' harvest-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_HARVEST_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_HARVEST_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['HARVEST_SECOND_TAP_PIN']
+              blob=os.environ['HARVEST_SECOND_TAP_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/harvest-wood-material-own-pair-draft-20261225/harvest_wood_material_pair_driver.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('harvest_wood_material_pair_driver.py').write_bytes(script)
+              print('DIAG_HARVEST_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_HARVEST_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile harvest_wood_material_pair_driver.py
+          echo DIAG_HARVEST_COMPILE_OK
+          safe_fetch_markers
+      - name: Fetch exact pinned own source and retained own-state metadata only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/harvest_wood_material_pair_driver.py" fetch
+      - name: Ensure proven desktop software renderer and numeric tools
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null || ! /usr/bin/python3 -c 'import numpy, PIL, skimage, cv2' 2>/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y xvfb xauth python3-numpy python3-pil python3-skimage python3-opencv
+          fi
+          command -v xvfb-run >/dev/null
+          command -v xauth >/dev/null
+          /usr/bin/python3 -c 'import numpy, PIL, skimage, cv2'
+      - name: Prepare official pinned Godot engine before isolated run
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/harvest-wood-material-own-pair"
+          curl --proto '=https' -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
+          unzip -qo engine.zip
+          chmod 700 Godot_v4.8-stable_linux.x86_64
+          rm engine.zip
+      - name: One isolated fixed60 own-source broad wood face and strict protected pixels
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          folder="$RUNNER_TEMP/harvest-wood-material-own-pair"
+          ns="harvest-wood-${GITHUB_RUN_ID}"
+          sudo ip netns add "$ns"
+          trap 'sudo ip netns pids "$ns" | xargs -r sudo kill -TERM || true; sudo ip netns del "$ns" || true' EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          host="$(readlink /proc/self/ns/net)"
+          mkdir -m700 "$folder/home"
+          if ! sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
+            set -eu
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3/home" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" GITHUB_ACTIONS=true GITHUB_REPOSITORY=DavideIT/BeginnerProject GITHUB_ACTOR=DavideIT GITHUB_TRIGGERING_ACTOR=DavideIT GITHUB_REF=refs/heads/qa/android-abi-lab-20261220 GITHUB_EVENT_NAME=push GITHUB_RUN_ATTEMPT=1 RUNNER_ENVIRONMENT=github-hosted GITHUB_RUN_ID="$6" GITHUB_SHA="$7" /usr/bin/python3 "$4/harvest_wood_material_pair_driver.py" execute
+          ' _ "$(id -u)" "$(id -g)" "$folder" "$RUNNER_TEMP" "$host" "$GITHUB_RUN_ID" "$GITHUB_SHA" >"$folder/private-execute.log" 2>&1; then
+            echo PROBE_HARVEST_WOOD_FACE_PAIR_HOLD
+            exit 1
+          fi
+          echo DIAG_HARVEST_WOOD_FACE_OWN_LOCAL_COLOR_PASS_NOT_GOLD
+      - name: Preserve paired local private results or held negative
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/harvest_wood_material_pair_driver.py" store
+      - name: Remove disposable private local renderer workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/harvest-wood-material-own-pair"
+          rm -f "$RUNNER_TEMP/harvest_wood_material_pair_driver.py" "$RUNNER_TEMP/harvest-private-fetch.log"

@@ -1,0 +1,164 @@
+# Private inert local own-source visual diagnostic. No Android or original execution.
+name: GOGO R50 independent head footer local source union regression R2
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/gogo-r50-head-footer-union-local-r2.yml']
+permissions: {}
+concurrency:
+  group: gogo-r50-head-footer-union-local-r2
+  cancel-in-progress: false
+jobs:
+  local:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Evaluate exact GOGO R50 independent head footer source union regression R2'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOGO_UNION_PIN: 9333be6a409d57e4d13a58a8ec70e0971efd1f07
+    steps:
+      - name: Fetch exact private driver and attest AST and compilation before source fetch
+        id: bootstrap
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 -I - <<'PY'
+          import ast,hashlib,json,os,re,sys,py_compile,urllib.request as h
+          from pathlib import Path
+          token=os.environ.pop('APK_READ','')
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=h.build_opener(NoRedirect)
+          def req(path='',raw=False):
+              q=h.Request('https://api.github.com/repos/DavideIT/reskin'+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'})
+              with opener.open(q,timeout=100) as r:return r.read()
+          receipt=Path('gogo-union-r2-bootstrap.json')
+          stage='REPOSITORY_IDENTITY'
+          try:
+              p=json.loads(req())
+              assert token and p['private'] and p['visibility']=='private' and p['id']==1478052763 and p['owner']['id']==19571992 and p['full_name']=='DavideIT/reskin' and not p['fork']
+              stage='DRIVER_PIN';d=os.environ['GOGO_UNION_PIN'];assert re.fullmatch('[a-f0-9]{40}',d)
+              b=req('/contents/Factory3D/Orbita03/gogo-native-path-r46-20261224/r50-head-footer-union-local-r2-draft-20261225/union_local.py?ref='+d,True)
+              assert len(b)<200000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='6607fbdd3b56db2871bfaff850554096aea71d76'
+              stage='AST_PARSE'
+              tree=ast.parse(b,filename='gogo_union_local.py',mode='exec')
+              assert isinstance(tree,ast.Module)
+              stage='COMPILE_AST';compile(tree,'gogo_union_local.py','exec')
+              stage='COMPILE_RAW';compile(b,'gogo_union_local.py','exec')
+              stage='PY_COMPILE';Path('gogo_union_local.py').write_bytes(b)
+              py_compile.compile('gogo_union_local.py',doraise=True)
+              receipt.write_text(json.dumps({'status':'PASS_BOOTSTRAP','stage':'COMPILE_COMPLETE','driver_ref':d,'driver_git_blob_sha1':hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest(),'ast_parse':True,'ast_compile':True,'raw_compile':True,'py_compile':True,'source_fetch':False,'original_launches':0,'gold_credit':0},indent=2))
+          except Exception as e:
+              cause=getattr(e,'exc_value',e)
+              kind=type(cause).__name__
+              safe_kind=kind if kind in ('SyntaxError','IndentationError','TabError','AssertionError','HTTPError','URLError','ValueError','KeyError','OSError','PyCompileError') else 'BOOTSTRAP_ERROR'
+              line=getattr(cause,'lineno',None);column=getattr(cause,'offset',None)
+              receipt.write_text(json.dumps({'status':'HOLD','stage':stage,'category':safe_kind,'line':line if isinstance(line,int) and 1<=line<=10000 else None,'column':column if isinstance(column,int) and 1<=column<=10000 else None,'driver_ref':os.environ.get('GOGO_UNION_PIN'),'source_fetch':False,'original_launches':0,'gold_credit':0},indent=2))
+              sys.exit('GOGO_UNION_BOOTSTRAP_HOLD')
+          PY
+      - name: Exact Godot engine and standard free renderer tools
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y xvfb xauth python3-pil python3-numpy unzip libgl1-mesa-dri
+          cd "$RUNNER_TEMP"
+          mkdir -p gogo-head-engine
+          curl --proto '=https' -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o gogo-head-engine/engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  gogo-head-engine/engine.zip" | sha256sum -c
+          unzip -qo gogo-head-engine/engine.zip -d gogo-head-engine
+          chmod 700 gogo-head-engine/Godot_v4.8-stable_linux.x86_64
+          rm gogo-head-engine/engine.zip
+      - name: Verify own source and six raw authorized original and actual native anchors
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/gogo_union_local.py" fetch
+      - name: Render four exact own source variants in loopback-only private namespace
+        shell: bash
+        run: |
+          set -eu
+          folder="$RUNNER_TEMP/gogo-r50-head-footer-union-local-r2"
+          host_netns="$(readlink /proc/self/ns/net)"
+          mkdir -p "$folder/isolated-home"
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          timeout 1250s sudo unshare --net --mount --pid --fork --kill-child=SIGKILL --mount-proc --propagation private bash -c '
+            set -eu
+            test "$$" = 1
+            test "$(readlink /proc/self/ns/net)" != "$5"
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" = 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            test ! -S /run/systemd/resolve/io.systemd.Resolve
+            test ! -S /run/dbus/system_bus_socket
+            test ! -S /var/run/nscd/socket
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" PATH=/usr/bin:/bin RUNNER_TEMP="$4" HOST_NETNS="$5" GODO_BIN="$4/gogo-head-engine/Godot_v4.8-stable_linux.x86_64" /usr/bin/python3 "$4/gogo_union_local.py" local
+          ' _ "$(id -u)" "$(id -g)" "$folder/isolated-home" "$RUNNER_TEMP" "$host_netns"
+      - name: Check own state preservation and frozen train and held-out head and footer roles
+        shell: bash
+        run: |
+          set -eu
+          /usr/bin/python3 "$RUNNER_TEMP/gogo_union_local.py" score
+      - name: Persist private diagnostic outcome and exact source patch
+        if: always() && steps.bootstrap.outcome == 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          /usr/bin/python3 "$RUNNER_TEMP/gogo_union_local.py" store
+      - name: Persist sanitized bootstrap HOLD privately if driver cannot execute
+        if: always() && steps.bootstrap.outcome != 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 -I - <<'PY'
+          import base64,hashlib,json,os,re,sys,urllib.request as h
+          from pathlib import Path
+          token=os.environ.pop('CAPTURE_WRITE','')
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=h.build_opener(NoRedirect)
+          def req(path='',payload=None,raw=False):
+              data=json.dumps(payload).encode() if payload is not None else None
+              q=h.Request('https://api.github.com/repos/DavideIT/reskin'+path,data=data,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json','Content-Type':'application/json'})
+              with opener.open(q,timeout=100) as r:b=r.read()
+              return b if raw else json.loads(b)
+          try:
+              p=req();assert token and p['private'] and p['visibility']=='private' and p['id']==1478052763 and p['owner']['id']==19571992 and p['full_name']=='DavideIT/reskin' and not p['fork']
+              assert os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_ACTOR']==os.environ['GITHUB_TRIGGERING_ACTOR']=='DavideIT' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push' and os.environ['RUNNER_ENVIRONMENT']=='github-hosted'
+              e=json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes());assert e['head_commit']['message']=='Evaluate exact GOGO R50 independent head footer source union regression R2' and e['head_commit']['id']==os.environ['GITHUB_SHA']
+              run=os.environ['GITHUB_RUN_ID'];assert re.fullmatch('[0-9]+',run)
+              f=Path('gogo-union-r2-bootstrap.json')
+              d=json.loads(f.read_bytes()) if f.is_file() else {'status':'HOLD','stage':'BOOTSTRAP_NO_RECEIPT','category':'BOOTSTRAP_ERROR','line':None,'column':None,'source_fetch':False,'original_launches':0,'gold_credit':0}
+              assert d['status']=='HOLD' and d['source_fetch'] is False and d['original_launches']==d['gold_credit']==0
+              safe={'status':'HOLD','stage':str(d['stage']) if re.fullmatch('[A-Z_]{1,60}',str(d['stage'])) else 'BOOTSTRAP_ERROR','category':str(d['category']) if re.fullmatch('[A-Za-z_]{1,60}',str(d['category'])) else 'BOOTSTRAP_ERROR','line':d.get('line') if isinstance(d.get('line'),int) and 1<=d['line']<=10000 else None,'column':d.get('column') if isinstance(d.get('column'),int) and 1<=d['column']<=10000 else None,'driver_ref':os.environ['GOGO_UNION_PIN'],'source_fetch':False,'original_launches':0,'gold_credit':0,'strict_ssim':None}
+              b=json.dumps(safe,indent=2).encode();blob=req('/git/blobs',{'content':base64.b64encode(b).decode(),'encoding':'base64'})['sha'];assert blob==hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()
+              tree=req('/git/trees',{'tree':[{'path':'bootstrap.json','mode':'100644','type':'blob','sha':blob}]})['sha']
+              commit=req('/git/commits',{'message':'[skip ci] GOGO union R2 sanitized bootstrap HOLD','tree':tree,'parents':[]})['sha']
+              ref='heads/qa/gogo-r50-head-footer-union-local-r2-'+run+'-1'
+              req('/git/refs',{'ref':'refs/'+ref,'sha':commit});assert req('/git/ref/'+ref)['object']['sha']==commit and req('/contents/bootstrap.json?ref='+commit,raw=True)==b
+              print('GOGO_UNION_BOOTSTRAP_PRIVATE_HOLD_STORED '+commit)
+          except Exception:sys.exit('GOGO_UNION_BOOTSTRAP_HOLD_PERSIST_FAILED')
+          PY
+      - name: Clean disposable source-render workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/gogo-r50-head-footer-union-local-r2" "$RUNNER_TEMP/gogo-head-engine"
+          rm -f "$RUNNER_TEMP/gogo_union_local.py" "$RUNNER_TEMP/gogo-union-r2-bootstrap.json"

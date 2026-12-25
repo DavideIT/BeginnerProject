@@ -1,5 +1,5 @@
 # Private inactive template: one desktop old/new pair, no Android, no game-original APK.
-name: Associations card-label two-choice calibration
+name: Associations card-label two-choice calibration R2
 on:
   push:
     branches: ['qa/android-abi-lab-20261220']
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pair:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Calibrate Associations card-label weight on Bed only'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Calibrate Associations card-label weight on Bed only corrected dependency'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -100,7 +100,7 @@ jobs:
           for cmd in unshare setpriv ip mount timeout; do command -v "$cmd" >/dev/null; done
           sudo -n true
           case "$RUNNER_TEMP" in /tmp/*|/run/*) exit 1;; esac
-          /usr/bin/python3 -c 'import numpy, PIL, skimage'
+          /usr/bin/python3 -c 'import numpy, PIL, scipy'
       - name: Run exact own state captures and host-pinned cold restore, Bed-only select and heldout
         shell: bash
         run: |

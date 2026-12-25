@@ -1,0 +1,170 @@
+name: Block Blast exact clear ELF shape geometry static recovery
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/block-static-geometry-recovery.yml']
+permissions: {}
+concurrency:
+  group: block-static-geometry-recovery
+  cancel-in-progress: false
+jobs:
+  local-pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Recover Block Blast exact static shape geometry digest only'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Fetch and compile only exact private diagnostic source
+        id: bootstrap
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir -m700 "$RUNNER_TEMP/block-static-geometry-recovery-tools"
+          cd "$RUNNER_TEMP/block-static-geometry-recovery-tools"
+          python3 -I - <<'PY'
+          import hashlib,json,os,urllib.request as h
+          from pathlib import Path
+          token=os.environ.pop("APK_READ","")
+          class NoneRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoneRedirect)
+          base="https://api.github.com/repos/DavideIT/reskin"
+          def get(path,raw=False):
+              q=h.Request(base+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with op.open(q,timeout=100) as r:return r.read()
+          try:
+              d=json.loads(get(""))
+              assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and d["fork"] is False
+              rows=[("0c61ca8d2eadfb209d5aab5b7ec68111987979c1","android-qa/block/qa/complete-progression-source-geometry-20261224/recovery-draft-20261225/recover_static_geometry.py","recover_static_geometry.py","42319deda1e32d750cafb43575275fa825953f07")]
+              for ref,path,name,blob in rows:
+                  raw=get("/contents/"+path+"?ref="+ref,True)
+                  assert hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()==blob
+                  compile(raw,name,"exec");Path(name).write_bytes(raw)
+          except Exception:raise SystemExit("PROBE_BLOCK_GEOMETRY_BOOTSTRAP_HOLD")
+          print("PROBE_BLOCK_GEOMETRY_BOOTSTRAP_PASS")
+          PY
+      - name: Prepare standard LLVM19 static disassembler and binutils before archive fetch
+        id: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/block-static-geometry-recovery-tools"
+          exec 3>&1
+          phase=APT
+          trap 'echo "PROBE_BLOCK_GEOMETRY_$phase" >&3' ERR
+          exec >private-tools.log 2>&1
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends libllvm19 binutils
+          phase=LLVM19
+          test -r /usr/lib/x86_64-linux-gnu/libLLVM-19.so
+          test -x /usr/bin/readelf && test -x /usr/bin/c++filt
+          /usr/bin/dpkg-query -W libllvm19 >/dev/null
+          echo PROBE_BLOCK_GEOMETRY_LLVM19_READY >&3
+      - name: Fetch and verify only authorized exact archived splits and clear ELF member
+        id: fetch
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-static-geometry-recovery-tools"
+          /usr/bin/python3 -S recover_static_geometry.py fetch
+      - name: Isolated exact historical static dataflow only; no original ELF execution
+        id: measure
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*|/var/run|/var/run/*) exit 1;; esac
+          test ! -e /dev/snd
+          host_net="$(readlink /proc/self/ns/net)"
+          host_mnt="$(readlink /proc/self/ns/mnt)"
+          tools="$RUNNER_TEMP/block-static-geometry-recovery-tools"
+          cat >"$tools/isolated.sh" <<'NS'
+          set -eu
+          test "$(readlink /proc/self/ns/net)" != "$4"
+          test "$(readlink /proc/self/ns/mnt)" != "$5"
+          mount -t tmpfs -o mode=1777,nosuid,nodev,size=128m tmpfs /tmp
+          mount -t tmpfs -o mode=0755,nosuid,nodev,size=32m tmpfs /run
+          /usr/sbin/ip link set lo up
+          test "$(/usr/sbin/ip -o link show | wc -l)" = 1
+          test -z "$(/usr/sbin/ip -4 route show table main)"
+          test -z "$(/usr/sbin/ip -6 route show table main)"
+          test ! -e /dev/snd
+          exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i PATH="/usr/sbin:/usr/bin:/sbin:/bin" LANG=C.UTF-8 RUNNER_TEMP="$3" HOST_NETNS="$4" HOST_MNTNS="$5" GITHUB_ACTIONS="$6" GITHUB_REPOSITORY="$7" GITHUB_ACTOR="$8" GITHUB_TRIGGERING_ACTOR="$9" GITHUB_REF="${10}" GITHUB_EVENT_NAME="${11}" GITHUB_RUN_ATTEMPT="${12}" RUNNER_ENVIRONMENT="${13}" GITHUB_RUN_ID="${14}" GITHUB_SHA="${15}" /usr/bin/python3 "$3/block-static-geometry-recovery-tools/recover_static_geometry.py" recover
+          NS
+          bash -n "$tools/isolated.sh"
+          chmod 700 "$tools/isolated.sh"
+          env -u APK_READ -u READ_TOKEN -u CAPTURE_WRITE sudo unshare --net --mount --propagation private /bin/bash "$tools/isolated.sh" "$(id -u)" "$(id -g)" "$RUNNER_TEMP" "$host_net" "$host_mnt" "$GITHUB_ACTIONS" "$GITHUB_REPOSITORY" "$GITHUB_ACTOR" "$GITHUB_TRIGGERING_ACTOR" "$GITHUB_REF" "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ATTEMPT" "$RUNNER_ENVIRONMENT" "$GITHUB_RUN_ID" "$GITHUB_SHA"
+      - name: Preserve only sanitized digest/count receipt privately
+        id: persist
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-static-geometry-recovery-tools"
+          /usr/bin/python3 -S recover_static_geometry.py store
+      - name: Independently preserve bounded negative stage journal on primary store failure
+        if: always() && steps.persist.outcome != 'success'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+          BOOTSTRAP_STATUS: ${{ steps.bootstrap.outcome }}
+          FETCH_STATUS: ${{ steps.fetch.outcome }}
+          ENGINE_STATUS: ${{ steps.engine.outcome }}
+          MEASURE_STATUS: ${{ steps.measure.outcome }}
+          STORE_STATUS: ${{ steps.persist.outcome }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,base64,json,re,os,urllib.request as h,urllib.error as e
+          token=os.environ.pop("WRITE_TOKEN","")
+          class NoneRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoneRedirect);base="https://api.github.com/repos/DavideIT/reskin"
+          def ask(path,obj=None):
+              req=h.Request(base+path,data=json.dumps(obj).encode() if obj is not None else None,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with op.open(req,timeout=100) as r:return json.load(r)
+          def need(ok,msg):
+              if not ok:raise RuntimeError(msg)
+          try:
+              need(bool(token) and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REPOSITORY")=="DavideIT/BeginnerProject" and os.environ.get("GITHUB_ACTOR")==os.environ.get("GITHUB_TRIGGERING_ACTOR")=="DavideIT" and os.environ.get("GITHUB_REF")=="refs/heads/qa/android-abi-lab-20261220" and os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted","RUNNER")
+              run=os.environ["GITHUB_RUN_ID"];need(re.fullmatch(r"[0-9]+",run),"RUN_ID")
+              d=ask("");need(d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and d["fork"] is False,"PRIVATE_REPO")
+              stages={}
+              for k in ("BOOTSTRAP","FETCH","ENGINE","MEASURE","STORE"):
+                  v=os.environ.get(k+"_STATUS","")
+                  stages[k]=v if v in ("success","failure","cancelled","skipped") else "unknown"
+              prior=None
+              try:
+                  q=ask("/git/ref/heads/qa/block-static-geometry-recovery-"+run+"-1")
+                  v=q["object"]["sha"];need(re.fullmatch(r"[0-9a-f]{40}",v),"PRIMARY_REF")
+                  prior=v
+              except e.HTTPError as ex:
+                  if ex.code!=404:raise
+              rec={"schema":"block-static-geometry-recovery-independent-stage-journal-v1","status":"HOLD_PRIMARY_STORE_OUTCOME","workflow":os.environ["GITHUB_SHA"],"run_id":run,"driver_ref":"0c61ca8d2eadfb209d5aab5b7ec68111987979c1","driver_blob":"42319deda1e32d750cafb43575275fa825953f07","stages":stages,"primary_ref_if_exists":prior,"primary_artifacts_verified_by_journal":False,"static_recovery_executed":False if stages["MEASURE"]=="skipped" else None,"original_launch":False,"original_elf_executed":False,"android":False,"strict_original_ssim":None,"gold_credit":0,"certified_paths":0}
+              raw=json.dumps(rec,indent=2,sort_keys=True).encode()
+              v=ask("/git/blobs",{"encoding":"base64","content":base64.b64encode(raw).decode()})["sha"]
+              need(v==hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest(),"JOURNAL_BLOB")
+              tree=ask("/git/trees",{"tree":[{"path":"journal.json","mode":"100644","type":"blob","sha":v}]})["sha"]
+              c=ask("/git/commits",{"message":"[skip ci] Independent Block static geometry stage HOLD journal","tree":tree,"parents":[]})["sha"]
+              ref="heads/qa/block-static-geometry-recovery-stage-hold-"+run+"-1"
+              ask("/git/refs",{"ref":"refs/"+ref,"sha":c})
+              need(ask("/git/ref/"+ref)["object"]["sha"]==c,"JOURNAL_REF")
+              read=ask("/git/blobs/"+v);need(read["encoding"]=="base64" and base64.b64decode(read["content"])==raw,"JOURNAL_READBACK")
+              print("PROBE_BLOCK_GEOMETRY_INDEPENDENT_HOLD_STORED",flush=True)
+          except Exception:raise SystemExit("PROBE_BLOCK_GEOMETRY_INDEPENDENT_HOLD_FAILED")
+          PY
+      - name: Cleanup private scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/block-static-geometry-recovery-tools" "$RUNNER_TEMP/block-static-geometry-recovery"

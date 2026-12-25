@@ -1,0 +1,220 @@
+# SORT private review template. INERT until root fresh approval, exact lease, final descriptor and public parent placeholders are bound.
+name: Sort R2 original-only native ARM64 API34 cold observation
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/sort-original-api34-observe-r2-once.yml']
+permissions:
+  contents: read
+jobs:
+  sort-original-api34-observe-r2-once:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == 'e70f9700842f2f6876cc9075343944ac0bb4d86e' && github.event.head_commit.id == github.sha && github.event.after == github.sha && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once'
+    environment: android-lab
+    concurrency:
+      group: android-lab-block-original-exclusive
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Verify live one-shot lease and fetch pinned private source only
+        id: pins
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib,re
+          from datetime import datetime,timezone
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('READ_TOKEN','');assert token
+          root='https://api.github.com/repos/DavideIT/reskin';opener=http.build_opener(NoRedirect)
+          def req(path='',accept='application/vnd.github+json',limit=262144):
+              q=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with opener.open(q,timeout=60) as h:
+                  b=h.read(limit+1);assert len(b)<=limit;return b
+          d=json.loads(req());assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and not d['fork']
+          ledger_ref='/git/ref/heads/archive/android-runner-supervisor-20261225'
+          head=json.loads(req(ledger_ref))['object']['sha'];assert re.fullmatch('[a-f0-9]{40}',head)
+          ledger=json.loads(req('/contents/android-qa/replica-registry/android-runner-supervisor-20261225/RUNNER-LEASES.json?ref='+head,'application/vnd.github.raw+json'))
+          assert json.loads(req(ledger_ref))['object']['sha']==head
+          assert ledger['schema']=='android-runner-supervisor-ledger-v1' and ledger['owner']=='DOT_SUPERVISOR'
+          work_id='5eba7008001191f69757695d6d98f1f329c2a3215a9cd09082a134031e8c08b8'
+          approval_id='Sentinel_47536bfd14bc8191906151bc8f771304'
+          lease_id='SORT-R2-20261225T192305Z-5eba70080011'
+          expiry='2026-12-25T21:23:05.537Z'
+          artifact_pins=json.loads('["01361202bab0c702f4faad4db62d97e5ff7dfc03","040f08851acd8ce8cecc3abdb30088c072110bea","04967c6ae4dd549ef174f0181715b45ba1825525","04aa43753cacc58668c0127ae2e524da0fba79d6e3604d88ca5c43969611805f","06c81e10aa4e43c4170d2c7a46a62f54cbd04cb916bbc6d9a8f644434f05fa85","078b6545bd6e606a9e39dee4b96c2eac2c916d0f","07a078ebd94205980f417f3bfbe345ee99bc4a58","08810edb74e8a909c256e586ff4dbbbc87522d98d03e1ad8c04beab858e6d5b8","0b01e01a51ae3617fec0e02ae64eed586e17e27e","0c3dda9a2763302881cd9d6b35178e121b23d983","0d3b345f715265c36f28353cce005b8609f9b5bb","0f0a57b6cdfded5fb87c078157d939606a5bc21c","10bbb15aa52c1cf44cf8fae5ee1a16002fb9a958","17dd20df12442ac33a5766f6e9563fd429531bd8c2637cadf2c6b48301c37c6e","1a67814af7baef1e4f8f824bcc6f4300e86d17b9e752a1715bf6e0b65791cf25","1b61df0e0412152601ea59e179042c01fefe4ef232122055bebab8fab6b21859","1bc63f1ea0bf1128af77d521378fe9a91fdc61d708602f10ee4fa1bcc9404e13","1cc37aaa6b1353997d916d3fa05684aebe42708e","1d210bd122b21e1c21caa23394ce850d01419b6a","1dbcf78c185cb287a92c93f1eb2ba7fea99681f4a9f21e12d140b351eb675ff1","21c5f7917f470032f72a7d3115b1e2ff655e563c21b7edbc73b1363bfecc8f97","2710035ec341cf17ffeb31732afeee83adb06984","278bdb129bfe141ecf8de634d28f8ec45a1e6845","27aca566b827db679d3ecaaab9ebd127eff39755","281b0a038b0fedb81dd6d99730d51b794fd6ed1e4359db2611ef795d74077da1","299fe6f5d6fc6f1af7c3411dcf4e5efdf7217368","2a37b3f219f1a0bf87a3fe5dbe057aa796e898e0","2caa0caa58c3b42a5758a8bcbd92df5a61aa1356","2cb402e253892078f8dda43cfa190bbad2a1425c","2ccc1e244e4c6e0eca89a520b7a4be81315cbcf4","2d2f24c677fdde9a9a3b4c66c18196ad5f92be8f6ff4a64159670503fae1cb44","2f9f6ae3f3c41fe48c1953850d637760fa917d32","31275e04e8c81a3a6c6afbf669fe1826473b4c62","3257d599a49d2c961a471ca9843f59d341a405884583fc087df4237b733bbd6d","32b8e594e2cb0d8547b43376ef78ffaff1b5f122","33202781ac0db9322a0712a30bb968f0fa63e578","347f37d4ad5767a2f36848981c505395f792dadc","353609fca1a025374160abf4644ac0f8eeee4dec","353d0fd8d56d16fbd13b28c8deede22bd4e386ec08138921dfe41edf4f1e13b4","36b51f297cc681c7300fee992b1e012d31062e4d","37f9e04253bb91fe177be79e0cc9e0b6495d99e9","396199410efbec5159d074931594ea8395f95e52f3e044949a614f961d545b6c","3a34705739a05c95e4ef2e7a01aa3d0bd877bb8e8efc33c1a55601d74b12c9c2","3e6381f3dd2ffeccce0d1fb73059f870782ac8c3af16c13a6f029ae7869f2c7c","402a0b6317609ddd59f56f20febc1cf06b9ff69886c9f7c76496283c83791c58","430b351e3d5c0c28304a0fcba2f5bb124ff1d2ea4d18839af9990881f0a5cf84","4adb27fefa4cef0b219871be147d0876d62675e0","4c6f5fdaadc2831b8da61f43d2c977b167e27f1d","4fe6398b211173738a81d17babd2fc53adf27d10","527d78879b57860ce16a5eaebbd46f162c83b7a2aa72d6a5ff2ce028254a2e9b","529c9f2540273d38211664f3f64d177270c12d52e1f0c9ee65d969124fc5e90e","52bc58323d9266538a6361a3cf8365fc1186dd9510d7f33f623681c4aabb7e72","53ac943817c271fd48000b52d3ca7fc9b8563ad4","53e528f60f573bc87128ccfaf7db4cac4815fa0e","541f43b21db7c75ebd97a9a24a0969250acafff5a538a92681c7d2efea9c296d","575a1e860df0dbbb22cc9615126914b9c9ecf17c","5c7703658652f69150744b4f7d2f95b7897151ba","5d13c6a28d1354ff4fd67311f9988c8b93450f28a09ff501c84c34eae21c5cc3","5e663a741c937a3d153fb62aee83144a644fab8e42bf69ae58fa039273f111df","62332289b859636bb1b0b4d89da134d9b0c51bbb391974708ffe7e29c492f1d3","6244f62a7f9e50269e528c2a9c24c550ae9f652f746758638be084e9e1d73094","6f2a9ceb9b410dd3b11e1bbf8955c25f8aabf85e0176419790ee350b8d552208","71e18adf733f5e112d1f062dbe6b0c2eb439a4d7c773d083c42a703c66f56df1","725d60224ba19918ea99764f826843da84f4975ae0734e6fecadc3371897a197","7303555e75465fe3e07053fe52237471f2cdd53f","74d8aee12f55b8c3668f0354457071bdc1061ff343853f13a6d11a5ebcf9b990","7a14490b9607a2d1162d1d4e728876e855a059a0","7a17e935edf53feaef634870b646e30f1561e730","7e576fd97121cc3d07036eff7d78074d249b015b79f78b4f21ba470613fbc02d","7f2a058a292f67276dcbe8f4a7ca5bd1754f3ce6","80f6c5c7b2d56fab31dc71c4401400c1da959ffb","815252298ae0177a8e6b4aa2ea0e8740127840bc01c7b5a7b74fc52f0859a16e","82db369c6fb2c25c8b920801c2bcc2b41ffc4c6c","85d5cb081767414712751257638ab34bc85ffe556c71e6770bc7e703242e8f6d","86675a92b557e71e9284a1401044ec8a18ffab75","896a362ba4f724123055cd25ae0f592218557a82","8b62694db204fa9b2e851ddefea9f22f1b40033b","8cc4be2fa3fece1248fd0cd77b81a5fe95becfc5f4f2ca77c417203fc43c435f","8f7d4a5c041a4b3d70e4e92ea485ec11438d7c27","9007b4df915cbeed3454e85fcbf928d26a0f8a5899154163cc2ba5768ad22f32","90c2fb7dd0aa843590359da9b9d7fe522c501513","95e13f66558855c5ff47f7c0610ed4de5bce8b8e7047a48c366c5c0ff2a90288","96d037d025d8a739a2badfca214be080de90c41e","9c35d889b9d972c554baa831d346d277444da16abc4069df05e78f2efb4127c3","9da52752dc59569a12b73ffe014d6ba34ba9b6ec499a806a85ffe7c955dfab45","a24c713d290a86c3b5cde25cf0926df664595937","a4e9f21b172815dc73f71184047f273ca43eeda08d7b9435d14eabaab0aa83c3","a7b5889e4a79fcf3b0976bef40d401f4240fb1eed891d9d91169da1111e11d78","a8881723e3f9886129d12eee655dd90d2bee6e56","aa699931f992acb0352d87ce8570c7bdbc88d50c22316fbe4044efd55bfb0ab3","ab9a35e6eea31a735e75f5917861f1c655329578","ac2a4d76763a851e93e24272c54f56d4d2b686e21fea7c1ec77d210074ca6b27","ad2b3cfdbb47e43fed46b12b3f924e89e83ce3dd8b3a8dc01f118564b900dc4d","ad5a25f845e9c5288342c1f052a887366906fd5adad435d52e4fe4765c6100ef","ae9fd59c489da0ad50808f094aae6060cb840fd18ba48d1786f82c8cff864e75","b3094aa5230389c65718b1192e1c6d487df6ea471378e1e2bc51bd8398d653a9","b3481736a9bd103bb39623d24ad5e3eb1210c48e","b4dcc727e8c1869c720a9a92b18538430a8a1131","b7073f5b47ba3bb4ab15a4be29986fa698625e81","b724dc936565f2c07f301025074a193b6d676259","b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59","b9f9c43a223071482ed94220c8a7b95d2e3d06b7147c23db6732b1fcbf35d513","bb78f0e81eeb0b16fc6c76d997f628415871cf8feb8a73e8b3fb50f0b22cd862","bbf95497e0ec2d61d9b1beccb70f03c750c36602","bdd0ef520a9aaa0e305c5ab4e354aa5bdb09f708","bee68a9256392d0646607f2c96d4012ed5cd46f1ca102e6df3354469b6975c77","bfe2ccee087d37eb01eb738a396826323613a8fa","c3db80e75e1f28de91a465401d1b5db837abe41c","c6c60ee9699fe07cf3b73b321cd1077e0e9bb951","c8a3629a7e96463c7f24de6e97cd85e0e8e96316c228341f0b586ba284346a86","cc496cfcc451ba734376acac162a8a93f114b001","cda3b6be471ee679e2eea25bee47df22357f08d2","cdc1834f6659b4b9b87c8f5ee99163d7b956d84c","d25ef68af1a6479f4192c3ca706c1566fc6364edc49fb02914f013c9e6f487cc","d712d83115b1f93de0c3063d6227cee6610ab785f510e8e508af4dfe777ee7e2","d7b3ae661a3d45e9e14ccdd47612c7a77ac829a7","da707f883be0619fd449ee4fb5d2dfad4d4efbdc","dcd28c0af46b1d1656d90786982169e1ec1bbfac","de87f1c73b62f6fe8578715179eea8f550502fad","df37f4341aaa1afaeec928c0970ea81487315aff","e158630b34f8ad3dac6e7cdeb569e9c6fa621a8e","e1f010f62232e0e7784ebf031f89f64b790a03c3","e28aecfd70fb39bd6bc18ee9cc95364d994c3e85","e34a9a7e7d92b2fb4dda3b2992139e4642b299af58c504dc3436a3b7d9fcfe71","e34b17e0366d00ad6963a12be91a2a2160d87b95","e66fe33262b471e71fbad16629976912e6dd327e","e75a20ff18d4126402b54b0162d313b159028dcd7f6210ca3154d9560d9e79a5","e815460db6d5b1e2e2a31c65dff8a0dbb1af992dee5621df25dba369bc6a8a52","e82f7828bdd04a575055047afcfcc3465b182734dff45c58bbbbacc85fc3dbfb","eaefc1d38d049c6bc6d2455c67e156a34fd9caf7","eb17574d8d5e76f6bc81920bc3b3fb0c8ddff234","f102bfae0bf69060ffcfae7b82cc8dc1e06dbebd","f1710568a535797b87731c33c6557af6970b1d34","f6c6d20561ba2d345fe52de48148d8d4e46e99c734ece9ec9f79f419e0a73bdd","f760acf18364b8cfad74b9f9bab89d3e14081658","f92f322d0630ed5a91fe751475b9e9770e54dfb788d28968e159c7bc97f8d430","fa04b8f96a55fb3539c27694f863abd67256dcc5f005ad3bdaed080425a326c5","fa4e1f573bd08a754ff5c46968bdaa1f945e2b74180a849815c851dfce6a2ae7","fafe6ad62ad87ba87ac93090e7bc0680ae940fe8","fd50c5ddb4179355473f494a13ef2ae6cfa6aea6"]')
+          assert re.fullmatch('[a-f0-9]{64}',work_id) and re.fullmatch(r'Sentinel_[a-f0-9]{32}',approval_id) and re.fullmatch(r'SORT-R2-[A-Za-z0-9-]{8,80}',lease_id)
+          assert isinstance(artifact_pins,list) and artifact_pins and len(set(artifact_pins))==len(artifact_pins) and all(re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}',v) for v in artifact_pins)
+          required=["01361202bab0c702f4faad4db62d97e5ff7dfc03","040f08851acd8ce8cecc3abdb30088c072110bea","04967c6ae4dd549ef174f0181715b45ba1825525","04aa43753cacc58668c0127ae2e524da0fba79d6e3604d88ca5c43969611805f","06c81e10aa4e43c4170d2c7a46a62f54cbd04cb916bbc6d9a8f644434f05fa85","078b6545bd6e606a9e39dee4b96c2eac2c916d0f","07a078ebd94205980f417f3bfbe345ee99bc4a58","08810edb74e8a909c256e586ff4dbbbc87522d98d03e1ad8c04beab858e6d5b8","0b01e01a51ae3617fec0e02ae64eed586e17e27e","0c3dda9a2763302881cd9d6b35178e121b23d983","0d3b345f715265c36f28353cce005b8609f9b5bb","0f0a57b6cdfded5fb87c078157d939606a5bc21c","10bbb15aa52c1cf44cf8fae5ee1a16002fb9a958","17dd20df12442ac33a5766f6e9563fd429531bd8c2637cadf2c6b48301c37c6e","1a67814af7baef1e4f8f824bcc6f4300e86d17b9e752a1715bf6e0b65791cf25","1b61df0e0412152601ea59e179042c01fefe4ef232122055bebab8fab6b21859","1bc63f1ea0bf1128af77d521378fe9a91fdc61d708602f10ee4fa1bcc9404e13","1cc37aaa6b1353997d916d3fa05684aebe42708e","1d210bd122b21e1c21caa23394ce850d01419b6a","21c5f7917f470032f72a7d3115b1e2ff655e563c21b7edbc73b1363bfecc8f97","2710035ec341cf17ffeb31732afeee83adb06984","278bdb129bfe141ecf8de634d28f8ec45a1e6845","27aca566b827db679d3ecaaab9ebd127eff39755","281b0a038b0fedb81dd6d99730d51b794fd6ed1e4359db2611ef795d74077da1","299fe6f5d6fc6f1af7c3411dcf4e5efdf7217368","2caa0caa58c3b42a5758a8bcbd92df5a61aa1356","2cb402e253892078f8dda43cfa190bbad2a1425c","2ccc1e244e4c6e0eca89a520b7a4be81315cbcf4","2d2f24c677fdde9a9a3b4c66c18196ad5f92be8f6ff4a64159670503fae1cb44","2f9f6ae3f3c41fe48c1953850d637760fa917d32","31275e04e8c81a3a6c6afbf669fe1826473b4c62","3257d599a49d2c961a471ca9843f59d341a405884583fc087df4237b733bbd6d","32b8e594e2cb0d8547b43376ef78ffaff1b5f122","33202781ac0db9322a0712a30bb968f0fa63e578","347f37d4ad5767a2f36848981c505395f792dadc","353609fca1a025374160abf4644ac0f8eeee4dec","353d0fd8d56d16fbd13b28c8deede22bd4e386ec08138921dfe41edf4f1e13b4","36b51f297cc681c7300fee992b1e012d31062e4d","37f9e04253bb91fe177be79e0cc9e0b6495d99e9","396199410efbec5159d074931594ea8395f95e52f3e044949a614f961d545b6c","3a34705739a05c95e4ef2e7a01aa3d0bd877bb8e8efc33c1a55601d74b12c9c2","3e6381f3dd2ffeccce0d1fb73059f870782ac8c3af16c13a6f029ae7869f2c7c","402a0b6317609ddd59f56f20febc1cf06b9ff69886c9f7c76496283c83791c58","430b351e3d5c0c28304a0fcba2f5bb124ff1d2ea4d18839af9990881f0a5cf84","4adb27fefa4cef0b219871be147d0876d62675e0","4c6f5fdaadc2831b8da61f43d2c977b167e27f1d","4fe6398b211173738a81d17babd2fc53adf27d10","527d78879b57860ce16a5eaebbd46f162c83b7a2aa72d6a5ff2ce028254a2e9b","529c9f2540273d38211664f3f64d177270c12d52e1f0c9ee65d969124fc5e90e","52bc58323d9266538a6361a3cf8365fc1186dd9510d7f33f623681c4aabb7e72","53ac943817c271fd48000b52d3ca7fc9b8563ad4","53e528f60f573bc87128ccfaf7db4cac4815fa0e","541f43b21db7c75ebd97a9a24a0969250acafff5a538a92681c7d2efea9c296d","575a1e860df0dbbb22cc9615126914b9c9ecf17c","5c7703658652f69150744b4f7d2f95b7897151ba","5d13c6a28d1354ff4fd67311f9988c8b93450f28a09ff501c84c34eae21c5cc3","5e663a741c937a3d153fb62aee83144a644fab8e42bf69ae58fa039273f111df","62332289b859636bb1b0b4d89da134d9b0c51bbb391974708ffe7e29c492f1d3","6244f62a7f9e50269e528c2a9c24c550ae9f652f746758638be084e9e1d73094","71e18adf733f5e112d1f062dbe6b0c2eb439a4d7c773d083c42a703c66f56df1","725d60224ba19918ea99764f826843da84f4975ae0734e6fecadc3371897a197","7303555e75465fe3e07053fe52237471f2cdd53f","74d8aee12f55b8c3668f0354457071bdc1061ff343853f13a6d11a5ebcf9b990","7a14490b9607a2d1162d1d4e728876e855a059a0","7a17e935edf53feaef634870b646e30f1561e730","7e576fd97121cc3d07036eff7d78074d249b015b79f78b4f21ba470613fbc02d","80f6c5c7b2d56fab31dc71c4401400c1da959ffb","815252298ae0177a8e6b4aa2ea0e8740127840bc01c7b5a7b74fc52f0859a16e","82db369c6fb2c25c8b920801c2bcc2b41ffc4c6c","85d5cb081767414712751257638ab34bc85ffe556c71e6770bc7e703242e8f6d","86675a92b557e71e9284a1401044ec8a18ffab75","896a362ba4f724123055cd25ae0f592218557a82","8b62694db204fa9b2e851ddefea9f22f1b40033b","8cc4be2fa3fece1248fd0cd77b81a5fe95becfc5f4f2ca77c417203fc43c435f","8f7d4a5c041a4b3d70e4e92ea485ec11438d7c27","9007b4df915cbeed3454e85fcbf928d26a0f8a5899154163cc2ba5768ad22f32","90c2fb7dd0aa843590359da9b9d7fe522c501513","95e13f66558855c5ff47f7c0610ed4de5bce8b8e7047a48c366c5c0ff2a90288","96d037d025d8a739a2badfca214be080de90c41e","9c35d889b9d972c554baa831d346d277444da16abc4069df05e78f2efb4127c3","9da52752dc59569a12b73ffe014d6ba34ba9b6ec499a806a85ffe7c955dfab45","a24c713d290a86c3b5cde25cf0926df664595937","a4e9f21b172815dc73f71184047f273ca43eeda08d7b9435d14eabaab0aa83c3","a7b5889e4a79fcf3b0976bef40d401f4240fb1eed891d9d91169da1111e11d78","a8881723e3f9886129d12eee655dd90d2bee6e56","aa699931f992acb0352d87ce8570c7bdbc88d50c22316fbe4044efd55bfb0ab3","ab9a35e6eea31a735e75f5917861f1c655329578","ac2a4d76763a851e93e24272c54f56d4d2b686e21fea7c1ec77d210074ca6b27","ad2b3cfdbb47e43fed46b12b3f924e89e83ce3dd8b3a8dc01f118564b900dc4d","ad5a25f845e9c5288342c1f052a887366906fd5adad435d52e4fe4765c6100ef","ae9fd59c489da0ad50808f094aae6060cb840fd18ba48d1786f82c8cff864e75","b3094aa5230389c65718b1192e1c6d487df6ea471378e1e2bc51bd8398d653a9","b3481736a9bd103bb39623d24ad5e3eb1210c48e","b4dcc727e8c1869c720a9a92b18538430a8a1131","b7073f5b47ba3bb4ab15a4be29986fa698625e81","b724dc936565f2c07f301025074a193b6d676259","b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59","b9f9c43a223071482ed94220c8a7b95d2e3d06b7147c23db6732b1fcbf35d513","bb78f0e81eeb0b16fc6c76d997f628415871cf8feb8a73e8b3fb50f0b22cd862","bbf95497e0ec2d61d9b1beccb70f03c750c36602","bdd0ef520a9aaa0e305c5ab4e354aa5bdb09f708","bee68a9256392d0646607f2c96d4012ed5cd46f1ca102e6df3354469b6975c77","bfe2ccee087d37eb01eb738a396826323613a8fa","c3db80e75e1f28de91a465401d1b5db837abe41c","c6c60ee9699fe07cf3b73b321cd1077e0e9bb951","c8a3629a7e96463c7f24de6e97cd85e0e8e96316c228341f0b586ba284346a86","cc496cfcc451ba734376acac162a8a93f114b001","cda3b6be471ee679e2eea25bee47df22357f08d2","cdc1834f6659b4b9b87c8f5ee99163d7b956d84c","d25ef68af1a6479f4192c3ca706c1566fc6364edc49fb02914f013c9e6f487cc","d712d83115b1f93de0c3063d6227cee6610ab785f510e8e508af4dfe777ee7e2","d7b3ae661a3d45e9e14ccdd47612c7a77ac829a7","da707f883be0619fd449ee4fb5d2dfad4d4efbdc","dcd28c0af46b1d1656d90786982169e1ec1bbfac","de87f1c73b62f6fe8578715179eea8f550502fad","e158630b34f8ad3dac6e7cdeb569e9c6fa621a8e","e1f010f62232e0e7784ebf031f89f64b790a03c3","e28aecfd70fb39bd6bc18ee9cc95364d994c3e85","e34a9a7e7d92b2fb4dda3b2992139e4642b299af58c504dc3436a3b7d9fcfe71","e34b17e0366d00ad6963a12be91a2a2160d87b95","e66fe33262b471e71fbad16629976912e6dd327e","e75a20ff18d4126402b54b0162d313b159028dcd7f6210ca3154d9560d9e79a5","e815460db6d5b1e2e2a31c65dff8a0dbb1af992dee5621df25dba369bc6a8a52","e82f7828bdd04a575055047afcfcc3465b182734dff45c58bbbbacc85fc3dbfb","eaefc1d38d049c6bc6d2455c67e156a34fd9caf7","eb17574d8d5e76f6bc81920bc3b3fb0c8ddff234","f1710568a535797b87731c33c6557af6970b1d34","f6c6d20561ba2d345fe52de48148d8d4e46e99c734ece9ec9f79f419e0a73bdd","f760acf18364b8cfad74b9f9bab89d3e14081658","f92f322d0630ed5a91fe751475b9e9770e54dfb788d28968e159c7bc97f8d430","fa04b8f96a55fb3539c27694f863abd67256dcc5f005ad3bdaed080425a326c5","fa4e1f573bd08a754ff5c46968bdaa1f945e2b74180a849815c851dfce6a2ae7","fafe6ad62ad87ba87ac93090e7bc0680ae940fe8","fd50c5ddb4179355473f494a13ef2ae6cfa6aea6"]
+          assert artifact_pins==sorted(set(artifact_pins)) and set(required)<=set(artifact_pins)
+          lease=ledger['leases'][work_id]
+          assert lease['work_id']==work_id and lease['lease_id']==lease_id and lease['user_approval_message_id']==approval_id and lease['owner']=='DOT_SUPERVISOR'
+          assert lease['state']=='DISPATCH_INTENT' and lease['allowed_attempts']==1 and lease['run_id'] is None
+          assert lease['expires_at']==expiry and datetime.now(timezone.utc)<datetime.fromisoformat(lease['expires_at'].replace('Z','+00:00'))
+          assert lease['descriptor']['purpose']=='sort-original-native-api34-cold-observation-r2-one-shot' and lease['descriptor']['profile']=='ubuntu-24.04-arm-native-api34-redroid-arm64-v8a' and lease['descriptor']['target']=='com.oakever.sortparade:1.1.0:884'
+          assert lease['descriptor']['artifact_pins']==artifact_pins
+          assert hashlib.sha256(json.dumps(lease['descriptor'],sort_keys=True,separators=(',',':')).encode()).hexdigest()==work_id
+          assert work_id not in ('617bbcb1fb07f5d9d71656afdc89369d7e3476731a213210ff4a995cc668c6fb','06136a29e0babc908363f38a3acce80c7f9e54152bb2fdffde701216f09b834d')
+          assert not any(k!=work_id and v.get('descriptor',{}).get('target')=='com.oakever.sortparade:1.1.0:884' and v.get('state')!='TERMINAL' for k,v in ledger['leases'].items())
+          generic=ledger['leases']['af9b029e6797dba8544ed2d3b80354f33c06af0d31306d0a4c851d9933a34512']
+          assert generic['state']=='TERMINAL' and generic['run_id']==51787355432 and generic['events'][-1]['state']=='TERMINAL' and generic['events'][-1]['outcome']=='SYNTHETIC_API34_OWNED_NETNS_GUARD_PASS_NO_APPLICATION_OR_PNG_CREDIT'
+          prior=ledger['leases']['3ffe78d169d21bd0e8d408b1a7f9e6c17797e08e3ba18ed321ccbadf14032e6a']
+          assert prior['state']=='TERMINAL' and prior['owner']=='DOT_SUPERVISOR' and prior['run_id']==51834761325 and prior['descriptor']['target']=='com.oakever.sortparade:1.1.0:884' and prior['descriptor']['purpose']=='sort-original-native-api34-cold-observation-r1-one-shot'
+          e=prior['events'][-1]
+          assert e['state']=='TERMINAL' and e['run_id']==51834761325 and e['job_id']==160251558073 and e['outcome']=='HOLD_PACKAGE_ABSENCE_LIST_FORMAT_AFTER_NATIVE_ADMISSION' and e['receipt_commit']=='b724dc936565f2c07f301025074a193b6d676259' and e['cleanup_verified'] is True and e['public_artifacts']==0 and e['install_command_attempted'] is False and e['original_installs']==e['original_launch_count']==e['candidate_launch_count']==0 and e['no_automatic_retry'] is True
+          r1b=req('/contents/receipt.json?ref=b724dc936565f2c07f301025074a193b6d676259','application/vnd.github.raw+json')
+          assert hashlib.sha1(('blob '+str(len(r1b))+'\0').encode()+r1b).hexdigest()=='de87f1c73b62f6fe8578715179eea8f550502fad'
+          rr=json.loads(r1b);assert rr['status']=='HOLD' and rr['package']=='com.oakever.sortparade' and rr['failure']=={'stage':'PACKAGE_ABSENCE','code':'ABSENCE_LIST_FORMAT'} and rr['stages']==['INITIAL_PROFILE'] and rr['install_attempted'] is False and rr['launch_count']==0 and rr['cleanup_verified'] is True and rr['frames']=={}
+          expected={'public_repository':'DavideIT/BeginnerProject','public_repository_id':59664237,'public_branch':'qa/android-abi-lab-20261220','workflow_path':'.github/workflows/sort-original-api34-observe-r2-once.yml','commit_message':'Compare fresh current Android portfolio screenshot pairs once','public_parent_sha':'e70f9700842f2f6876cc9075343944ac0bb4d86e','public_commit_sha':os.environ['GITHUB_SHA'],'allowed_attempts':1}
+          intent=lease['dispatch_intent'];assert isinstance(intent,dict) and all(intent.get(k)==v for k,v in expected.items())
+          assert os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220'
+          event=json.load(open(os.environ['GITHUB_EVENT_PATH']))
+          assert event['before']==expected['public_parent_sha'] and event['after']==expected['public_commit_sha'] and event['head_commit']['id']==expected['public_commit_sha'] and event['head_commit']['message']==expected['commit_message']
+          assert event['ref']==os.environ['GITHUB_REF'] and all(event[k] is False for k in ('created','deleted','forced'))
+          assert os.environ['RUNNER_ENVIRONMENT']=='github-hosted' and os.environ['RUNNER_ARCH']=='ARM64' and re.fullmatch(r'[0-9]{1,14}',os.environ['GITHUB_RUN_ID'])
+          print('SORT_SUPERVISOR_DISPATCH_INTENT_VERIFIED')
+          pins=[
+            ('sort-r2-absence-platform-source-review-20261225/sort_r2_absence.py','96d037d025d8a739a2badfca214be080de90c41e','c3db80e75e1f28de91a465401d1b5db837abe41c','sort_r2_absence.py'),
+            ('sort-r2-absence-platform-source-review-20261225/R2-BASE.json','96d037d025d8a739a2badfca214be080de90c41e','cda3b6be471ee679e2eea25bee47df22357f08d2','R2-BASE.json'),
+            ('sort-r2-absence-platform-source-review-20261225/R2-DERIVED.json','96d037d025d8a739a2badfca214be080de90c41e','575a1e860df0dbbb22cc9615126914b9c9ecf17c','R2-DERIVED.json'),
+            ('sort-r2-absence-platform-source-review-20261225/test_sort_absence_r2.py','96d037d025d8a739a2badfca214be080de90c41e','040f08851acd8ce8cecc3abdb30088c072110bea','test_sort_absence_r2.py'),
+            ('android-qa/replica-registry/generic-api34-redroid-boot-candidate-20261225/source/qa/api34-redroid-arm64-boot/validate.py','4fe6398b211173738a81d17babd2fc53adf27d10','f1710568a535797b87731c33c6557af6970b1d34','validate.py'),
+            ('android-qa/replica-registry/generic-api34-redroid-boot-candidate-20261225/source/qa/api34-redroid-arm64-boot/test_validate.py','4fe6398b211173738a81d17babd2fc53adf27d10','33202781ac0db9322a0712a30bb968f0fa63e578','test_validate.py'),
+            ('generic-api34-native-guest-guard-review/native_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','278bdb129bfe141ecf8de634d28f8ec45a1e6845','native_guard.py'),
+            ('generic-api34-native-guest-guard-review/admin_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','53ac943817c271fd48000b52d3ca7fc9b8563ad4','admin_guard.py'),
+            ('generic-api34-native-guest-guard-review/netns_admin.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','a8881723e3f9886129d12eee655dd90d2bee6e56','netns_admin.py'),
+            ('generic-api34-native-guest-guard-review/netns_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','cdc1834f6659b4b9b87c8f5ee99163d7b956d84c','netns_guard.py'),
+            ('generic-api34-native-guest-guard-review/test_netns_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','1cc37aaa6b1353997d916d3fa05684aebe42708e','test_netns_guard.py'),
+            ('r9-role-review/role_readback_fragment.sh','b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59','4adb27fefa4cef0b219871be147d0876d62675e0','role_readback_fragment.sh'),
+            ('r9-role-review/netns_readback.py','b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59','896a362ba4f724123055cd25ae0f592218557a82','netns_readback.py'),
+            ('hexa-original-r4-official-jre-source-review/native_sdk_qualifier.py','82db369c6fb2c25c8b920801c2bcc2b41ffc4c6c','cc496cfcc451ba734376acac162a8a93f114b001','native_sdk_qualifier.py'),
+            ('hexa-original-r4-official-jre-source-review/native_host_owner.py','82db369c6fb2c25c8b920801c2bcc2b41ffc4c6c','bfe2ccee087d37eb01eb738a396826323613a8fa','native_host_owner.py'),
+            ('native-arm64-hexa-host-review/native_host_cleanup.py','04967c6ae4dd549ef174f0181715b45ba1825525','7a17e935edf53feaef634870b646e30f1561e730','native_host_cleanup.py'),
+            ('native-arm64-hexa-host-review/test_native_sdk_qualifier.py','04967c6ae4dd549ef174f0181715b45ba1825525','eaefc1d38d049c6bc6d2455c67e156a34fd9caf7','test_native_sdk_qualifier.py'),
+            ('hexa-original-r4-official-jre-source-review/hexa_original_fetch.py','82db369c6fb2c25c8b920801c2bcc2b41ffc4c6c','2ccc1e244e4c6e0eca89a520b7a4be81315cbcf4','hexa_original_fetch.py'),
+            ('hexa-original-r4-official-jre-source-review/hexa_root_driver.py','82db369c6fb2c25c8b920801c2bcc2b41ffc4c6c','7a14490b9607a2d1162d1d4e728876e855a059a0','hexa_root_driver.py'),
+            ('hexa-original-r4-official-jre-source-review/hexa_original_publish.py','82db369c6fb2c25c8b920801c2bcc2b41ffc4c6c','2cb402e253892078f8dda43cfa190bbad2a1425c','hexa_original_publish.py'),
+            ('strict-container-admission-typed-review/vita_container_failure.py','e28aecfd70fb39bd6bc18ee9cc95364d994c3e85','e34b17e0366d00ad6963a12be91a2a2160d87b95','vita_container_failure.py'),
+            ('strict-original-startup-offline-contract-review/startup_contract.py','e66fe33262b471e71fbad16629976912e6dd327e','5c7703658652f69150744b4f7d2f95b7897151ba','startup_contract_exact.py'),
+            ('android-qa/replica-registry/sort-original-role-admin-offline-review-20261225/sort_corpus.py','fafe6ad62ad87ba87ac93090e7bc0680ae940fe8','eb17574d8d5e76f6bc81920bc3b3fb0c8ddff234','sort_corpus.py'),
+            ('android-qa/replica-registry/sort-original-role-admin-offline-review-20261225/sort_transport.py','fafe6ad62ad87ba87ac93090e7bc0680ae940fe8','10bbb15aa52c1cf44cf8fae5ee1a16002fb9a958','sort_transport.py'),
+            ('android-qa/replica-registry/sort-original-role-admin-offline-review-20261225/sort_role_admin.py','fafe6ad62ad87ba87ac93090e7bc0680ae940fe8','32b8e594e2cb0d8547b43376ef78ffaff1b5f122','sort_role_admin.py'),
+            ('android-qa/replica-registry/sort-original-role-admin-offline-review-20261225/sort_gateway.py','fafe6ad62ad87ba87ac93090e7bc0680ae940fe8','d7b3ae661a3d45e9e14ccdd47612c7a77ac829a7','sort_gateway.py'),
+            ('android-qa/replica-registry/generic-api34-redroid-boot-candidate-20261225/source/qa/api34-redroid-arm64-boot/validate.py','4fe6398b211173738a81d17babd2fc53adf27d10','f1710568a535797b87731c33c6557af6970b1d34','validate_exact.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/hexa_original_entry.py','0c3dda9a2763302881cd9d6b35178e121b23d983','01361202bab0c702f4faad4db62d97e5ff7dfc03','hexa_original_entry.py'),
+            ('hexa-java21-progress-source-review/hexa_driver_progress.py','b3481736a9bd103bb39623d24ad5e3eb1210c48e','b7073f5b47ba3bb4ab15a4be29986fa698625e81','hexa_driver_progress.py'),
+            ('hexa-original-r4-official-jre-source-review/test_native_java21_qualifier.py','82db369c6fb2c25c8b920801c2bcc2b41ffc4c6c','e158630b34f8ad3dac6e7cdeb569e9c6fa621a8e','test_native_java21_qualifier.py'),
+            ('hexa-original-r4-official-jre-source-review/native_adoptium_jre.py','82db369c6fb2c25c8b920801c2bcc2b41ffc4c6c','a24c713d290a86c3b5cde25cf0926df664595937','native_adoptium_jre.py'),
+            ('hexa-original-r4-official-jre-source-review/test_native_adoptium_jre.py','82db369c6fb2c25c8b920801c2bcc2b41ffc4c6c','53e528f60f573bc87128ccfaf7db4cac4815fa0e','test_native_adoptium_jre.py'),
+            ('strict-native-boot-typed-boundary-review/native_arm64_hexa_host.review.sh','bbf95497e0ec2d61d9b1beccb70f03c750c36602','bdd0ef520a9aaa0e305c5ab4e354aa5bdb09f708','native_arm64_hexa_host.review.sh'),
+            ('strict-native-boot-typed-boundary-review/native_host_receipt.review.py','bbf95497e0ec2d61d9b1beccb70f03c750c36602','07a078ebd94205980f417f3bfbe345ee99bc4a58','native_host_receipt.review.py'),
+            ('strict-native-boot-typed-boundary-review/native_boot_failure.py','bbf95497e0ec2d61d9b1beccb70f03c750c36602','37f9e04253bb91fe177be79e0cc9e0b6495d99e9','native_boot_failure.py'),
+            ('strict-native-boot-typed-boundary-review/test_native_boot_failure.py','bbf95497e0ec2d61d9b1beccb70f03c750c36602','4c6f5fdaadc2831b8da61f43d2c977b167e27f1d','test_native_boot_failure.py'),
+            ('strict-native-boot-typed-boundary-review/test_boot_shell_mocks.py','bbf95497e0ec2d61d9b1beccb70f03c750c36602','0b01e01a51ae3617fec0e02ae64eed586e17e27e','test_boot_shell_mocks.py'),
+            ('sort-r4-title-binding-review-20261225/sort_title_binding.py','347f37d4ad5767a2f36848981c505395f792dadc','353609fca1a025374160abf4644ac0f8eeee4dec','sort_title_binding.py'),
+            ('sort-r4-title-binding-review-20261225/sort_entry_binding.py','347f37d4ad5767a2f36848981c505395f792dadc','8f7d4a5c041a4b3d70e4e92ea485ec11438d7c27','sort_entry_binding.py'),
+            ('sort-r4-title-binding-review-20261225/test_sort_r4_binding.py','347f37d4ad5767a2f36848981c505395f792dadc','31275e04e8c81a3a6c6afbf669fe1826473b4c62','test_sort_r4_binding.py'),
+            ('sort-r1-integrated-source-review-20261225/integrate_sort.py','2710035ec341cf17ffeb31732afeee83adb06984','0d3b345f715265c36f28353cce005b8609f9b5bb','integrate_sort.py'),
+            ('sort-r1-integrated-source-review-20261225/test_sort_integrated.py','2710035ec341cf17ffeb31732afeee83adb06984','27aca566b827db679d3ecaaab9ebd127eff39755','test_sort_integrated.py'),
+            ('sort-r1-integrated-source-review-20261225/DERIVED.json','2710035ec341cf17ffeb31732afeee83adb06984','fd50c5ddb4179355473f494a13ef2ae6cfa6aea6','DERIVED.json'),
+            ('android-qa/replica-registry/oakever-original-passive-observe-spec-20261225/RUNSPEC.json','86675a92b557e71e9284a1401044ec8a18ffab75','36b51f297cc681c7300fee992b1e012d31062e4d','PASSIVE-RUNSPEC.json'),
+            ('android-qa/replica-registry/sort-original-role-admin-offline-review-20261225/test_sort_role_gateway.py','fafe6ad62ad87ba87ac93090e7bc0680ae940fe8','0f0a57b6cdfded5fb87c078157d939606a5bc21c','test_sort_role_gateway.py'),
+            ('android-qa/replica-registry/sort-original-transport-offline-review-20261225/test_sort_transport.py','fafe6ad62ad87ba87ac93090e7bc0680ae940fe8','ab9a35e6eea31a735e75f5917861f1c655329578','test_sort_transport.py'),
+            ('android-originals/user-uploaded-20261224/com.oakever.sortparade_1.1.0.xapk/ARCHIVE-MANIFEST.json','80f6c5c7b2d56fab31dc71c4401400c1da959ffb','1d210bd122b21e1c21caa23394ce850d01419b6a','ARCHIVE-MANIFEST.json'),
+            ('android-originals/user-uploaded-20261224/com.oakever.sortparade_1.1.0.xapk/READBACK.json','80f6c5c7b2d56fab31dc71c4401400c1da959ffb','078b6545bd6e606a9e39dee4b96c2eac2c916d0f','READBACK.json'),
+          ]
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'sort-original-source'
+          marker=p.parent/'sort-original-lease-verified.json'
+          assert not p.exists() and not p.is_symlink() and not marker.exists() and not marker.is_symlink()
+          p.mkdir(mode=0o700)
+          for path,ref,sha,out in pins:
+              assert re.fullmatch(r'[a-zA-Z0-9_.-]+',out) and re.fullmatch(r'[a-f0-9]{40}',ref) and re.fullmatch(r'[a-f0-9]{40}',sha)
+              b=req('/contents/'+path+'?ref='+ref,'application/vnd.github.raw+json')
+              assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha and len(b)<250000
+              if out.endswith('.py'):compile(b,out,'exec')
+              with (p/out).open('xb') as f:f.write(b)
+          token=''
+          # Marker consumed by exact transport and store; no token or raw ledger.
+          with marker.open('x') as f:json.dump({'verified':True,'review_id':'06136a29e0babc908363f38a3acce80c7f9e54152bb2fdffde701216f09b834d','work_id':work_id,'lease_id':lease['lease_id'],'public_parent_sha':expected['public_parent_sha'],'public_commit_sha':expected['public_commit_sha'],'workflow_path':expected['workflow_path'],'commit_message':expected['commit_message'],'run_id':int(os.environ['GITHUB_RUN_ID']),'expires_at':lease['expires_at'],'approval_message_id':approval_id,'artifact_pins':artifact_pins},f,sort_keys=True)
+          print('SORT_PRIVATE_SOURCE_PINS_VERIFIED_NO_APK_FETCH')
+          PY
+      - name: Offline source checks without credentials or guest
+        id: offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -z "$(env | grep -E '^(APK_READ|READ_TOKEN|GITHUB_TOKEN|GH_TOKEN)=' || true)"
+          if ! /usr/bin/python3 -c 'import PIL'; then
+            sudo timeout 60 apt-get -qq update
+            sudo timeout 90 apt-get -qq install -y --no-install-recommends python3-pil
+          fi
+          /usr/bin/python3 -c 'import PIL'
+          /usr/bin/python3 -B -I - <<'PY'
+          import os,pathlib,sys,json,shutil,unittest
+          assert not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN'))
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'sort-original-source'
+          sys.path.insert(0,str(p));os.chdir(p)
+          import integrate_sort
+          bound=p/'bound'
+          hashes=integrate_sort.build(p,bound)
+          assert hashes==json.loads((p/'DERIVED.json').read_text())
+          for name,digest in hashes.items():
+              assert integrate_sort.sha((bound/name).read_bytes())==digest
+              os.replace(bound/name,p/name)
+          bound.rmdir()
+          import sort_r2_absence
+          r2=sort_r2_absence.apply(p)
+          assert r2==json.loads((p/'R2-DERIVED.json').read_text()) and r2['review_id']=='06136a29e0babc908363f38a3acce80c7f9e54152bb2fdffde701216f09b834d'
+          PY
+          /usr/bin/python3 -B -I - <<'PY'
+          import os,pathlib,sys,json,shutil,unittest
+          assert not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN'))
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'sort-original-source'
+          sys.path.insert(0,str(p));os.chdir(p)
+          fixtures=p/'fixtures';fixtures.mkdir(mode=0o700)
+          for f in ('ARCHIVE-MANIFEST.json','READBACK.json'):shutil.copyfile(p/f,fixtures/f)
+          names=['test_sort_transport','test_sort_role_gateway','test_sort_r4_binding','test_sort_integrated','test_native_boot_failure','test_sort_absence_r2']
+          r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromNames(names))
+          assert r.testsRun==121 and r.wasSuccessful()
+          PY
+          bash -n "$RUNNER_TEMP/sort-original-source/native_arm64_sort_host.sh"
+          bash -n "$RUNNER_TEMP/sort-original-source/role_readback_fragment.sh"
+          /usr/bin/python3 -B -I "$RUNNER_TEMP/sort-original-source/test_boot_shell_mocks.py"
+          echo SORT_OFFLINE_FIXTURES_PASS
+      - name: One protected Sort original-only cold launch and read-only observations
+        id: actual
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/sort-original-source/native_arm64_sort_host.sh"
+      - name: Preserve verified private original-only observation result
+        id: store
+        if: always() && steps.pins.outcome == 'success' && steps.actual.outcome != 'skipped' && github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == 'e70f9700842f2f6876cc9075343944ac0bb4d86e' && github.event.head_commit.id == github.sha && github.event.after == github.sha && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I "$RUNNER_TEMP/sort-original-source/sort_original_publish.py"
+      - name: Erase exact Sort private scratch even on HOLD
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP" && test "$RUNNER_TEMP" = "$(realpath -e "$RUNNER_TEMP")"
+          for name in sort-original-source sort-original-result; do
+            p="$RUNNER_TEMP/$name"
+            if test -L "$p"; then rm -f -- "$p"; elif test -d "$p"; then rm -rf -- "$p"; fi
+            test ! -e "$p" && test ! -L "$p"
+          done
+          rm -f -- "$RUNNER_TEMP/sort-original-lease-verified.json"
+          test ! -e "$RUNNER_TEMP/sort-original-lease-verified.json"
+          test ! -e "$RUNNER_TEMP/sort-original-api34-$GITHUB_RUN_ID" && test ! -L "$RUNNER_TEMP/sort-original-api34-$GITHUB_RUN_ID"
+          echo SORT_EXACT_PRIVATE_SOURCE_RESULT_SCRATCH_ERASED

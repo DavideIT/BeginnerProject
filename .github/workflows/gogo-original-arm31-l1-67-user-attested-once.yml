@@ -1,0 +1,132 @@
+# Private inactive review-only template: explicit user attestation of exact original offline private QA; separate supervisor auto-review required, previous denial retained. No publication/score.
+name: GOGO exact user-attested original ARM31 offline L1 67 one separately reviewed private route
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/gogo-original-arm31-l1-67-user-attested-once.yml']
+permissions: {}
+concurrency:
+  group: gogo-original-arm31-l1-67-user-attested-once
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Execute separately reviewed user-attested GOGO exact original private offline ARM31 L1 67 once'
+    environment: android-lab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Verify standard public ARM runner and prepare own verifier tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY/$GITHUB_ACTOR/$GITHUB_TRIGGERING_ACTOR" = 'DavideIT/BeginnerProject/DavideIT/DavideIT'
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          test "$(uname -m)" = aarch64
+          /usr/bin/python3 - <<'PY'
+          import json,os
+          r=json.load(open(os.environ['GITHUB_EVENT_PATH']))['repository']
+          assert r['id']==59664237 and r['owner']['id']==19571992 and r['full_name']=='DavideIT/BeginnerProject' and r['private'] is False and r['fork'] is False
+          PY
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y aapt apksigner python3-pil python3-numpy python3-scipy tesseract-ocr tesseract-ocr-eng
+          test -x /usr/bin/apksigner
+      - name: Fetch and compile exact reviewed private driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h
+          from pathlib import Path
+          expected={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_ACTOR':'DavideIT','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','GITHUB_EVENT_NAME':'push','GITHUB_RUN_ATTEMPT':'1','RUNNER_ENVIRONMENT':'github-hosted'}
+          def need(ok,reason):
+              if not ok:sys.exit('PROBE_GOGO_BOOTSTRAP_'+reason)
+          need(all(os.environ.get(k)==v for k,v in expected.items()) and re.fullmatch('[0-9]+',os.environ.get('GITHUB_RUN_ID','')) and re.fullmatch('[a-f0-9]{40}',os.environ.get('GITHUB_SHA','')),'HOST_IDENTITY')
+          token=os.environ.get('APK_READ','');need(bool(token),'TOKEN')
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=h.build_opener(NoRedirect)
+          api='https://api.github.com/repos/DavideIT/reskin'
+          def pull(path,raw=False):
+              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+              with opener.open(h.Request(api+path,headers=headers),timeout=120) as r:return r.read()
+          try:
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'PRIVATE_REPO_IDENTITY')
+              b=pull('/contents/Factory3D/Orbita03/gogo-native-path-r46-20261224/gogo-original-arm31-l1-67-user-attested-once-draft-20261225/gogo_original_arm_l1.py?ref=3a1945c9d96d579e4323529dcb7cabd1063d49f2',True)
+              need(hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='5c42d6d29fb642ef7b7516af2bc18db7124137ad','DRIVER_BLOB')
+              import ast
+              parsed=ast.parse(b,filename='gogo_original_arm_l1.py',mode='exec');compile(parsed,'gogo_original_arm_l1.py','exec');compile(b,'gogo_original_arm_l1.py','exec')
+              Path('gogo_original_arm_l1.py').write_bytes(b)
+          except Exception:sys.exit('PROBE_GOGO_BOOTSTRAP_PRIVATE_FETCH')
+          print('DIAG_GOGO_BOOTSTRAP_PIN_VERIFIED')
+          PY
+      - name: Verify recent private proof metadata and create/read back exact one-shot admission lease
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/gogo_original_arm_l1.py" capacity
+      - name: Reverify exact current lease and fetch approved private original archive
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/gogo_original_arm_l1.py" fetch
+      - name: Single original native role observation; exact OS education only where independently qualified
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if /usr/bin/python3 "$RUNNER_TEMP/gogo_original_arm_l1.py" native >"$RUNNER_TEMP/gogo-original-l1-67-private.log" 2>&1; then
+            echo DIAG_GOGO_ORIGINAL_L1_67_NATIVE_PASS
+          else
+            echo PROBE_GOGO_ORIGINAL_L1_67_NATIVE_HOLD
+            exit 1
+          fi
+      - name: Store only exact app-owned final 67 percent original raw streak and typed proof or HOLD
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'])/'gogo-original-arm31-l1-67-user-attested-once'/'proof.json'
+          stage='REPORT_MISSING';status='HOLD'
+          if p.is_file() and not p.is_symlink() and p.stat().st_size<=262144:
+              try:
+                  d=json.loads(p.read_bytes())
+                  s=d.get('stage','REPORT_UNKNOWN');q=d.get('status','HOLD')
+                  if isinstance(s,str) and re.fullmatch('[A-Z0-9_]{1,60}',s):stage=s
+                  if isinstance(q,str) and re.fullmatch('[A-Z0-9_]{1,80}',q):status=q
+              except Exception:stage='REPORT_UNREADABLE'
+          print('DIAG_GOGO_ORIGINAL_L1_67_STORE_PRE_STAGE_'+stage+'_'+status,flush=True)
+          PY
+          test -f "$RUNNER_TEMP/gogo_original_arm_l1.py" || { echo PROBE_GOGO_ORIGINAL_L1_67_STORE_DRIVER_MISSING; exit 1; }
+          if /usr/bin/python3 "$RUNNER_TEMP/gogo_original_arm_l1.py" store >"$RUNNER_TEMP/gogo-original-l1-67-store.log" 2>&1; then
+            grep -Eq '^GOGO_ORIGINAL_PRIVATE_STORED [a-f0-9]{40}$' "$RUNNER_TEMP/gogo-original-l1-67-store.log"
+            echo DIAG_GOGO_ORIGINAL_L1_67_PRIVATE_STORE_VERIFIED
+          else
+            if grep -Eq '^GOGO_ORIGINAL_PRIVATE_STORED [a-f0-9]{40}$' "$RUNNER_TEMP/gogo-original-l1-67-store.log"; then
+              echo PROBE_GOGO_ORIGINAL_L1_67_PRIVATE_STORED_HOLD
+            else
+              echo PROBE_GOGO_ORIGINAL_L1_67_PRIVATE_STORE_FAILED
+            fi
+            exit 1
+          fi
+      - name: Purge private archive and split scratch after exact owned guest cleanup
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/gogo-original-arm31-l1-67-user-attested-once" "$RUNNER_TEMP/gogo_original_arm_l1.py" "$RUNNER_TEMP/gogo-original-l1-67-store.log" "$RUNNER_TEMP/gogo-original-l1-67-private.log" "$RUNNER_TEMP/gogo-original-user-attested-one-shot-lease.json"

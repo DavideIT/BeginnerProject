@@ -1,0 +1,131 @@
+# Private inactive template: one desktop old/new pair, no Android, no game-original APK.
+name: Associations archived local card-face crop audit
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/assoc-card-face-audit.yml']
+permissions: {}
+concurrency:
+  group: assoc-card-face-audit
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Audit Associations archived card-face glyph and crown crops'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ASSOC_MOVES_PIN: fc44c28cf4ae964a8b0d29c44ad160501305bbc7
+      ASSOC_MOVES_BLOB: b67ba75fad22e76aac5d6e6c4e7a02b3a4a1fa76
+    steps:
+      - name: Fetch and compile immutable private paired regression driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >assoc-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_HARVEST_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' assoc-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_HARVEST_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_HARVEST_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['ASSOC_MOVES_PIN']
+              blob=os.environ['ASSOC_MOVES_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/associations-native-diagnostic-20261224/state-gate/assoc_card_face_audit.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('assoc_card_face_audit.py').write_bytes(script)
+              print('DIAG_HARVEST_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_HARVEST_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile assoc_card_face_audit.py
+          echo DIAG_HARVEST_COMPILE_OK
+          safe_fetch_markers
+      - name: Fetch exact private archived PNGs and semantic source receipt
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/assoc_card_face_audit.py" fetch
+      - name: Verify offline OCR and numeric tools
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if ! command -v tesseract >/dev/null || ! /usr/bin/python3 -c 'import numpy, scipy, PIL'; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y tesseract-ocr tesseract-ocr-eng python3-numpy python3-scipy python3-pil
+          fi
+          command -v tesseract >/dev/null
+          /usr/bin/python3 -c 'import numpy, scipy, PIL'
+          case "$RUNNER_TEMP" in /tmp/*|/run/*) exit 1;; esac
+      - name: Audit raw semantic crops with local OCR and objective glyph/crown measures
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          uid="$(id -u)"; gid="$(id -g)"
+          sudo -n /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=C.UTF-8 GITHUB_ACTIONS="$GITHUB_ACTIONS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_ACTOR="$GITHUB_ACTOR" GITHUB_TRIGGERING_ACTOR="$GITHUB_TRIGGERING_ACTOR" GITHUB_REF="$GITHUB_REF" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" RUNNER_TEMP="$RUNNER_TEMP" /usr/bin/unshare --net --mount --pid --fork --kill-child=SIGKILL --mount-proc --propagation private /bin/bash -c '
+            set -eu
+            mount --make-rprivate /
+            mount -t tmpfs -o nosuid,nodev,noexec,mode=755 tmpfs /run
+            mount -t tmpfs -o nosuid,nodev,noexec,mode=1777 tmpfs /tmp
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" = 1
+            test -z "$(ip -4 route show default)"
+            test -z "$(ip -6 route show default)"
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all /usr/bin/python3 "$RUNNER_TEMP/assoc_card_face_audit.py" execute
+          ' audit "$uid" "$gid"
+      - name: Preserve raw paired crop evidence and diagnostic results
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/assoc_card_face_audit.py" store
+      - name: Remove disposable private local renderer workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/assoc-card-face-audit"
+          rm -f "$RUNNER_TEMP/assoc_card_face_audit.py" "$RUNNER_TEMP/assoc-private-fetch.log"

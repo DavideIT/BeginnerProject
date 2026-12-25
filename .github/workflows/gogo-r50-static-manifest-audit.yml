@@ -1,0 +1,81 @@
+# Private inert static only. No emulator, install, app launch, pixels or media.
+name: GOGO R50 static typed launcher and permission audit
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/gogo-r50-static-manifest-audit.yml']
+permissions: {}
+concurrency:
+  group: gogo-r50-static-manifest-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Audit exact GOGO R50 static launcher and permissions only'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      AUDIT_PIN: 4adc298c411e9bcd0030fb917f54d9396c6e8549
+    steps:
+      - name: Fetch and compile exact private static auditor
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h
+          from pathlib import Path
+          token=os.environ.pop('APK_READ','')
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=h.build_opener(NoRedirect)
+          def req(path='',raw=False):
+              q=h.Request('https://api.github.com/repos/DavideIT/reskin'+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'})
+              with opener.open(q,timeout=100) as r:return r.read()
+          try:
+              p=json.loads(req())
+              assert token and p['private'] and p['visibility']=='private' and p['id']==1478052763 and p['owner']['id']==19571992 and p['full_name']=='DavideIT/reskin' and not p['fork']
+              d=os.environ['AUDIT_PIN']
+              rows=[
+                ('gogo_static_audit.py','Factory3D/Orbita03/gogo-native-path-r46-20261224/r50-static-manifest-audit-draft-20261225/audit.py',d,'7f65ac1e2134f9733a31d4508e1564dd47b6a95f'),
+                ('word_signer_classifier.py','android-qa/device/active-five/word-silent-signer-classifier-draft-20261225/word_signer_classifier.py','034997f175185953da03237496e17bf8cf48fcc7','59c50e621adcb64ac5a3d574744c7cdc2ec4cc65')]
+              for name,path,ref,expected in rows:
+                  assert re.fullmatch('[a-f0-9]{40}',ref)
+                  b=req('/contents/'+path+'?ref='+ref,True)
+                  assert len(b)<200000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==expected
+                  Path(name).write_bytes(b)
+          except Exception:sys.exit('GOGO_STATIC_SCRIPT_PIN_HOLD')
+          PY
+          /usr/bin/python3 -m py_compile gogo_static_audit.py word_signer_classifier.py
+      - name: Prepare exact Android static tool only
+        shell: bash
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager --install 'build-tools;37.0.0' >/dev/null
+      - name: Verify own exact signed manifest and independent declarations
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/gogo_static_audit.py" audit
+      - name: Persist sanitized static declaration evidence and typed HOLD
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/gogo_static_audit.py" store
+      - name: Remove disposable own APK and scripts
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/gogo-r50-static-manifest-audit"
+          rm -f "$RUNNER_TEMP/gogo_static_audit.py" "$RUNNER_TEMP/word_signer_classifier.py"

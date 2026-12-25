@@ -1,0 +1,249 @@
+# PRIVATE INACTIVE TEMPLATE. Explicit current DOT_SUPERVISOR VIDEO+NO-INPUT lease and reviewed bytes required.
+name: Pixel Flow exact own native recorder capability R1
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/pixel-own-recorder-capability-r1.yml']
+permissions: {}
+concurrency:
+  group: pixel-own-recorder-capability-r1
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Pixel Flow exact own Android recorder capability no input R1'
+    runs-on: ubuntu-24.04
+    environment: android-lab
+    timeout-minutes: 30
+    env:
+      WORK_ID: b52db64dc494eea44a2896bf3b7b0913e044491568786624e201fce5bd996b4b
+      LEASE_ID: PIXEL-VIDEO-CAP-R1-20261225T211144Z-b52db64dc494
+      PRIVATE_TEMPLATE_COMMIT: 4bc54a08093085b0dc5b6cf554df4669d6c29094
+      PRIVATE_TEMPLATE_BLOB: 97ff782a22e9b3299f1fd5c5cb0435938329460c
+      DRIVER_COMMIT: f910d05e58cd833ed42ed4883425566bb05b3def
+      DRIVER_BLOB: 866839d1fdb482ddb1596a214d861755888994b9
+      LEASE_CONTRACT_BLOB: 22ce241ca2cf981bb5203b54348616432437f0ea
+    steps:
+      - name: Fetch and compile only exact reviewed private code
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/X64
+          test "$(uname -m)" = x86_64
+          /usr/bin/python3 - <<'PY'
+          import ast,hashlib,json,os,re,sys,urllib.request as h
+          from pathlib import Path
+          def need(v,c):
+              if not v:raise RuntimeError(c)
+          e=json.load(open(os.environ['GITHUB_EVENT_PATH']))
+          d=e['repository']
+          need(d['id']==59664237 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/BeginnerProject' and d['private'] is False and d['fork'] is False,'PUBLIC_IDENTITY')
+          need(e['head_commit']['message']=='Verify Pixel Flow exact own Android recorder capability no input R1','SUBJECT')
+          need(re.fullmatch('[a-f0-9]{64}',os.environ['WORK_ID']) and re.fullmatch('[A-Za-z0-9_.-]{10,120}',os.environ['LEASE_ID']) and all(re.fullmatch('[a-f0-9]{40}',os.environ[k]) for k in ('PRIVATE_TEMPLATE_COMMIT','PRIVATE_TEMPLATE_BLOB','DRIVER_COMMIT','DRIVER_BLOB','LEASE_CONTRACT_BLOB')),'INERT_UNTIL_EXACT_SUPERVISOR_ACTIVATION')
+          token=os.environ.get('APK_READ','');need(bool(token),'TOKEN')
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoRedirect)
+          api='https://api.github.com/repos/DavideIT/reskin'
+          def pull(path,raw=False):
+              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+              with op.open(h.Request(api+path,headers=headers),timeout=120) as r:return r.read()
+          try:
+              d=json.loads(pull(''));need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'PRIVATE_IDENTITY')
+              roles=[
+                ('pixel_recorder_cap.py','android-qa/device/active-five/pixel-own-recorder-capability-r1-draft-20261225/pixel_recorder_cap.py',os.environ['DRIVER_COMMIT'],os.environ['DRIVER_BLOB']),
+                ('lease-contract.json','android-qa/device/active-five/pixel-own-recorder-capability-r1-draft-20261225/lease-contract.json',os.environ['DRIVER_COMMIT'],os.environ['LEASE_CONTRACT_BLOB']),
+                ('pixel_native_driver.py','android-qa/device/active-five/pixel-queue-gate-plaque-seam-x86-native-r1-draft-20261225/pixel_native_driver.py','2c12c22ba60af151f771d93ae2427af066e09ce7','ce1a84088963520cea7a553c751c0bffe3a2b068'),
+                ('preflight.py','android-qa/device/shared-preflight-supervisor-20261225/preflight.py','6e2deed5e7e78b45c4631531e468f5b7c3266f74','c814d79a9b2141fbadc38cc52eb05a5e8bae82bd'),
+                ('word_signer_classifier.py','android-qa/device/active-five/word-silent-signer-classifier-draft-20261225/word_signer_classifier.py','034997f175185953da03237496e17bf8cf48fcc7','59c50e621adcb64ac5a3d574744c7cdc2ec4cc65'),
+                ('native_pixel_witness.py','android-qa/device/active-five/pixel-queue-gate-plaque-seam-x86-native-r1-draft-20261225/native_pixel_witness.py','2c12c22ba60af151f771d93ae2427af066e09ce7','4a370c250b9402ee8163e1a25abe60af12d30263'),
+              ]
+              root=Path(os.environ['RUNNER_TEMP'])
+              for name,path,ref,sha in roles:
+                  b=pull('/contents/'+path+'?ref='+ref,True)
+                  need(hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha,'CODE_ROLE_BLOB')
+                  if name.endswith('.py'):compile(b,name,'exec')
+                  (root/name).write_bytes(b)
+              # Check the private inert template independently; actual public
+              # bytes are separately verified by live ledger/dispatch guard.
+              b=pull('/contents/android-qa/device/active-five/pixel-own-recorder-capability-r1-draft-20261225/pixel-own-recorder-capability-r1.workflow-draft.yml?ref='+os.environ['PRIVATE_TEMPLATE_COMMIT'],True)
+              need(hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==os.environ['PRIVATE_TEMPLATE_BLOB'],'PRIVATE_TEMPLATE_PIN')
+              def constants(p):
+                  return {n.targets[0].id:ast.literal_eval(n.value) for n in ast.parse(p.read_text()).body if isinstance(n,ast.Assign) and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and isinstance(n.value,ast.Constant)}
+              main=constants(root/'pixel_recorder_cap.py');old=constants(root/'pixel_native_driver.py');witness=constants(root/'native_pixel_witness.py')
+              need(main['SOURCE']==old['SOURCE']=='94c689b2e3fce90d7a80d5c1595bfdb8dd1c6bf8' and main['BUILD']==old['BUILD']=='00cb0ef520d25ac034f129fbff8133a5b6183039' and main['APK']==old['APK']==witness['EXPECTED_APK']=='9585452aa0a9283125c91b6d37ab80c7d34852a5117c4a6b478da79f2ba7af47' and main['LIB']==witness['EXPECTED_LIB']=='1595e3c9e3eae10732bf98fa23203ef5809df90d564f4b39b3de870ce835d502' and main['CAP']==1200000 and main['RECORDER_CAP_SECONDS']==4,'INDEPENDENT_IDENTITY')
+          except Exception:sys.exit('PROBE_PIXEL_RECORDER_PRIVATE_BOOTSTRAP_HOLD')
+          print('DIAG_PIXEL_RECORDER_PRIVATE_CODE_VERIFIED')
+          PY
+      - name: Check exact exclusive live reviewed video no-input lease
+        id: lease
+        env:
+          LEASE_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_recorder_cap.py" lease
+      - name: Verify approved bounded synthetic byte custody before APK or recording
+        env:
+          LEASE_READ: ${{ secrets.APK_READ }}
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_recorder_cap.py" custody
+      - name: Prepare standard free host SDK and numeric tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y python3-pil python3-numpy python3-scipy ffmpeg unzip
+          sdkmanager --install 'build-tools;37.0.0' emulator 'system-images;android-30;google_apis;x86_64' >"$RUNNER_TEMP/pixel-own-recorder-capability-r1/tool-install.log" 2>&1
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          emulator -accel-check | grep -Eq 'KVM.*(usable|installed)'
+      - name: Reconstruct exact own signed silent APK and pinned recorder
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+          LEASE_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_recorder_cap.py" fetch
+          cd "$RUNNER_TEMP/pixel-own-recorder-capability-r1"
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 120 --max-filesize 12854418 'https://github.com/Genymobile/scrcpy/releases/download/v3.3.3/scrcpy-linux-x86_64-v3.3.3.tar.gz' -o scrcpy-release.tar.gz
+          test "$(stat -c %s scrcpy-release.tar.gz)" = 12854418
+          echo '9b30e813e8191329ba8025dc80cb0f198fb0a318960a3b5c15395cf675c9c638  scrcpy-release.tar.gz' | sha256sum -c
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_recorder_cap.py" unpack
+      - name: One isolated own candidate launch and short no-input native recorder capability only
+        env:
+          LEASE_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          folder="$RUNNER_TEMP/pixel-own-recorder-capability-r1"
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          test "$(readlink -f /var/run)" = /run
+          export ANDROID_AVD_HOME="$folder/avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$folder/isolated-home"
+          echo no | avdmanager create avd -n test -k 'system-images;android-30;google_apis;x86_64' -p "$ANDROID_AVD_HOME/test.avd" -f >"$folder/avd-create.log" 2>&1
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          test "$(emulator -list-avds | grep -c '^test$')" = 1
+          cat >"$folder/namespace.sh" <<'NS'
+          set -euo pipefail
+          folder="$RUNNER_TEMP/pixel-own-recorder-capability-r1"
+          test "$(ip -o link show | wc -l)" = 1
+          test "$(ip -o link show | awk -F': ' '{print $2}')" = lo
+          test -z "$(ip -4 route show table main)"
+          test -z "$(ip -6 route show table main)"
+          test "$(readlink /proc/self/ns/net)" != "$HOST_NETNS"
+          test ! -S /run/systemd/resolve/io.systemd.Resolve
+          test ! -S /run/dbus/system_bus_socket
+          test ! -S /var/run/nscd/socket
+          grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status
+          test "$(id -u)" != 0
+          if ip -4 route get 192.0.2.1 >/dev/null 2>&1; then exit 1; fi
+          if ip -6 route get 2001:db8::1 >/dev/null 2>&1; then exit 1; fi
+          env -u ADB_SERVER_SOCKET adb start-server
+          emulator -avd test -accel on -port 5554 -dns-server 127.0.0.1 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >"$folder/emu.log" 2>&1 &
+          emupid=$!
+          sleep 6
+          kill -0 "$emupid"
+          test "$(readlink /proc/"$emupid"/ns/net)" = "$(readlink /proc/self/ns/net)"
+          timeout 100 adb -s emulator-5554 wait-for-device
+          timeout 300 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | grep -qx 1; do sleep 3; done'
+          test "$(adb devices | awk '/^emulator-5554[[:space:]]+device$/{n++} END{print n+0}')" = 1
+          test "$(adb devices | awk 'NR>1 && NF>=2 {n++} END{print n+0}')" = 1
+          adb -s emulator-5554 root
+          timeout 60 adb -s emulator-5554 wait-for-device
+          test "$(adb -s emulator-5554 shell id -u | tr -d '\r')" = 0
+          # No keyevent, settings put, app clear, consent change, or input.
+          # Root only for owned guest network firewall and read-only witnesses.
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_recorder_cap.py" native
+          NS
+          bash -n "$folder/namespace.sh"
+          chmod 700 "$folder/namespace.sh"
+          /usr/bin/python3 - <<'PY'
+          import json,os,signal,subprocess,sys,time
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])/'pixel-own-recorder-capability-r1'
+          driver=Path(os.environ['RUNNER_TEMP'])/'pixel_recorder_cap.py'
+          metadata=['GITHUB_ACTIONS','GITHUB_REPOSITORY','GITHUB_ACTOR','GITHUB_TRIGGERING_ACTOR','GITHUB_REF','GITHUB_EVENT_NAME','GITHUB_RUN_ATTEMPT','RUNNER_ENVIRONMENT','GITHUB_RUN_ID','GITHUB_SHA','RUNNER_ARCH']
+          facts=[k+'='+os.environ[k] for k in metadata]
+          host_netns=os.readlink('/proc/self/ns/net')
+          inner='''set -eu
+          test "$$" = 1
+          test "$(readlink /proc/self/ns/net)" != "$8"
+          ip link set lo up
+          test "$(ip -o link show | wc -l)" = 1
+          test -z "$(ip -4 route show table main)"
+          test -z "$(ip -6 route show table main)"
+          printf '%s\n' OWNED_PID1_LOOPBACK_ONLY > "$7/pixel-own-recorder-capability-r1/owned-ns.txt"
+          mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+          mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+          test ! -S /run/systemd/resolve/io.systemd.Resolve
+          test ! -S /run/dbus/system_bus_socket
+          test ! -S /var/run/nscd/socket
+          test "$#" = 19
+          exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" USER="$4" PATH="$5" ANDROID_HOME="$6" ANDROID_SDK_ROOT="$6" ANDROID_AVD_HOME="$7/pixel-own-recorder-capability-r1/avd" RUNNER_TEMP="$7" HOST_NETNS="$8" ADB_SERVER_SOCKET="tcp:127.0.0.1:5037" ANDROID_SERIAL="emulator-5554" SLOT=5 "${@:9}" bash "$7/pixel-own-recorder-capability-r1/namespace.sh"'''
+          cmd=['timeout','--signal=TERM','--kill-after=10s','550s','sudo','unshare','--net','--mount','--pid','--fork','--kill-child=SIGKILL','--mount-proc','--propagation','private','bash','-c',inner,'_',str(os.getuid()),str(os.getgid()),str(root/'isolated-home'),os.environ['USER'],os.environ['PATH'],os.environ['ANDROID_HOME'],os.environ['RUNNER_TEMP'],host_netns,*facts]
+          rc=None;brc=None;namespace_started=False
+          with (root/'broker-private.log').open('xb') as bl,(root/'native-private.log').open('xb') as nl:
+              broker=subprocess.Popen(['/usr/bin/python3',str(driver),'broker'],stdout=bl,stderr=subprocess.STDOUT)
+              try:
+                  until=time.monotonic()+40
+                  while not (root/'boot-lease.json').is_file() and broker.poll() is None and time.monotonic()<until:time.sleep(.2)
+                  if not (root/'boot-lease.json').is_file():raise RuntimeError('BOOT_LEASE_REQUIRED')
+                  # No secrets in unshare environment or guest.
+                  env={k:os.environ[k] for k in ('PATH','HOME','USER','LANG','ANDROID_HOME') if k in os.environ}
+                  namespace_started=True
+                  proc=subprocess.run(cmd,env=env,stdout=nl,stderr=subprocess.STDOUT,timeout=575)
+                  rc=proc.returncode
+              finally:
+                  if broker.poll() is None:
+                      broker.terminate()
+                      try:broker.wait(timeout=5)
+                      except subprocess.TimeoutExpired:broker.kill();broker.wait(timeout=3)
+                  brc=broker.returncode
+                  marker=(root/'owned-ns.txt').is_file() and (root/'owned-ns.txt').read_text()=='OWNED_PID1_LOOPBACK_ONLY\n'
+                  # Independent host-side scratch purge, including HOLD and
+                  # abnormal namespace exit. No recorder raw files go to store.
+                  raw_absent=True
+                  for name in ('session.mp4','capability.mp4'):
+                      f=root/name
+                      try:
+                          if f.exists() or f.is_symlink():f.unlink()
+                          raw_absent=raw_absent and not f.exists() and not f.is_symlink()
+                      except OSError:raw_absent=False
+                  receipt={'namespace_started':namespace_started,'namespace_returncode':rc,'host_only_broker_returncode':brc,'owned_namespace_marker':marker,'owned_namespace_exit_verified':bool(marker and rc==0 and brc==0),'raw_recording_paths_absent':raw_absent,'cleanup_scope':'owned unshare --pid --fork --kill-child; no broad process kill; exact scratch paths only'}
+                  (root/'namespace-cleanup.json').write_text(json.dumps(receipt,sort_keys=True))
+          if rc!=0 or brc!=0:sys.exit('PROBE_PIXEL_RECORDER_NATIVE_HOLD')
+          print('DIAG_PIXEL_RECORDER_NATIVE_COMPLETE')
+          PY
+      - name: Store typed recorder capability or sanitized HOLD; never raw pixels
+        if: always() && steps.lease.outcome == 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+          LEASE_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_recorder_cap.py" store
+      - name: Purge private probe data and exact own staging
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/pixel-own-recorder-capability-r1"
+          rm -f -- "$RUNNER_TEMP/pixel_recorder_cap.py" "$RUNNER_TEMP/pixel_native_driver.py" "$RUNNER_TEMP/lease-contract.json" "$RUNNER_TEMP/preflight.py" "$RUNNER_TEMP/word_signer_classifier.py" "$RUNNER_TEMP/native_pixel_witness.py"

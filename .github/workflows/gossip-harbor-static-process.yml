@@ -1,0 +1,95 @@
+name: Gossip Harbor exact signed manifest process declaration audit (static only)
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/gossip-harbor-static-process.yml'
+permissions:
+  contents: read
+jobs:
+  gossip-static-process:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Audit exact Gossip Harbor manifest process declarations offline'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SCRIPT_PIN: ea477abc2976491fb1da200cc3884957474d6bfc
+    steps:
+      - name: Fetch exact pinned helper scripts only
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'gossip-static-process-tools'
+              folder.mkdir(mode=0o700)
+              rows=[
+                ('android-qa/device/wave18/gossip-harbor-launch-draft/gossip_harbor_archive.py','gossip_harbor_archive.py','8b3fff80ee29bbe56b49c0f195bb84c2ae1af78a'),
+                ('android-qa/device/wave18/gossip-harbor-launch-draft/gossip_harbor_x86_isolated_launch.py','gossip_harbor_x86_isolated_launch.py','c4e6599c4da87b6f3cc348cb452721a90ec99509'),
+                ('android-qa/device/wave18/gossip-harbor-launch-draft/gossip_static_process.py','gossip_static_process.py','25c87c6bf4122213f68dcba21e9b8822308870cd'),
+                ('android-qa/device/wave18/gossip-harbor-launch-draft/test_gossip_static_process.py','test_gossip_static_process.py','83153a35d27a8499ed7dd6f2b807aa67622ada0d')]
+              ref=os.environ['SCRIPT_PIN']
+              require(re.fullmatch(r'[0-9a-f]{40}',ref))
+              for path,name,blob in rows:
+                  data=fetch('/contents/'+path+'?ref='+ref)
+                  raw=base64.b64decode(data['content'])
+                  require(data['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha']==blob)
+                  (folder/name).write_bytes(raw)
+          except http.HTTPError as e:sys.exit('PROBE_HTTP_'+str(e.code))
+          except Exception:sys.exit('PROBE_SCRIPT_FETCH_FAILED')
+          print('PROBE_GOSSIP_STATIC_SCRIPTS_PINNED')
+          PY
+      - name: Verify static tooling and synthetic manifest controls; no guest
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/gossip-static-process-tools"
+          exec 3>&1
+          phase=TOOLS_PYCOMPILE
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >tools.log 2>&1
+          /usr/bin/python3 -m py_compile *.py
+          phase=TOOLS_SYNTHETIC_TESTS
+          /usr/bin/python3 -m unittest test_gossip_static_process
+          phase=TOOLS_BUILD_TOOLS
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;37.0.0' | tail -c 320
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          echo PROBE_GOSSIP_STATIC_TOOLS_READY >&3
+      - name: Verify exact authorized archive and package process declarations only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/gossip-static-process-tools"
+          mkdir -m 700 "$RUNNER_TEMP/gossip-static-process"
+          /usr/bin/python3 gossip_static_process.py audit "$RUNNER_TEMP/gossip-static-process" >audit.log 2>&1
+      - name: Persist sanitized static process declaration receipt only
+        if: always() && github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Audit exact Gossip Harbor manifest process declarations offline'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/gossip-static-process-tools"
+          /usr/bin/python3 gossip_static_process.py store "$RUNNER_TEMP/gossip-static-process"
+      - name: Remove original scratch; no guest created
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/gossip-static-process" "$RUNNER_TEMP/gossip-static-process-tools"

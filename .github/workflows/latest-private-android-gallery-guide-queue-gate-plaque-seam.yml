@@ -1,0 +1,77 @@
+name: Latest private Android diagnostic screenshot gallery (30 games, host only)
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/latest-private-android-gallery-guide-queue-gate-plaque-seam.yml'
+permissions:
+  contents: read
+jobs:
+  gallery:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Build latest private Android diagnostic gallery Harvest guide Pixel queue gate plaque seam'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SCRIPT_PIN: 24d3174942f0fdef6d5d08fba92c2bfda6afd215
+    steps:
+      - name: Fetch exact private host-only scripts and image metadata, no app
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'latest-android-gallery'
+              folder.mkdir(mode=0o700)
+              ref=os.environ['SCRIPT_PIN']
+              require(re.fullmatch(r'[0-9a-f]{40}',ref))
+              rows=[
+                ('visual-gallery-draft-20261225/build_gallery.py','build_gallery.py','e592d94f2960acc0aaec6f0bdf906f360e164fe4'),
+                ('visual-gallery-draft-20261225/gallery-config.json','gallery-config.json','bcca406299421cae365e8f273988f2b8c5cc1966'),
+                ('visual-gallery-draft-20261225/test_gallery.py','test_gallery.py','eb0f41aa375ee3609733a3b51b71514fafe5c971')]
+              for path,name,blob in rows:
+                  data=fetch('/contents/'+path+'?ref='+ref)
+                  raw=base64.b64decode(data['content'])
+                  require(data['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha']==blob)
+                  (folder/name).write_bytes(raw)
+          except http.HTTPError as e:sys.exit('GALLERY_HTTP_'+str(e.code))
+          except Exception:sys.exit('GALLERY_SCRIPT_FETCH_FAILED')
+          print('GALLERY_SCRIPTS_PINNED')
+          PY
+      - name: Test native-pixel preservation with synthetic images only
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/latest-android-gallery"
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y python3-pil
+          /usr/bin/python3 -m py_compile *.py
+          /usr/bin/python3 -m unittest test_gallery
+      - name: Build exact authorized source image pairs and private 30-title index
+        env:
+          GALLERY_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/latest-android-gallery"
+          /usr/bin/python3 build_gallery.py gallery-config.json
+      - name: Remove scratch
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/latest-android-gallery"

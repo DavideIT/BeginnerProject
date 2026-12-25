@@ -10,13 +10,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pair:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe one Harvest triple x86 exact native T0 R2 corrected wrapper'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe Harvest triple x86 native T0 R3 exact nested cold proof'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      HARVEST_X86_T0_PIN: 53fa2fbd9af07a2f683354ce684d48099fbe7532
-      HARVEST_X86_T0_BLOB: d1f9feb28a5f096630f63d64d3fb40298137219a
+      HARVEST_X86_T0_PIN: d78fb0dadc220b64b9c52be48a960669eae27ed7
+      HARVEST_X86_T0_BLOB: 423bdaac202551bd4086beb9325386c413d9a076
     steps:
       - name: Fetch and compile exact private candidate-only adapter and shared witness
         env:

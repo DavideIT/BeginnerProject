@@ -1,0 +1,159 @@
+# Private inert workflow template; exact ordinary IL2CPP v39 schema only, no APK runtime or raw source publication.
+name: Pixel exact GateFeature dual typed source schema recovery
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/pixel-gate-schema-recovery.yml']
+permissions: {}
+concurrency:
+  group: pixel-gate-schema-recovery
+  cancel-in-progress: false
+jobs:
+  verify-source:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Pixel exact IL2CPP v39 GateFeature dual typed schema offline'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - name: Verify exact official parser tools before any private inputs
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          toolsdir="$RUNNER_TEMP/pixel-gate-schema-tools"
+          mkdir -m700 "$toolsdir" "$toolsdir/wheels"
+          curl --proto '=https' -fsSL --retry 2 https://github.com/SamboyCoding/Cpp2IL/releases/download/2022.1.0-pre-release.21/Cpp2IL-2022.1.0-pre-release.21-Linux -o "$toolsdir/Cpp2IL"
+          echo "526998e593c52c029c5a6215c5c6c9f9d963706bfc409fc9ff80a95c4c500349  $toolsdir/Cpp2IL" | sha256sum -c
+          test "$(stat -c %s "$toolsdir/Cpp2IL")" = 17257994
+          chmod 700 "$toolsdir/Cpp2IL"
+          NO_COLOR=true "$toolsdir/Cpp2IL" --list-processors >"$toolsdir/processors.log" 2>&1
+          NO_COLOR=true "$toolsdir/Cpp2IL" --list-output-formats >"$toolsdir/formats.log" 2>&1
+          grep -q 'attributeanalyzer' "$toolsdir/processors.log"
+          grep -q 'dll_empty' "$toolsdir/formats.log"
+          python3 -m venv "$RUNNER_TEMP/pixel-gate-schema-recovery-venv"
+          py="$RUNNER_TEMP/pixel-gate-schema-recovery-venv/bin/python"
+          "$py" -m pip download --only-binary=:all: --disable-pip-version-check --index-url https://pypi.org/simple --dest "$toolsdir/wheels" 'UnityPy==1.25.0' 'TypeTreeGeneratorAPI==0.0.10' >"$toolsdir/pip-download.log" 2>&1
+          /usr/bin/python3 - <<'PY'
+          import email,hashlib,json,os,re,urllib.request,urllib.parse,zipfile
+          from pathlib import Path
+          folder=Path(os.environ['RUNNER_TEMP'])/'pixel-gate-schema-tools'
+          pins={}
+          for path in sorted((folder/'wheels').glob('*.whl')):
+              with zipfile.ZipFile(path) as z:
+                  metas=[n for n in z.namelist() if n.endswith('.dist-info/METADATA')]
+                  assert len(metas)==1
+                  header=email.message_from_bytes(z.read(metas[0]))
+              name=header['Name'];version=header['Version']
+              assert re.fullmatch('[A-Za-z0-9._-]+',name) and re.fullmatch('[A-Za-z0-9.+!_-]+',version)
+              url='https://pypi.org/pypi/'+urllib.parse.quote(name,safe='')+'/'+urllib.parse.quote(version,safe='')+'/json'
+              with urllib.request.urlopen(url,timeout=60) as r:
+                  assert urllib.parse.urlparse(r.geturl()).hostname=='pypi.org'
+                  meta=json.load(r)
+              dig=hashlib.sha256(path.read_bytes()).hexdigest()
+              assert meta['info']['version']==version and any(x['filename']==path.name and x['digests']['sha256']==dig and not x.get('yanked',False) for x in meta['urls'])
+              key=name.lower().replace('_','-')
+              assert key not in pins
+              pins[key]={'filename':path.name,'version':version,'sha256':dig,'bytes':path.stat().st_size}
+          assert 2<=len(pins)<=40 and pins['unitypy']['version']=='1.25.0' and pins['typetreegeneratorapi']['version']=='0.0.10'
+          (folder/'wheels.json').write_text(json.dumps(pins,sort_keys=True))
+          PY
+          "$py" -m pip install --no-index --find-links "$toolsdir/wheels" 'UnityPy==1.25.0' 'TypeTreeGeneratorAPI==0.0.10' >"$toolsdir/pip-install.log" 2>&1
+          "$py" - <<'PY'
+          import hashlib,importlib.metadata,json,os
+          from pathlib import Path
+          import UnityPy
+          from UnityPy.helpers.TypeTreeGenerator import TypeTreeGenerator
+          import TypeTreeGeneratorAPI
+          folder=Path(os.environ['RUNNER_TEMP'])/'pixel-gate-schema-tools'
+          versions={p:importlib.metadata.version(p) for p in ('UnityPy','TypeTreeGeneratorAPI')}
+          assert versions=={'UnityPy':'1.25.0','TypeTreeGeneratorAPI':'0.0.10'}
+          assert callable(TypeTreeGenerator.get_nodes_up) and callable(TypeTreeGeneratorAPI.TypeTreeGenerator.load_dll)
+          cpp=folder/'Cpp2IL'
+          result={'cpp2il_sha256':hashlib.sha256(cpp.read_bytes()).hexdigest(),'cpp2il_bytes':cpp.stat().st_size,'versions':versions,'public_registry_digest_matches':True,'wheels':json.loads((folder/'wheels.json').read_text()),'cli_attributeanalyzer_and_dll_empty':True,'generator_source_tree':'df79bd6a786d4ba52ed4a7b3d40047ecf578256b','cpp2il_release_source_tree':'12c8b4413900558a14e30adc4fc4d13d82383901'}
+          (folder/'toolchain.json').write_text(json.dumps(result,sort_keys=True))
+          PY
+          test "$(df --output=avail -k "$RUNNER_TEMP" | tail -1)" -gt 4194304
+          echo DIAG_GATE_SCHEMA_PUBLIC_PARSER_READY
+      - name: Fetch exact private script and authorized existing archive
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          try:
+              expected={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_ACTOR':'DavideIT','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','GITHUB_EVENT_NAME':'push','GITHUB_RUN_ATTEMPT':'1','RUNNER_ENVIRONMENT':'github-hosted'}
+              if not all(os.environ.get(k)==v for k,v in expected.items()) or not re.fullmatch('[0-9]+',os.environ.get('GITHUB_RUN_ID','')) or not re.fullmatch('[a-f0-9]{40}',os.environ.get('GITHUB_SHA','')):raise RuntimeError('HOST_IDENTITY')
+              token=os.environ.get('READ_TOKEN','')
+              if not token:raise RuntimeError('TOKEN')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with h.build_opener(NoRedirect).open(h.Request(api+path,headers=headers),timeout=120) as r:return r.read()
+              d=json.loads(pull(''))
+              if not (d['id']==1478052763 and d['owner']['id']==19571992 and d['private'] is True and d['visibility']=='private' and d['full_name']=='DavideIT/reskin' and d['fork'] is False):raise RuntimeError('PRIVATE_REPO')
+              raw=pull('/contents/android-qa/pixel/qa/source-r58-gate-schema-recovery-draft-20261225/gate_schema_driver.py?ref=60de0b9d432330e461284c7bc329b3b402c8e1f0',True)
+              if hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()!='c86a820b801b37887066297b20bccebfec8fe956':raise RuntimeError('SCRIPT_BLOB')
+              compile(raw,'gate_schema_driver.py','exec')
+              Path('gate_schema_driver.py').write_bytes(raw)
+              print('DIAG_GATE_SCHEMA_BOOTSTRAP',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_GATE_SCHEMA_BOOTSTRAP_'+reason,flush=True);sys.exit(1)
+          PY
+          /usr/bin/python3 "$RUNNER_TEMP/gate_schema_driver.py" fetch
+      - name: Generate only empty metadata assemblies and dual typed readbacks in owned offline namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/pixel-gate-schema-recovery"
+          test -f "$folder/pixel.xapk"
+          test -x "$RUNNER_TEMP/pixel-gate-schema-recovery-venv/bin/python"
+          mkdir -m 700 "$folder/home"
+          host_netns="$(readlink /proc/self/ns/net)"
+          test "$(readlink -f /var/run)" = /run
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          meta=("GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_ACTOR=$GITHUB_ACTOR" "GITHUB_TRIGGERING_ACTOR=$GITHUB_TRIGGERING_ACTOR" "GITHUB_REF=$GITHUB_REF" "GITHUB_EVENT_NAME=$GITHUB_EVENT_NAME" "GITHUB_RUN_ATTEMPT=$GITHUB_RUN_ATTEMPT" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "GITHUB_RUN_ID=$GITHUB_RUN_ID" "GITHUB_SHA=$GITHUB_SHA")
+          test "${#meta[@]}" = 10
+          timeout --signal=TERM --kill-after=10s 2700s sudo unshare --net --mount --pid --fork --kill-child=SIGKILL --mount-proc --propagation private bash -c '
+            set -eu
+            test "$$" = 1
+            test "$(readlink /proc/self/ns/net)" != "$5"
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" = 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            test ! -S /run/systemd/resolve/io.systemd.Resolve
+            test ! -S /run/dbus/system_bus_socket
+            test ! -S /var/run/nscd/socket
+            test ! -e /dev/snd
+            test "$#" = 15
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" "${@:6}" "$4/pixel-gate-schema-recovery-venv/bin/python" "$4/gate_schema_driver.py" execute
+          ' _ "$(id -u)" "$(id -g)" "$folder/home" "$RUNNER_TEMP" "$host_netns" "${meta[@]}"
+      - name: Preserve sanitized exact receipt only, including HOLD
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test -f "$RUNNER_TEMP/gate_schema_driver.py"
+          /usr/bin/python3 "$RUNNER_TEMP/gate_schema_driver.py" store
+      - name: Remove disposable private archive and metadata parser
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/pixel-gate-schema-recovery"
+          rm -rf -- "$RUNNER_TEMP/pixel-gate-schema-recovery-venv" "$RUNNER_TEMP/pixel-gate-schema-tools"
+          rm -f -- "$RUNNER_TEMP/gate_schema_driver.py"

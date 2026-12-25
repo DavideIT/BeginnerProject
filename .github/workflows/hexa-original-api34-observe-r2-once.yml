@@ -1,0 +1,192 @@
+# HEXA private review template. INERT until fresh approval, exact root lease and three parent placeholders are bound.
+name: Hexa R2 original-only native ARM64 API34 cold observation
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/hexa-original-api34-observe-r2-once.yml']
+permissions:
+  contents: read
+jobs:
+  hexa-original-api34-observe-r2-once:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == 'b216e364e8b4dbad98845be3a12ae7bf6f6ef81c' && github.event.head_commit.id == github.sha && github.event.after == github.sha && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once'
+    environment: android-lab
+    concurrency:
+      group: android-lab-block-original-exclusive
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Verify live one-shot lease and fetch pinned private source only
+        id: pins
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib,re
+          from datetime import datetime,timezone
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('READ_TOKEN','');assert token
+          root='https://api.github.com/repos/DavideIT/reskin';opener=http.build_opener(NoRedirect)
+          def req(path='',accept='application/vnd.github+json',limit=262144):
+              q=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with opener.open(q,timeout=60) as h:
+                  b=h.read(limit+1);assert len(b)<=limit;return b
+          d=json.loads(req());assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and not d['fork']
+          ledger_ref='/git/ref/heads/archive/android-runner-supervisor-20261225'
+          head=json.loads(req(ledger_ref))['object']['sha'];assert re.fullmatch('[a-f0-9]{40}',head)
+          ledger=json.loads(req('/contents/android-qa/replica-registry/android-runner-supervisor-20261225/RUNNER-LEASES.json?ref='+head,'application/vnd.github.raw+json'))
+          assert json.loads(req(ledger_ref))['object']['sha']==head
+          assert ledger['schema']=='android-runner-supervisor-ledger-v1' and ledger['owner']=='DOT_SUPERVISOR'
+          work_id='c9fbda126b43fdc61da1a878d35209b6b83aa317c75860b6be2d5343221cd6bb'
+          approval_id='Sentinel_7a4fd7d790588191a38da514186501da'
+          lease_id='HEXA-R2-20261225T181756Z-c9fbda126b43'
+          expiry='2026-12-25T20:17:56.087Z'
+          artifact_pins=json.loads('["0237fa1acb41f53ba3c4b5111d5ac805ad5c3f5e","04967c6ae4dd549ef174f0181715b45ba1825525","0c3dda9a2763302881cd9d6b35178e121b23d983","14b78b7ecc8a26e9092c048a30847d5137642d1c","3257d599a49d2c961a471ca9843f59d341a405884583fc087df4237b733bbd6d","33a021357968cc897575610eb9bb9b376db2e1ec","56ba1ce9de9c0161a8ad84c5ce1e59537eae2a3c","6166bb7ec47b547df604bf26619717321b373423","68ff5f4b52f7ff77295581db7ec6a297627c4a8118d3f52aead630eebb4c4ea1","71e18adf733f5e112d1f062dbe6b0c2eb439a4d7c773d083c42a703c66f56df1","8cc4be2fa3fece1248fd0cd77b81a5fe95becfc5f4f2ca77c417203fc43c435f","9844c06dadadfeac16c7a59ea8e678ae55da68d4e33d40de4e00b50528299b01","a7665b0b8ff25865e3b9d6f15d4d4df4cb0f4a64432240216d69f8de9e99633e","a7b5889e4a79fcf3b0976bef40d401f4240fb1eed891d9d91169da1111e11d78","b242b1d68dc4919f92dd8351771687781af1e3d3","b3481736a9bd103bb39623d24ad5e3eb1210c48e","b4a992d24dcbbf8d3f9055be15fc8c6d945d474de79c9f85f855eb6b5bb94bdb","b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59","c5917989eea9a96fa2b7bfe2de2e6bc5eea343ff477d44936c980c367b3af8d8","c6c60ee9699fe07cf3b73b321cd1077e0e9bb951","e7cb30c15c73f56f472ab45cd3fbecac14f0d9108ecd3af591f91568888b7ded","ec830557fb0300b6804ea2ef2943e51661dbbf06"]')
+          assert re.fullmatch('[a-f0-9]{64}',work_id) and re.fullmatch(r'Sentinel_[a-f0-9]{32}',approval_id) and re.fullmatch(r'HEXA-R2-[A-Za-z0-9-]{8,80}',lease_id)
+          assert isinstance(artifact_pins,list) and artifact_pins and len(set(artifact_pins))==len(artifact_pins) and all(re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}',v) for v in artifact_pins)
+          assert artifact_pins==json.loads('["0237fa1acb41f53ba3c4b5111d5ac805ad5c3f5e","04967c6ae4dd549ef174f0181715b45ba1825525","0c3dda9a2763302881cd9d6b35178e121b23d983","14b78b7ecc8a26e9092c048a30847d5137642d1c","3257d599a49d2c961a471ca9843f59d341a405884583fc087df4237b733bbd6d","33a021357968cc897575610eb9bb9b376db2e1ec","56ba1ce9de9c0161a8ad84c5ce1e59537eae2a3c","6166bb7ec47b547df604bf26619717321b373423","68ff5f4b52f7ff77295581db7ec6a297627c4a8118d3f52aead630eebb4c4ea1","71e18adf733f5e112d1f062dbe6b0c2eb439a4d7c773d083c42a703c66f56df1","8cc4be2fa3fece1248fd0cd77b81a5fe95becfc5f4f2ca77c417203fc43c435f","9844c06dadadfeac16c7a59ea8e678ae55da68d4e33d40de4e00b50528299b01","a7665b0b8ff25865e3b9d6f15d4d4df4cb0f4a64432240216d69f8de9e99633e","a7b5889e4a79fcf3b0976bef40d401f4240fb1eed891d9d91169da1111e11d78","b242b1d68dc4919f92dd8351771687781af1e3d3","b3481736a9bd103bb39623d24ad5e3eb1210c48e","b4a992d24dcbbf8d3f9055be15fc8c6d945d474de79c9f85f855eb6b5bb94bdb","b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59","c5917989eea9a96fa2b7bfe2de2e6bc5eea343ff477d44936c980c367b3af8d8","c6c60ee9699fe07cf3b73b321cd1077e0e9bb951","e7cb30c15c73f56f472ab45cd3fbecac14f0d9108ecd3af591f91568888b7ded","ec830557fb0300b6804ea2ef2943e51661dbbf06"]')
+          lease=ledger['leases'][work_id]
+          assert lease['work_id']==work_id and lease['lease_id']==lease_id and lease['user_approval_message_id']==approval_id and lease['owner']=='DOT_SUPERVISOR'
+          assert lease['state']=='DISPATCH_INTENT' and lease['allowed_attempts']==1 and lease['run_id'] is None
+          assert lease['expires_at']==expiry and datetime.now(timezone.utc)<datetime.fromisoformat(lease['expires_at'].replace('Z','+00:00'))
+          assert lease['descriptor']['purpose']=='hexa-original-native-api34-cold-observation-r2-one-shot' and lease['descriptor']['profile']=='ubuntu-24.04-arm-native-api34-redroid-arm64-v8a' and lease['descriptor']['target']=='jp.co.goodroid.hyper.hexaaway:4.3.0:71'
+          assert lease['descriptor']['artifact_pins']==artifact_pins
+          generic=ledger['leases']['af9b029e6797dba8544ed2d3b80354f33c06af0d31306d0a4c851d9933a34512']
+          assert generic['state']=='TERMINAL' and generic['run_id']==51787355432 and generic['events'][-1]['state']=='TERMINAL' and generic['events'][-1]['outcome']=='SYNTHETIC_API34_OWNED_NETNS_GUARD_PASS_NO_APPLICATION_OR_PNG_CREDIT'
+          prior_hexa=ledger['leases']['33b37b3ef877ebd9f4671f88152cf068ae72f26cc329058ece3a02d4808291c9']
+          assert prior_hexa['state']=='TERMINAL' and prior_hexa['run_id']==51825867453 and prior_hexa['events'][-1]['state']=='TERMINAL' and prior_hexa['events'][-1]['outcome']=='HOLD_DRIVER_RETURN_UNKNOWN_AFTER_NATIVE_ADMISSION' and prior_hexa['events'][-1]['receipt_commit']=='8deee757720c3f67b518b0e1a11652240c4f7437' and prior_hexa['events'][-1]['cleanup_verified'] is True and prior_hexa['events'][-1]['public_artifacts']==0 and prior_hexa['events'][-1]['install_command_attempted'] is None and prior_hexa['events'][-1]['original_launch_count'] is None
+          expected={'public_repository':'DavideIT/BeginnerProject','public_repository_id':59664237,'public_branch':'qa/android-abi-lab-20261220','workflow_path':'.github/workflows/hexa-original-api34-observe-r2-once.yml','commit_message':'Compare fresh current Android portfolio screenshot pairs once','public_parent_sha':'b216e364e8b4dbad98845be3a12ae7bf6f6ef81c','public_commit_sha':os.environ['GITHUB_SHA'],'allowed_attempts':1}
+          intent=lease['dispatch_intent'];assert isinstance(intent,dict) and all(intent.get(k)==v for k,v in expected.items())
+          assert os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220'
+          event=json.load(open(os.environ['GITHUB_EVENT_PATH']))
+          assert event['before']==expected['public_parent_sha'] and event['after']==expected['public_commit_sha'] and event['head_commit']['id']==expected['public_commit_sha'] and event['head_commit']['message']==expected['commit_message']
+          assert event['ref']==os.environ['GITHUB_REF'] and all(event[k] is False for k in ('created','deleted','forced'))
+          assert os.environ['RUNNER_ENVIRONMENT']=='github-hosted' and os.environ['RUNNER_ARCH']=='ARM64' and re.fullmatch(r'[0-9]{1,14}',os.environ['GITHUB_RUN_ID'])
+          print('HEXA_SUPERVISOR_DISPATCH_INTENT_VERIFIED')
+          pins=[
+            ('android-qa/replica-registry/generic-api34-redroid-boot-candidate-20261225/source/qa/api34-redroid-arm64-boot/validate.py','4fe6398b211173738a81d17babd2fc53adf27d10','f1710568a535797b87731c33c6557af6970b1d34','validate.py'),
+            ('android-qa/replica-registry/generic-api34-redroid-boot-candidate-20261225/source/qa/api34-redroid-arm64-boot/test_validate.py','4fe6398b211173738a81d17babd2fc53adf27d10','33202781ac0db9322a0712a30bb968f0fa63e578','test_validate.py'),
+            ('generic-api34-native-guest-guard-review/native_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','278bdb129bfe141ecf8de634d28f8ec45a1e6845','native_guard.py'),
+            ('generic-api34-native-guest-guard-review/admin_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','53ac943817c271fd48000b52d3ca7fc9b8563ad4','admin_guard.py'),
+            ('generic-api34-native-guest-guard-review/netns_admin.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','a8881723e3f9886129d12eee655dd90d2bee6e56','netns_admin.py'),
+            ('generic-api34-native-guest-guard-review/netns_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','cdc1834f6659b4b9b87c8f5ee99163d7b956d84c','netns_guard.py'),
+            ('generic-api34-native-guest-guard-review/test_netns_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','1cc37aaa6b1353997d916d3fa05684aebe42708e','test_netns_guard.py'),
+            ('r9-role-review/role_readback_fragment.sh','b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59','4adb27fefa4cef0b219871be147d0876d62675e0','role_readback_fragment.sh'),
+            ('r9-role-review/netns_readback.py','b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59','896a362ba4f724123055cd25ae0f592218557a82','netns_readback.py'),
+            ('hexa-java21-progress-source-review/native_sdk_qualifier.py','b3481736a9bd103bb39623d24ad5e3eb1210c48e','25b60057a1672a36fd0e0a5803804dbba3ebd90a','native_sdk_qualifier.py'),
+            ('hexa-original-r2-bound-source-review/native_host_owner.py','b242b1d68dc4919f92dd8351771687781af1e3d3','4572658b892935c86bba4065a755501e9e58d11b','native_host_owner.py'),
+            ('native-arm64-hexa-host-review/native_host_cleanup.py','04967c6ae4dd549ef174f0181715b45ba1825525','7a17e935edf53feaef634870b646e30f1561e730','native_host_cleanup.py'),
+            ('hexa-java21-progress-source-review/native_host_receipt.py','b3481736a9bd103bb39623d24ad5e3eb1210c48e','7540a5ac1726a1b8fe5d766dab1d04a3f105d5eb','native_host_receipt.py'),
+            ('native-arm64-hexa-host-review/test_native_sdk_qualifier.py','04967c6ae4dd549ef174f0181715b45ba1825525','eaefc1d38d049c6bc6d2455c67e156a34fd9caf7','test_native_sdk_qualifier.py'),
+            ('hexa-original-r2-bound-source-review/test_native_host_owner.py','b242b1d68dc4919f92dd8351771687781af1e3d3','34b428812e6ff2076c3eb658d1c214235289dcba','test_native_host_owner.py'),
+            ('native-arm64-hexa-host-review/test_native_host_cleanup.py','04967c6ae4dd549ef174f0181715b45ba1825525','338777840761a0b4ff9412d2e0b37b24cda4783d','test_native_host_cleanup.py'),
+            ('native-arm64-hexa-host-review/test_native_host_receipt.py','04967c6ae4dd549ef174f0181715b45ba1825525','f130069c32dfe01ba5e3f505384b271233b1370c','test_native_host_receipt.py'),
+            ('hexa-original-r2-bound-source-review/native_arm64_hexa_host.sh','b242b1d68dc4919f92dd8351771687781af1e3d3','1b632e2132db71899b9e2c305c60757300b8f004','native_arm64_hexa_host.sh'),
+            ('hexa-original-r2-bound-source-review/hexa_original_fetch.py','b242b1d68dc4919f92dd8351771687781af1e3d3','c55e32820f8c7cb3920f200ef56be7e26be12fa4','hexa_original_fetch.py'),
+            ('hexa-original-r2-bound-source-review/hexa_root_driver.py','b242b1d68dc4919f92dd8351771687781af1e3d3','011c17a13886317c3cbc2dc93e456ab067688c6b','hexa_root_driver.py'),
+            ('hexa-original-r2-bound-source-review/hexa_original_publish.py','b242b1d68dc4919f92dd8351771687781af1e3d3','1b2189a1266d1fbc776e3127d6ac17dad0927c4c','hexa_original_publish.py'),
+            ('hexa-java21-progress-source-review/test_hexa_joint_contract.py','b3481736a9bd103bb39623d24ad5e3eb1210c48e','138d82422eae2bd7fca33f158c3a592cb76195fe','test_hexa_joint_contract.py'),
+            ('hexa-original-r2-bound-source-review/test_hexa_root_driver.py','b242b1d68dc4919f92dd8351771687781af1e3d3','2bea09af0612fc8a0ed4eb84884b813c0d4adc0c','test_hexa_root_driver.py'),
+            ('hexa-java21-progress-source-review/test_host_cleanup_shell.py','b3481736a9bd103bb39623d24ad5e3eb1210c48e','08ac33f5754f009bd63e8b7174cad3f5407b4e81','test_host_cleanup_shell.py'),
+            ('strict-container-admission-typed-review/vita_container_failure.py','e28aecfd70fb39bd6bc18ee9cc95364d994c3e85','e34b17e0366d00ad6963a12be91a2a2160d87b95','vita_container_failure.py'),
+            ('strict-original-startup-offline-contract-review/startup_contract.py','e66fe33262b471e71fbad16629976912e6dd327e','5c7703658652f69150744b4f7d2f95b7897151ba','startup_contract_exact.py'),
+            ('android-qa/replica-registry/hexa-colony-original-startup-preflight-20261225/STARTUP-PLAN.json','14b78b7ecc8a26e9092c048a30847d5137642d1c','d1a5cfd202cd73672925717642e15aaec36e6691','STARTUP-PLAN.json'),
+            ('android-qa/replica-registry/hexa-colony-original-transport-offline-review-20261225/hexa_colony_corpus.py','0237fa1acb41f53ba3c4b5111d5ac805ad5c3f5e','3ef92c630d172358893f872c27ad3008aba7e172','hexa_colony_corpus.py'),
+            ('android-qa/replica-registry/sort-original-role-admin-offline-review-20261225/sort_corpus.py','fafe6ad62ad87ba87ac93090e7bc0680ae940fe8','eb17574d8d5e76f6bc81920bc3b3fb0c8ddff234','sort_corpus.py'),
+            ('android-qa/replica-registry/sort-original-role-admin-offline-review-20261225/sort_transport.py','fafe6ad62ad87ba87ac93090e7bc0680ae940fe8','10bbb15aa52c1cf44cf8fae5ee1a16002fb9a958','sort_transport.py'),
+            ('android-qa/replica-registry/sort-original-role-admin-offline-review-20261225/sort_role_admin.py','fafe6ad62ad87ba87ac93090e7bc0680ae940fe8','32b8e594e2cb0d8547b43376ef78ffaff1b5f122','sort_role_admin.py'),
+            ('android-qa/replica-registry/sort-original-role-admin-offline-review-20261225/sort_gateway.py','fafe6ad62ad87ba87ac93090e7bc0680ae940fe8','d7b3ae661a3d45e9e14ccdd47612c7a77ac829a7','sort_gateway.py'),
+            ('android-qa/replica-registry/generic-api34-redroid-boot-candidate-20261225/source/qa/api34-redroid-arm64-boot/validate.py','4fe6398b211173738a81d17babd2fc53adf27d10','f1710568a535797b87731c33c6557af6970b1d34','validate_exact.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/hexa_colony_role_admin.py','56ba1ce9de9c0161a8ad84c5ce1e59537eae2a3c','8127c402685046358124573296075efad03af4c4','hexa_colony_role_admin.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/hexa_colony_gateway.py','56ba1ce9de9c0161a8ad84c5ce1e59537eae2a3c','e881d20433c87e95c6ca5b897130342595e10012','hexa_colony_gateway.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/hexa_original_entry.py','0c3dda9a2763302881cd9d6b35178e121b23d983','01361202bab0c702f4faad4db62d97e5ff7dfc03','hexa_original_entry.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/verify_dependencies.py','56ba1ce9de9c0161a8ad84c5ce1e59537eae2a3c','dbb4ac572d0d1cf763b3495dba3ec0400f8f97e5','verify_dependencies.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/hexa_colony_transport.py','56ba1ce9de9c0161a8ad84c5ce1e59537eae2a3c','bc522c567c1d6be7c8b0ff28cf45475c700d10b1','hexa_colony_transport.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/test_hexa_colony_transport.py','56ba1ce9de9c0161a8ad84c5ce1e59537eae2a3c','083fadf6a1697be2e151da3f39e20c561435d027','test_hexa_colony_transport.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/test_hexa_colony_role.py','56ba1ce9de9c0161a8ad84c5ce1e59537eae2a3c','dc61a3c76cc984d134b2e430f16951b63427a9b2','test_hexa_colony_role.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/test_verification_order.py','56ba1ce9de9c0161a8ad84c5ce1e59537eae2a3c','cad62d81f0e0bffc4a897684b9bd8c7241931320','test_verification_order.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/DEPENDENCY-PINS.json','56ba1ce9de9c0161a8ad84c5ce1e59537eae2a3c','3d1b67d68619cd0f7942d53b71c54239f3b655f6','DEPENDENCY-PINS.json'),
+            ('android-originals/user-uploaded-20261224/jp.co.goodroid.hyper.hexaaway_4.3.0-71_owner-20261225.xapk/ARCHIVE-MANIFEST.json','6166bb7ec47b547df604bf26619717321b373423','eb7fb932fa562e12961e14fad97395246b9b86c1','hexa_archive_manifest.json'),
+            ('android-originals/user-uploaded-20261224/jp.co.goodroid.hyper.hexaaway_4.3.0-71_owner-20261225.xapk/READBACK.json','6166bb7ec47b547df604bf26619717321b373423','10f35008dc955683c4f655a220edbbb4854f174e','hexa_archive_readback.json'),
+            ('hexa-java21-progress-source-review/hexa_driver_progress.py','b3481736a9bd103bb39623d24ad5e3eb1210c48e','b7073f5b47ba3bb4ab15a4be29986fa698625e81','hexa_driver_progress.py'),
+            ('hexa-java21-progress-source-review/test_native_java21_qualifier.py','b3481736a9bd103bb39623d24ad5e3eb1210c48e','ae23e036dc6204dc54016da09a2a8fb23a98cd73','test_native_java21_qualifier.py'),
+            ('hexa-java21-progress-source-review/test_hexa_driver_progress.py','b3481736a9bd103bb39623d24ad5e3eb1210c48e','43ab9144cf5ffa1979425c4d90cceb021526265d','test_hexa_driver_progress.py'),
+            ('android-qa/replica-registry/hexa-colony-original-role-gateway-review-20261225/test_title_progress.py','0c3dda9a2763302881cd9d6b35178e121b23d983','1f111c0f04a4e411488802d2f48295ff6ac059da','test_title_progress.py'),
+          ]
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'hexa-original-source'
+          marker=p.parent/'hexa-original-lease-verified.json'
+          assert not p.exists() and not p.is_symlink() and not marker.exists() and not marker.is_symlink()
+          p.mkdir(mode=0o700)
+          for path,ref,sha,out in pins:
+              assert re.fullmatch(r'[a-zA-Z0-9_.-]+',out) and re.fullmatch(r'[a-f0-9]{40}',ref) and re.fullmatch(r'[a-f0-9]{40}',sha)
+              b=req('/contents/'+path+'?ref='+ref,'application/vnd.github.raw+json')
+              assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha and len(b)<250000
+              if out.endswith('.py'):compile(b,out,'exec')
+              with (p/out).open('xb') as f:f.write(b)
+          token=''
+          # Marker consumed by exact transport and store; no token or raw ledger.
+          with marker.open('x') as f:json.dump({'verified':True,'review_id':'9844c06dadadfeac16c7a59ea8e678ae55da68d4e33d40de4e00b50528299b01','work_id':work_id,'lease_id':lease['lease_id'],'public_parent_sha':expected['public_parent_sha'],'public_commit_sha':expected['public_commit_sha'],'workflow_path':expected['workflow_path'],'commit_message':expected['commit_message'],'run_id':int(os.environ['GITHUB_RUN_ID']),'expires_at':lease['expires_at'],'approval_message_id':approval_id,'artifact_pins':artifact_pins},f,sort_keys=True)
+          print('HEXA_PRIVATE_SOURCE_PINS_VERIFIED_NO_APK_FETCH')
+          PY
+      - name: Offline source checks without credentials or guest
+        id: offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -z "$(env | grep -E '^(APK_READ|READ_TOKEN|GITHUB_TOKEN|GH_TOKEN)=' || true)"
+          if ! /usr/bin/python3 -c 'import PIL'; then
+            sudo timeout 60 apt-get -qq update
+            sudo timeout 90 apt-get -qq install -y --no-install-recommends python3-pil
+          fi
+          /usr/bin/python3 -c 'import PIL'
+          bash -n "$RUNNER_TEMP/hexa-original-source/native_arm64_hexa_host.sh"
+          bash -n "$RUNNER_TEMP/hexa-original-source/role_readback_fragment.sh"
+          /usr/bin/python3 -I - <<'PY'
+          import os,pathlib,sys,unittest
+          assert not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN'))
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'hexa-original-source'
+          sys.path.insert(0,str(p))
+          names=['test_validate','test_netns_guard','test_hexa_colony_transport','test_hexa_colony_role','test_verification_order','test_title_progress','test_native_sdk_qualifier','test_native_java21_qualifier','test_native_host_owner','test_native_host_cleanup','test_native_host_receipt','test_hexa_joint_contract','test_hexa_root_driver','test_hexa_driver_progress']
+          r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromNames(names))
+          assert r.testsRun==89 and r.wasSuccessful()
+          PY
+          /usr/bin/python3 -I "$RUNNER_TEMP/hexa-original-source/test_host_cleanup_shell.py"
+          echo HEXA_OFFLINE_FIXTURES_PASS
+      - name: One protected Hexa original-only cold launch and read-only observations
+        id: actual
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/hexa-original-source/native_arm64_hexa_host.sh"
+      - name: Preserve verified private original-only observation result
+        id: store
+        if: always() && steps.pins.outcome == 'success' && steps.actual.outcome != 'skipped' && github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == 'b216e364e8b4dbad98845be3a12ae7bf6f6ef81c' && github.event.head_commit.id == github.sha && github.event.after == github.sha && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I "$RUNNER_TEMP/hexa-original-source/hexa_original_publish.py"
+      - name: Erase exact Hexa private scratch even on HOLD
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP" && test "$RUNNER_TEMP" = "$(realpath -e "$RUNNER_TEMP")"
+          for name in hexa-original-source hexa-original-result; do
+            p="$RUNNER_TEMP/$name"
+            if test -L "$p"; then rm -f -- "$p"; elif test -d "$p"; then rm -rf -- "$p"; fi
+            test ! -e "$p" && test ! -L "$p"
+          done
+          rm -f -- "$RUNNER_TEMP/hexa-original-lease-verified.json"
+          test ! -e "$RUNNER_TEMP/hexa-original-lease-verified.json"
+          test ! -e "$RUNNER_TEMP/hexa-original-api34-$GITHUB_RUN_ID" && test ! -L "$RUNNER_TEMP/hexa-original-api34-$GITHUB_RUN_ID"
+          echo HEXA_EXACT_PRIVATE_SOURCE_RESULT_SCRATCH_ERASED

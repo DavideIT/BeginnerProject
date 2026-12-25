@@ -1,0 +1,241 @@
+name: Native ARM64 Block single-launch metadata diagnostic
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/block-native-metadata-launch.yml]
+permissions:
+  contents: read
+concurrency:
+  group: block-native-metadata-launch
+  cancel-in-progress: false
+jobs:
+  original-arm:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose one native Block launch with process metadata only'
+    environment: android-lab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - name: Fetch immutable private code only (no original APK or references)
+        id: code
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 - <<'PY'
+          import hashlib, os, pathlib, urllib.request, urllib.error, sys, json
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a): return None
+          root='https://api.github.com/repositories/1478052763/contents/android-qa/'
+          pins=[('device/active-five/native-r3-admission-20261224/pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),('device/active-five/block-arm-retry/transport.py','50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35','8c30030b4dc47b5c202a68c1b61193ad28b718f9','transport.py'),('device/active-five/block-arm-retry/block_original_foreground_transition.py','50f2bf1a387fc13d7226f994f6e1ff204946d088','5f461c6b49428a5970630c92d2941fc1e5c571e0','block-original-settings.py')]
+          pins.append(('device/active-five/block-arm-retry/block_native_metadata_launch.py','961d1aa242d38fa699aec8f7f1113794db646111','cd48fa055e42970cd81313872217dac6512a3540','block-native-metadata.py'))
+          req=urllib.request.Request('https://api.github.com/repos/DavideIT/reskin',headers={'Authorization':'Bearer '+os.environ['READ_TOKEN'],'Accept':'application/vnd.github+json'})
+          with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as h:d=json.load(h)
+          assert d['id']==1478052763 and d['owner']['id']==19571992 and d['private'] is True and d['visibility']=='private' and d['full_name']=='DavideIT/reskin' and not d['fork']
+          for path,ref,digest,name in pins:
+              req=urllib.request.Request(root+path+'?ref='+ref,headers={'Authorization':'Bearer '+os.environ['READ_TOKEN'],'Accept':'application/vnd.github.raw+json'})
+              try:
+                  with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as r:b=r.read()
+              except Exception:sys.exit("PROBE_PRIVATE_CODE_FETCH")
+              if hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()!=digest:sys.exit("PROBE_PRIVATE_CODE_BLOB")
+              f=pathlib.Path(os.environ['RUNNER_TEMP'])/name
+              try:compile(b,str(f),'exec');f.write_bytes(b)
+              except Exception:sys.exit("PROBE_PRIVATE_CODE_VALIDATE")
+          print("DIAG_BLOCK_ORIGINAL_SCRIPT_PINS_VERIFIED")
+          PY
+      - name: Prepare ARM64 Android tools and isolated guest
+        id: boot
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3> >(tee "$RUNNER_TEMP/pixel-boot-stage.txt")
+          phase=TOOLS
+          trap 'echo "PROBE_$phase" >&3' ERR
+          exec >"$RUNNER_TEMP/pixel-private-boot.log" 2>&1
+          test "$(uname -m)" = aarch64
+          test ! -e /dev/snd
+          sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y adb python3-pil python3-numpy tesseract-ocr tesseract-ocr-eng aapt apksigner
+          img=redroid/redroid@sha256:81889852444606824d33eb0232fa5813bce3f0993afe871785120af0d7c991ad
+          docker pull "$img"
+          export ANDROID_SERIAL=127.0.0.1:16555
+          adb start-server
+          # Dedicated runner: default bridge is the known working Redroid path.
+          # Fail closed unless Docker's IPv4 forwarding and host-input gates can
+          # be verified before guest launch. No existing container is touched.
+          phase=NETWORK_GUARD
+          existing="$(docker ps -aq)"
+          test -z "$existing"
+          test "$(docker network inspect --format '{{.EnableIPv6}}' bridge)" = false
+          bridge="$(docker network inspect --format '{{index .Options "com.docker.network.bridge.name"}}' bridge)"
+          test "$bridge" = docker0
+          test -d /sys/class/net/docker0
+          sudo iptables -C FORWARD -j DOCKER-USER
+          sudo iptables -S FORWARD | grep '^-A' | head -n1 | grep -Fx -- '-A FORWARD -j DOCKER-USER'
+          if sudo iptables -S PIXELREF_FWD >/dev/null 2>&1 || sudo iptables -S PIXELREF_HOST >/dev/null 2>&1; then echo DIAG_NETWORK_CHAIN_COLLISION >&3; exit 1; fi
+          touch "$RUNNER_TEMP/pixel-firewall-owned"
+          # These chains return to the original policy only for replies to an
+          # inbound connection (ADB). All guest-originated new connections to
+          # Internet, LAN or host are dropped. No host network changes outside
+          # the isolated Docker bridge, restored only after guest removal.
+          sudo iptables -N PIXELREF_FWD
+          sudo iptables -A PIXELREF_FWD -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -A PIXELREF_FWD -j DROP
+          sudo iptables -I DOCKER-USER 1 -i docker0 -j PIXELREF_FWD
+          sudo iptables -N PIXELREF_HOST
+          sudo iptables -A PIXELREF_HOST -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -A PIXELREF_HOST -j DROP
+          sudo iptables -I INPUT 1 -i docker0 -j PIXELREF_HOST
+          # Verify placement and contents, not merely rule creation.
+          sudo iptables -S DOCKER-USER | grep '^-A' | head -n1 | grep -Fx -- '-A DOCKER-USER -i docker0 -j PIXELREF_FWD'
+          sudo iptables -S INPUT | grep '^-A' | head -n1 | grep -Fx -- '-A INPUT -i docker0 -j PIXELREF_HOST'
+          sudo iptables -C PIXELREF_FWD -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -C PIXELREF_FWD -j DROP
+          sudo iptables -C PIXELREF_HOST -m conntrack --ctstate ESTABLISHED -j RETURN
+          sudo iptables -C PIXELREF_HOST -j DROP
+          # IPv6 bridge network is disabled; block guest ingress/forward if
+          # IPv6 is supported on host anyway, including link-local host access.
+          sudo ip6tables -I FORWARD 1 -i docker0 -m comment --comment pixelref-owned -j DROP
+          sudo ip6tables -I INPUT 1 -i docker0 -m comment --comment pixelref-owned -j DROP
+          sudo ip6tables -C FORWARD -i docker0 -m comment --comment pixelref-owned -j DROP
+          sudo ip6tables -C INPUT -i docker0 -m comment --comment pixelref-owned -j DROP
+          echo DIAG_NETWORK_GUARD_VERIFIED >&3
+          phase=CONTAINER_RUN
+          # Explicitly set non-routable DNS endpoint, not host DNS. No public
+          # package retrieval occurs. Bridge firewall already in force.
+          if ! docker run -d --cgroupns=host --name pixel-original --privileged --dns 192.0.2.1 -p "$ANDROID_SERIAL:5555" "$img" androidboot.redroid_gpu_mode=guest androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 androidboot.use_memfd=true >"$RUNNER_TEMP/pixel-container-start.log" 2>&1; then
+            echo DIAG_DOCKER_RUN_FAILED >&3
+            # Public classification only. Never print raw runtime stderr.
+            if grep -qiE 'port is already allocated|address already in use|failed to bind' "$RUNNER_TEMP/pixel-container-start.log"; then echo DIAG_DOCKER_PORT_BIND >&3
+            elif grep -qiE 'iptables|network|bridge|endpoint' "$RUNNER_TEMP/pixel-container-start.log"; then echo DIAG_DOCKER_NETWORK_FAILURE >&3
+            elif grep -qiE 'permission|privilege|cgroup|binder' "$RUNNER_TEMP/pixel-container-start.log"; then echo DIAG_DOCKER_RUNTIME_PERMISSION >&3
+            else echo DIAG_DOCKER_START_OTHER >&3; fi
+            exit 1
+          fi
+          cid="$(docker inspect --format '{{.Id}}' pixel-original)"
+          test "${#cid}" = 64
+          grep -Fx "$cid" "$RUNNER_TEMP/pixel-container-start.log" >/dev/null
+          printf "%s\n" "$cid" >"$RUNNER_TEMP/pixel-container-owned"
+          echo DIAG_DOCKER_RUN_STARTED >&3
+          phase=CONTAINER_STATE
+          boot=0
+          adb_seen=0
+          for i in {1..45}; do
+            if ! docker inspect --format '{{.State.Running}}' pixel-original | grep -qx true; then
+              echo DIAG_CONTAINER_STOPPED >&3
+              code="$(docker inspect --format '{{.State.ExitCode}}' pixel-original 2>/dev/null || true)"
+              if [[ "$code" =~ ^[0-9]{1,3}$ ]]; then echo "DIAG_CONTAINER_EXIT_$code" >&3; fi
+              exit 1
+            fi
+            timeout 6 adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
+            if timeout 6 adb -s "$ANDROID_SERIAL" get-state | grep -qx device; then
+              if [ "$adb_seen" = 0 ]; then echo DIAG_ADB_CONNECTED >&3; adb_seen=1; fi
+              if timeout 6 adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1 && timeout 6 adb -s "$ANDROID_SERIAL" shell cmd package path android | grep -q '^package:'; then boot=1; break; fi
+            fi
+            sleep 2
+          done
+          if [ "$boot" != 1 ]; then
+            if [ "$adb_seen" = 0 ]; then echo DIAG_ADB_CONNECT_TIMEOUT >&3
+            else echo DIAG_ANDROID_BOOT_TIMEOUT >&3; fi
+            exit 1
+          fi
+          phase=ABI_SDK
+          test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi | grep -qw arm64-v8a
+          # No keyevent, settings, route removal, or app changes. Strengthen
+          # actual isolated guest egress, permitting only established local ADB replies.
+          phase=GUEST_DENY
+          test ! -e /dev/snd
+          test "$(docker inspect --format '{{.Id}}' pixel-original)" = "$cid"
+          docker exec "$cid" iptables -N BLOCKNATIVE_DIAG
+          docker exec "$cid" iptables -A BLOCKNATIVE_DIAG -o lo -j RETURN
+          docker exec "$cid" iptables -A BLOCKNATIVE_DIAG -p tcp -m tcp --sport 5555 -m conntrack --ctstate ESTABLISHED -j RETURN
+          docker exec "$cid" iptables -A BLOCKNATIVE_DIAG -j DROP
+          docker exec "$cid" iptables -I OUTPUT 1 -j BLOCKNATIVE_DIAG
+          docker exec "$cid" ip6tables -N BLOCKNATIVE_DIAG
+          docker exec "$cid" ip6tables -A BLOCKNATIVE_DIAG -o lo -j RETURN
+          docker exec "$cid" ip6tables -A BLOCKNATIVE_DIAG -j DROP
+          docker exec "$cid" ip6tables -I OUTPUT 1 -j BLOCKNATIVE_DIAG
+          phase=LIVE_OWNED_EGRESS
+          env -u APK_READ -u READ_TOKEN /usr/bin/python3 "$RUNNER_TEMP/block-native-metadata.py" selftest
+          env -u APK_READ -u READ_TOKEN /usr/bin/python3 "$RUNNER_TEMP/block-native-metadata.py" guard >"$RUNNER_TEMP/native-boot-proof.json"
+          echo DIAG_NATIVE_BOOT >&3
+      - name: Preserve boot classification before any archive fetch
+        id: boot-verified
+        if: always() && !cancelled() && steps.code.outcome == 'success'
+        env:
+          BOOT_OUTCOME: ${{ steps.boot.outcome }}
+        shell: bash
+        run: |
+          set -eu
+          /usr/bin/python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          t=Path(os.environ['RUNNER_TEMP']);p=t/'pixel-boot-stage.txt';proof=t/'native-boot-proof.json'
+          markers=[x for x in p.read_text().splitlines() if re.fullmatch(r'(?:DIAG|PROBE)_[A-Z0-9_]{1,60}',x)] if p.is_file() else []
+          d={'status':'BOOT_HOLD','boot_outcome':os.environ['BOOT_OUTCOME'],'markers':markers,'original_prefetched':False,'original_installed':False,'launch_attempts':0}
+          if proof.is_file():
+              d['proof']=json.loads(proof.read_text())
+              if d['boot_outcome']=='success' and 'DIAG_NATIVE_BOOT' in markers and d['proof']['owned_cid_verified'] is True and d['proof']['guest_new_nonloopback_denied'] is True:d['status']='BOOT_VERIFIED'
+          (t/'native-boot.json').write_text(json.dumps(d,sort_keys=True))
+          if d['status']!='BOOT_VERIFIED':raise SystemExit('PROBE_NATIVE_BOOT_HOLD')
+          PY
+      - name: Fetch exact archive only after same owned native boot and deny
+        if: steps.boot-verified.outcome == 'success'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/block-native-metadata.py" fetch
+      - name: Verify native exact install and one observed launch; metadata only
+        if: success()
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          env -u APK_READ -u READ_TOKEN /usr/bin/python3 "$RUNNER_TEMP/block-native-metadata.py" capture
+      - name: Shut down owned guest before private store
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          adb disconnect 127.0.0.1:16555 >/dev/null 2>&1 || true
+          if [ -f "$RUNNER_TEMP/pixel-container-owned" ]; then
+            cid="$(cat "$RUNNER_TEMP/pixel-container-owned")"
+            actual="$(docker inspect --format '{{.Id}}' pixel-original 2>/dev/null || true)"
+            test "$actual" = "$cid"
+            docker rm -f "$cid" >/dev/null
+          fi
+          # Never remove the guard while any owned guest remains.
+          owned="$(docker ps -a --filter name='^/pixel-original$' --format '{{.Names}}')"
+          test -z "$owned"
+          printf '{"owned_guest_absent":true}\n' >"$RUNNER_TEMP/native-cleanup.json"
+          if [ -f "$RUNNER_TEMP/pixel-firewall-owned" ]; then
+            sudo iptables -D DOCKER-USER -i docker0 -j PIXELREF_FWD 2>/dev/null || true
+            sudo iptables -D INPUT -i docker0 -j PIXELREF_HOST 2>/dev/null || true
+            sudo iptables -F PIXELREF_FWD 2>/dev/null || true
+            sudo iptables -X PIXELREF_FWD 2>/dev/null || true
+            sudo iptables -F PIXELREF_HOST 2>/dev/null || true
+            sudo iptables -X PIXELREF_HOST 2>/dev/null || true
+            sudo ip6tables -D FORWARD -i docker0 -m comment --comment pixelref-owned -j DROP 2>/dev/null || true
+            sudo ip6tables -D INPUT -i docker0 -m comment --comment pixelref-owned -j DROP 2>/dev/null || true
+          fi
+      - name: Store immutable private boot or metadata receipt
+        if: always() && !cancelled() && steps.code.outcome == 'success'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/block-native-metadata.py" store
+      - name: Purge private staging
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/block-original-route" "$RUNNER_TEMP/block-original-settings.py" "$RUNNER_TEMP/block-native-metadata.py" "$RUNNER_TEMP/transport.py" "$RUNNER_TEMP/pixel-shared-guard.py" "$RUNNER_TEMP/pixel-private-boot.log" "$RUNNER_TEMP/pixel-container-start.log" "$RUNNER_TEMP/pixel-boot-stage.txt" "$RUNNER_TEMP/pixel-firewall-owned" "$RUNNER_TEMP/pixel-container-owned" "$RUNNER_TEMP/native-boot-proof.json" "$RUNNER_TEMP/native-boot.json" "$RUNNER_TEMP/native-cleanup.json"

@@ -1,0 +1,116 @@
+name: Block Blast authentic gameplay HUD numeric geometry diagnostic
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/block-gameplay-hud-own-font.yml']
+permissions: {}
+concurrency:
+  group: block-gameplay-hud-own-font
+  cancel-in-progress: false
+jobs:
+  local-pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Measure Block Blast authentic gameplay HUD numeric geometry'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Fetch and compile only exact private diagnostic source
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir -m700 "$RUNNER_TEMP/block-gameplay-hud-tools"
+          cd "$RUNNER_TEMP/block-gameplay-hud-tools"
+          python3 -I - <<'PY'
+          import hashlib,json,os,urllib.request as h
+          from pathlib import Path
+          token=os.environ.pop("APK_READ","")
+          class NoneRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoneRedirect)
+          base="https://api.github.com/repos/DavideIT/reskin"
+          def get(path,raw=False):
+              q=h.Request(base+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with op.open(q,timeout=100) as r:return r.read()
+          try:
+              d=json.loads(get(""))
+              assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and d["fork"] is False
+              rows=[("e713b9776f070480f429c029129b38c658beed93","android-qa/block-independent-20261224/audit/gameplay-hud-own-font-20261225/measure.py","measure.py","48a19529418482b4648b353bc0a543717b37829e"),("50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35","android-qa/device/active-five/block-arm-retry/transport.py","transport.py","8c30030b4dc47b5c202a68c1b61193ad28b718f9")]
+              for ref,path,name,blob in rows:
+                  raw=get("/contents/"+path+"?ref="+ref,True)
+                  assert hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()==blob
+                  compile(raw,name,"exec");Path(name).write_bytes(raw)
+          except Exception:raise SystemExit("PROBE_BLOCK_HUD_BOOTSTRAP_HOLD")
+          print("PROBE_BLOCK_HUD_BOOTSTRAP_PASS")
+          PY
+      - name: Fetch exact own source, existing fixture and archived numeral reference only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-gameplay-hud-tools"
+          /usr/bin/python3 measure.py fetch "$RUNNER_TEMP/block-gameplay-hud-work"
+      - name: Prepare official pinned renderer on host, no originals
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/block-gameplay-hud-tools"
+          exec 3>&1
+          phase=APT
+          trap 'echo "PROBE_BLOCK_HUD_$phase" >&3' ERR
+          exec >private-tools.log 2>&1
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y xvfb xauth libgl1-mesa-dri libglx-mesa0 python3-pil python3-numpy tesseract-ocr tesseract-ocr-eng unzip
+          phase=ENGINE
+          curl --proto '=https' -fsSL --retry 3 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o engine.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip' | sha256sum -c
+          unzip -qo engine.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  godot' | sha256sum -c
+          chmod 700 godot
+          echo PROBE_BLOCK_HUD_ENGINE_PASS >&3
+      - name: Isolated exact current local render and physical numeric qualification only
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*|/var/run|/var/run/*) exit 1;; esac
+          test ! -e /dev/snd
+          host_net="$(readlink /proc/self/ns/net)"
+          host_mnt="$(readlink /proc/self/ns/mnt)"
+          tools="$RUNNER_TEMP/block-gameplay-hud-tools"
+          cat >"$tools/isolated.sh" <<'NS'
+          set -eu
+          test "$(readlink /proc/self/ns/net)" != "$4"
+          test "$(readlink /proc/self/ns/mnt)" != "$5"
+          mount -t tmpfs -o mode=1777,nosuid,nodev,size=128m tmpfs /tmp
+          mount -t tmpfs -o mode=0755,nosuid,nodev,size=32m tmpfs /run
+          /usr/sbin/ip link set lo up
+          test "$(/usr/sbin/ip -o link show | wc -l)" = 1
+          test -z "$(/usr/sbin/ip -4 route show table main)"
+          test -z "$(/usr/sbin/ip -6 route show table main)"
+          test ! -e /dev/snd
+          exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i PATH="/usr/sbin:/usr/bin:/sbin:/bin" LANG=C.UTF-8 RUNNER_TEMP="$3" HOST_NETNS="$4" HOST_MNTNS="$5" GITHUB_ACTIONS="$6" GITHUB_REPOSITORY="$7" GITHUB_ACTOR="$8" GITHUB_TRIGGERING_ACTOR="$9" GITHUB_REF="${10}" GITHUB_EVENT_NAME="${11}" GITHUB_RUN_ATTEMPT="${12}" RUNNER_ENVIRONMENT="${13}" /usr/bin/python3 "$3/block-gameplay-hud-tools/measure.py" measure "$3/block-gameplay-hud-work" "$3/block-gameplay-hud-tools/godot"
+          NS
+          bash -n "$tools/isolated.sh"
+          chmod 700 "$tools/isolated.sh"
+          env -u APK_READ -u READ_TOKEN -u CAPTURE_WRITE sudo unshare --net --mount --propagation private /bin/bash "$tools/isolated.sh" "$(id -u)" "$(id -g)" "$RUNNER_TEMP" "$host_net" "$host_mnt" "$GITHUB_ACTIONS" "$GITHUB_REPOSITORY" "$GITHUB_ACTOR" "$GITHUB_TRIGGERING_ACTOR" "$GITHUB_REF" "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ATTEMPT" "$RUNNER_ENVIRONMENT"
+      - name: Preserve exact own local raw states and held diagnostic privately
+        if: always()
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-gameplay-hud-tools"
+          /usr/bin/python3 measure.py store "$RUNNER_TEMP/block-gameplay-hud-work"
+      - name: Cleanup private scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/block-gameplay-hud-tools" "$RUNNER_TEMP/block-gameplay-hud-work"

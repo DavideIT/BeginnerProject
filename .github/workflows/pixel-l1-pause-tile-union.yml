@@ -1,0 +1,115 @@
+name: Pixel L1 accepted pause and tile exact disjoint local composition
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/pixel-l1-pause-tile-union.yml]
+permissions:
+  contents: read
+concurrency:
+  group: pixel-l1-pause-tile-union
+  cancel-in-progress: false
+jobs:
+  local-input:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Pixel L1 accepted pause and tile exact disjoint local union'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Fetch immutable private exact own source and candidate-only fixture harness
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 - <<'PY'
+          import hashlib, os, pathlib, urllib.request, urllib.error, sys
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a): return None
+          root='https://api.github.com/repositories/1478052763/contents/android-qa/'
+          pins=[
+            ('device/active-five/native-r3-admission-20261224/pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),
+            ('device/active-five/native-r3-admission-20261224/pixel_candidate_arm64.py','244fcd6dfcf996f37a0abdc1958cecea022176a3','fee24d58f9b8c3a83afe066808a948f773bcbb13','pixel-candidate.py'),
+            ('pixel/qa-l1-pause-tile-union-draft-20261225/pixel_pause_tile_union.py','1a6f25389a44338eae1a70bc31e06eb5468297a9','51fab194cb09795a983c7adf233a12fbaa520e6d','pixel-l1-pause-tile-union.py'),
+            ('pixel/qa-l1-pause-tile-union-draft-20261225/renderer.gd','1a6f25389a44338eae1a70bc31e06eb5468297a9','cb4fd2184e1c7cf87918b8447af373c1dcb34983','pixel-pause-tile-union-variant.gd')]
+          for path,ref,digest,name in pins:
+              label=name.upper().replace('-','_').replace('.','_')
+              try:
+                  req=urllib.request.Request(root+path+'?ref='+ref,headers={'Authorization':'Bearer '+os.environ['READ_TOKEN'],'Accept':'application/vnd.github.raw+json'})
+                  with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as r:b=r.read()
+              except urllib.error.HTTPError as e:sys.exit('PROBE_SCRIPT_'+label+'_HTTP_'+str(e.code))
+              except Exception:sys.exit('PROBE_SCRIPT_'+label+'_FETCH')
+              if hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()!=digest:sys.exit('PROBE_SCRIPT_'+label+'_BLOB_MISMATCH')
+              f=pathlib.Path(os.environ['RUNNER_TEMP'])/name
+              try:
+                  if name.endswith('.py'):compile(b,str(f),'exec')
+              except SyntaxError:sys.exit('PROBE_SCRIPT_'+label+'_SYNTAX')
+              try:f.write_bytes(b)
+              except OSError:sys.exit('PROBE_SCRIPT_'+label+'_WRITE')
+              print('DIAG_SCRIPT_'+label+'_PIN_VERIFIED')
+          PY
+          /usr/bin/python3 "$RUNNER_TEMP/pixel-l1-pause-tile-union.py" fetch
+      - name: Ensure local X11 display, XTEST mouse, screen capture, OCR and image tools
+        shell: bash
+        run: |
+          set -eu
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null || ! command -v xdotool >/dev/null || ! command -v import >/dev/null || ! command -v tesseract >/dev/null || ! /usr/bin/python3 -c 'import PIL,numpy' 2>/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng python3-pil python3-numpy
+          fi
+          for p in xvfb-run xauth xdotool import tesseract; do command -v "$p" >/dev/null; done
+          /usr/bin/python3 -c 'import PIL,numpy'
+          echo DIAG_R7_RESERVE_LOCAL_TOOLS_READY
+      - name: Prepare official pinned Godot engine before isolated run
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/pixel-l1-pause-tile-union"
+          mkdir -m700 engine
+          curl --proto '=https' -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
+          unzip -qo engine.zip -d engine
+          chmod 700 engine/Godot_v4.8-stable_linux.x86_64
+          rm engine.zip
+      - name: Two isolated deterministic same-engine own candidates; exact disjoint component pixel union
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          folder="$RUNNER_TEMP/pixel-l1-pause-tile-union"
+          ns="pixel-pause-tile-union-${GITHUB_RUN_ID}"
+          sudo ip netns add "$ns"
+          trap 'sudo ip netns pids "$ns" | xargs -r sudo kill -TERM || true; sudo ip netns del "$ns" || true' EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          host="$(readlink /proc/self/ns/net)"
+          mkdir -m700 "$folder/home"
+          if ! sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
+            set -eu
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3/home" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" GITHUB_ACTIONS=true GITHUB_REPOSITORY=DavideIT/BeginnerProject GITHUB_ACTOR=DavideIT GITHUB_TRIGGERING_ACTOR=DavideIT GITHUB_REF=refs/heads/qa/android-abi-lab-20261220 GITHUB_EVENT_NAME=push GITHUB_RUN_ATTEMPT=1 /usr/bin/python3 "$4/pixel-l1-pause-tile-union.py" execute
+          ' _ "$(id -u)" "$(id -g)" "$folder" "$RUNNER_TEMP" "$host" >"$folder/private-execute.log" 2>&1; then
+            echo PROBE_PIXEL_PAUSE_TILE_UNION_HOLD
+            exit 1
+          fi
+          echo DIAG_PIXEL_PAUSE_TILE_UNION_LOCAL_PASS_NOT_GOLD
+      - name: Permanently archive own fixture raw screenshots, state receipts, side-by-side and diff
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test -f "$RUNNER_TEMP/pixel-l1-pause-tile-union.py"
+          /usr/bin/python3 "$RUNNER_TEMP/pixel-l1-pause-tile-union.py" store
+      - name: Purge private candidate-only local test workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/pixel-l1-pause-tile-union" "$RUNNER_TEMP/pixel-pause-tile-union-variant.gd" "$RUNNER_TEMP/pixel-l1-pause-tile-union.py" "$RUNNER_TEMP/pixel-candidate.py" "$RUNNER_TEMP/pixel-shared-guard.py"

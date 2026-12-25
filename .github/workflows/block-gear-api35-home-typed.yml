@@ -1,0 +1,186 @@
+name: Block exact owned ARM64 API35 typed Home context only
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/block-gear-api35-home-typed.yml']
+permissions: {}
+concurrency:
+  group: block-gear-api35-home-typed
+  cancel-in-progress: false
+jobs:
+  own-home-typed:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose Block exact owned API35 direct no-tap Home roles'
+    environment: android-lab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Fetch exact own diagnostic scripts and verify current direct OS platform proof only
+        id: bootstrap
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir -m700 "$RUNNER_TEMP/block-direct-tools"
+          cd "$RUNNER_TEMP/block-direct-tools"
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,json,os,urllib.request as h
+          from pathlib import Path
+          token=os.environ.pop("APK_READ","")
+          class NoneRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoneRedirect)
+          base="https://api.github.com/repos/DavideIT/reskin"
+          def get(path,raw=False):
+              q=h.Request(base+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with op.open(q,timeout=100) as r:return r.read()
+          try:
+              d=json.loads(get(""))
+              assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and d["fork"] is False
+              prior=get("/contents/proof.json?ref=74c8a68183959868c0cadffa410757ae55909be8",True)
+              assert hashlib.sha1(("blob "+str(len(prior))+"\0").encode()+prior).hexdigest()=="cca5640d5ffd9ff93e2065d5487894466e1c0db2"
+              p=json.loads(prior)
+              assert p["status"]=="ARM64_API35_NETWORK_NONE_DIRECT_OS_CAPACITY_VERIFIED" and p["owned_container_removed"] is True and p["guest"]["properties"]["ro.build.version.sdk"]=="35" and p["guest"]["surfaceflinger_elf_machine"]==183 and p["guest_network_before"]==p["network_after"] and p["input_apks_read"]==p["application_inputs"]==0
+              held=get("/contents/receipt.json?ref=de6897cd49b7f0b80245292c9a42853cf911a319",True)
+              runtime=get("/contents/supervisor-native-runtime.json?ref=de6897cd49b7f0b80245292c9a42853cf911a319",True)
+              assert hashlib.sha1(("blob "+str(len(held))+"\0").encode()+held).hexdigest()=="f8e142a72b6e3bdffa3fd8896dd0814e3678b0c4" and hashlib.sha1(("blob "+str(len(runtime))+"\0").encode()+runtime).hexdigest()=="8c5447a6d49b573e413f21a98eaa32dab2b82b4e"
+              old=json.loads(held);n=json.loads(runtime)
+              assert old["status"]=="HOLD" and old["failure"]=="HOME_STATE_HOLD" and old["candidate_installed"] is True and old["candidate_launched"] is True and old["inputs"]==old["states"]==[] and n["stage"]["status"]=="PASS" and n["elf_machine"]==183
+              rows=[("f65fe8a21dd675d30896339e0424da28ef268f30","android-qa/block-independent-20261224/audit/gear-api35-direct-candidate-20261225/boot_owned.py","boot_owned.py","5b965f6cf2cabe509d57bb43e1c9a60618184fa0"),("f65fe8a21dd675d30896339e0424da28ef268f30","android-qa/block-independent-20261224/audit/gear-api35-direct-candidate-20261225/arm64_witness.py","arm64_witness.py","b43b436b809876983e80ee429b80cd674e214d6a"),("eef0d38d3d18d04885a11cea2d9cf99fca37648e","android-qa/block-independent-20261224/audit/gear-api35-home-typed-20261225/direct_home_typed.py","direct_home_typed.py","1cc1e011be3822d76cf6c231323546f1b0031be1"),("eef0d38d3d18d04885a11cea2d9cf99fca37648e","android-qa/block-independent-20261224/audit/gear-api35-home-typed-20261225/test_direct_home_typed.py","test_direct_home_typed.py","70313b17dd7bf63284dbf4deccb753326e669d49"),("defeb7a1a4f8a9a628d5fda28f9b877d633cbf4b","android-qa/block-independent-20261224/native-internal-apk/block_snapshot_guard.py","guard.py","ac9afb3da3d64adb73e569b359bdf83594215164")]
+              for ref,path,name,blob in rows:
+                  raw=get("/contents/"+path+"?ref="+ref,True)
+                  assert hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()==blob
+                  compile(raw,name,"exec");Path(name).write_bytes(raw)
+          except Exception:raise SystemExit("PROBE_BLOCK_ARM_DIRECT_BOOTSTRAP_HOLD")
+          print("PROBE_BLOCK_ARM_DIRECT_BOOTSTRAP_PASS")
+          PY
+      - name: Prepare standard ARM host own image classification tools only (no ADB)
+        id: tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/block-direct-tools"
+          exec 3>&1
+          phase=APT
+          trap 'echo "PROBE_BLOCK_ARM_DIRECT_$phase" >&3' ERR
+          exec >private-tools.log 2>&1
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends python3-pil python3-numpy tesseract-ocr tesseract-ocr-eng
+          phase=TEST
+          /usr/bin/python3 -m py_compile *.py
+          /usr/bin/python3 -m unittest test_direct_home_typed
+          /usr/bin/python3 arm64_witness.py
+          echo PROBE_BLOCK_ARM_DIRECT_TOOLS_READY >&3
+      - name: Boot exact network-none native guest and check actual normal shell UID2000 before archive
+        id: boot
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-direct-tools"
+          if /usr/bin/python3 direct_home_typed.py boot >private-boot.log 2>&1; then
+            echo PROBE_BLOCK_ARM_DIRECT_SHELL_PREFETCH_READY
+          else
+            grep -E '^PROBE_BLOCK_ARM_DIRECT_[A-Z0-9_]{1,120}$' private-boot.log | tail -1 || true
+            exit 1
+          fi
+      - name: Fetch only exact own signed ARM64 archive after normal shell and egress qualification
+        id: fetch
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-direct-tools"
+          /usr/bin/python3 -S direct_home_typed.py fetch
+      - name: Normal shell install and passive exact own Home context roles only (no taps)
+        id: observe
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-direct-tools"
+          if /usr/bin/python3 direct_home_typed.py observe >private-observe.log 2>&1; then
+            echo PROBE_BLOCK_ARM_DIRECT_HOME_DIAGNOSTIC_PASS
+          else
+            grep -E '^PROBE_BLOCK_ARM_DIRECT_[A-Z0-9_]{1,120}$' private-observe.log | tail -1 || true
+            exit 1
+          fi
+      - name: Exact owned container and anonymous volume cleanup, no ADB
+        id: cleanup
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-direct-tools"
+          test -f direct_home_typed.py
+          /usr/bin/python3 -S direct_home_typed.py cleanup
+      - name: Preserve only owned actual candidate evidence and bounded negative receipts privately
+        id: persist
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-direct-tools"
+          /usr/bin/python3 direct_home_typed.py store
+      - name: Independently preserve bounded negative stage journal on primary store failure
+        if: always() && steps.persist.outcome != 'success'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+          BOOTSTRAP_STATUS: ${{ steps.bootstrap.outcome }}
+          TOOLS_STATUS: ${{ steps.tools.outcome }}
+          BOOT_STATUS: ${{ steps.boot.outcome }}
+          FETCH_STATUS: ${{ steps.fetch.outcome }}
+          OBSERVE_STATUS: ${{ steps.observe.outcome }}
+          CLEANUP_STATUS: ${{ steps.cleanup.outcome }}
+          STORE_STATUS: ${{ steps.persist.outcome }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,base64,json,re,os,urllib.request as h,urllib.error as e
+          token=os.environ.pop("WRITE_TOKEN","")
+          class NoneRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoneRedirect);base="https://api.github.com/repos/DavideIT/reskin"
+          def ask(path,obj=None):
+              req=h.Request(base+path,data=json.dumps(obj).encode() if obj is not None else None,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with op.open(req,timeout=100) as r:return json.load(r)
+          try:
+              assert token and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REPOSITORY")=="DavideIT/BeginnerProject" and os.environ.get("GITHUB_ACTOR")==os.environ.get("GITHUB_TRIGGERING_ACTOR")=="DavideIT" and os.environ.get("GITHUB_REF")=="refs/heads/qa/android-abi-lab-20261220" and os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted"
+              run=os.environ["GITHUB_RUN_ID"];assert re.fullmatch(r"[0-9]+",run)
+              d=ask("");assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and d["fork"] is False
+              stages={}
+              for k in ("BOOTSTRAP","TOOLS","BOOT","FETCH","OBSERVE","CLEANUP","STORE"):
+                  v=os.environ.get(k+"_STATUS","")
+                  stages[k]=v if v in ("success","failure","cancelled","skipped") else "unknown"
+              prior=None
+              try:
+                  q=ask("/git/ref/heads/qa/block-gear-api35-home-typed-"+run+"-1")
+                  v=q["object"]["sha"];assert re.fullmatch(r"[0-9a-f]{40}",v);prior=v
+              except e.HTTPError as ex:
+                  if ex.code!=404:raise
+              rec={"schema":"block-arm-direct-independent-stage-journal-v1","status":"HOLD_PRIMARY_STORE_OUTCOME","workflow":os.environ["GITHUB_SHA"],"run_id":run,"driver_ref":"eef0d38d3d18d04885a11cea2d9cf99fca37648e","driver_blob":"1cc1e011be3822d76cf6c231323546f1b0031be1","stages":stages,"primary_ref_if_exists":prior,"primary_artifacts_verified_by_journal":False,"original_launch":False,"strict_original_ssim":None,"gold_credit":0}
+              raw=json.dumps(rec,indent=2,sort_keys=True).encode()
+              v=ask("/git/blobs",{"encoding":"base64","content":base64.b64encode(raw).decode()})["sha"]
+              assert v==hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()
+              tree=ask("/git/trees",{"tree":[{"path":"journal.json","mode":"100644","type":"blob","sha":v}]})["sha"]
+              c=ask("/git/commits",{"message":"[skip ci] Independent Block ARM direct candidate stage HOLD journal","tree":tree,"parents":[]})["sha"]
+              ref="heads/qa/block-gear-api35-home-typed-stage-hold-"+run+"-1"
+              ask("/git/refs",{"ref":"refs/"+ref,"sha":c});assert ask("/git/ref/"+ref)["object"]["sha"]==c
+              read=ask("/git/blobs/"+v);assert read["encoding"]=="base64" and base64.b64decode(read["content"])==raw
+              print("PROBE_BLOCK_ARM_DIRECT_INDEPENDENT_HOLD_STORED",flush=True)
+          except Exception:raise SystemExit("PROBE_BLOCK_ARM_DIRECT_INDEPENDENT_HOLD_FAILED")
+          PY
+      - name: Purge private scratch (owned cleanup previously attempted)
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/block-direct-tools" "$RUNNER_TEMP/block-gear-api35-direct-candidate"

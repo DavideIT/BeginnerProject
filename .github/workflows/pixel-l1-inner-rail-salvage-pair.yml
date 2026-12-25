@@ -1,0 +1,160 @@
+name: Pixel L1 narrow inner rail top and right salvage
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/pixel-l1-inner-rail-salvage-pair.yml]
+permissions:
+  contents: read
+concurrency:
+  group: pixel-l1-inner-rail-salvage-pair
+  cancel-in-progress: false
+jobs:
+  local-input:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Pixel L1 inner top right rail only exact salvage'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Fetch immutable private exact own source and candidate-only fixture harness
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, urllib.request, urllib.error, sys
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a): return None
+          expected={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_ACTOR':'DavideIT','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','GITHUB_EVENT_NAME':'push','GITHUB_RUN_ATTEMPT':'1','RUNNER_ENVIRONMENT':'github-hosted'}
+          if any(os.environ.get(k)!=v for k,v in expected.items()) or not re.fullmatch('[0-9]+',os.environ.get('GITHUB_RUN_ID','')) or not re.fullmatch('[a-f0-9]{40}',os.environ.get('GITHUB_SHA','')):sys.exit('PROBE_RAIL_HOST_IDENTITY')
+          root='https://api.github.com/repositories/1478052763'
+          token=os.environ.get('READ_TOKEN','')
+          if not token:sys.exit('PROBE_RAIL_PRIVATE_TOKEN')
+          opener=urllib.request.build_opener(NoRedirect)
+          try:
+              with opener.open(urllib.request.Request(root,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'}),timeout=60) as r:repo=json.load(r)
+          except Exception:sys.exit('PROBE_RAIL_PRIVATE_REPO_READ')
+          if not (repo.get('id')==1478052763 and repo.get('owner',{}).get('id')==19571992 and repo.get('full_name')=='DavideIT/reskin' and repo.get('private') is True and repo.get('visibility')=='private' and repo.get('fork') is False):sys.exit('PROBE_RAIL_PRIVATE_REPO_IDENTITY')
+          print('DIAG_RAIL_PRIVATE_REPO_VERIFIED')
+          root+='/contents/android-qa/'
+          pins=[
+            ('device/active-five/native-r3-admission-20261224/pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),
+            ('device/active-five/native-r3-admission-20261224/pixel_candidate_arm64.py','244fcd6dfcf996f37a0abdc1958cecea022176a3','fee24d58f9b8c3a83afe066808a948f773bcbb13','pixel-candidate.py'),
+            ('pixel/qa-l1-inner-rail-salvage-draft-20261225/pixel_inner_rail_pair.py','9942bceaea184eb313c7b46766063673f4d8f373','348bbb5b4000709ba7e533426c17d09034947692','pixel-l1-inner-rail-salvage-pair.py'),
+            ('pixel/qa-l1-inner-rail-salvage-draft-20261225/renderer.gd','9942bceaea184eb313c7b46766063673f4d8f373','9d0f33d2a9dbd856b0521658b361acc9e90a19bc','pixel-inner-rail-variant.gd')]
+          for path,ref,digest,name in pins:
+              label=name.upper().replace('-','_').replace('.','_')
+              try:
+                  req=urllib.request.Request(root+path+'?ref='+ref,headers={'Authorization':'Bearer '+os.environ['READ_TOKEN'],'Accept':'application/vnd.github.raw+json'})
+                  with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as r:b=r.read()
+              except urllib.error.HTTPError as e:sys.exit('PROBE_SCRIPT_'+label+'_HTTP_'+str(e.code))
+              except Exception:sys.exit('PROBE_SCRIPT_'+label+'_FETCH')
+              if hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()!=digest:sys.exit('PROBE_SCRIPT_'+label+'_BLOB_MISMATCH')
+              f=pathlib.Path(os.environ['RUNNER_TEMP'])/name
+              try:
+                  if name.endswith('.py'):compile(b,str(f),'exec')
+              except SyntaxError:sys.exit('PROBE_SCRIPT_'+label+'_SYNTAX')
+              try:f.write_bytes(b)
+              except OSError:sys.exit('PROBE_SCRIPT_'+label+'_WRITE')
+              print('DIAG_SCRIPT_'+label+'_PIN_VERIFIED')
+          PY
+          /usr/bin/python3 "$RUNNER_TEMP/pixel-l1-inner-rail-salvage-pair.py" fetch
+      - name: Ensure local X11 display, XTEST mouse, screen capture, OCR and image tools
+        shell: bash
+        run: |
+          set -eu
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null || ! command -v xdotool >/dev/null || ! command -v import >/dev/null || ! command -v tesseract >/dev/null || ! /usr/bin/python3 -c 'import PIL,numpy' 2>/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y xvfb xauth xdotool imagemagick tesseract-ocr tesseract-ocr-eng python3-pil python3-numpy
+          fi
+          for p in xvfb-run xauth xdotool import tesseract; do command -v "$p" >/dev/null; done
+          /usr/bin/python3 -c 'import PIL,numpy'
+          echo DIAG_R7_RESERVE_LOCAL_TOOLS_READY
+      - name: Prepare official pinned Godot engine before isolated run
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/pixel-l1-inner-rail-salvage-pair"
+          mkdir -m700 engine
+          curl --proto '=https' -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
+          unzip -qo engine.zip -d engine
+          chmod 700 engine/Godot_v4.8-stable_linux.x86_64
+          rm engine.zip
+      - name: Two isolated deterministic same-engine own candidates; inner top and right rail materials only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          folder="$RUNNER_TEMP/pixel-l1-inner-rail-salvage-pair"
+          test "$GITHUB_ACTIONS" = true
+          test "$GITHUB_REPOSITORY/$GITHUB_ACTOR/$GITHUB_TRIGGERING_ACTOR" = "DavideIT/BeginnerProject/DavideIT/DavideIT"
+          test "$GITHUB_REF/$GITHUB_EVENT_NAME/$GITHUB_RUN_ATTEMPT/$RUNNER_ENVIRONMENT" = "refs/heads/qa/android-abi-lab-20261220/push/1/github-hosted"
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          echo DIAG_RAIL_HOST_ACTUAL_IDENTITY_VERIFIED
+          host="$(readlink /proc/self/ns/net)"
+          mkdir -m700 "$folder/home"
+          # One foreground owned, unnamed net+mount+PID namespace. The PID
+          # namespace init's exit kills only its own descendants; no host PID
+          # enumeration or reused-PID signaling and no ignored cleanup.
+          if ! timeout --signal=TERM --kill-after=10s 1800s sudo unshare --net --mount --pid --fork --kill-child=SIGKILL --mount-proc --propagation private bash -c '
+            set -eu
+            test "$(readlink /proc/self/ns/net)" != "$5"
+            test "$$" = 1
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" = 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3/home" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" GITHUB_ACTIONS="$6" GITHUB_REPOSITORY="$7" GITHUB_ACTOR="$8" GITHUB_TRIGGERING_ACTOR="$9" GITHUB_REF="${10}" GITHUB_EVENT_NAME="${11}" GITHUB_RUN_ATTEMPT="${12}" RUNNER_ENVIRONMENT="${13}" GITHUB_RUN_ID="${14}" GITHUB_SHA="${15}" /usr/bin/python3 "$4/pixel-l1-inner-rail-salvage-pair.py" execute
+          ' _ "$(id -u)" "$(id -g)" "$folder" "$RUNNER_TEMP" "$host" "$GITHUB_ACTIONS" "$GITHUB_REPOSITORY" "$GITHUB_ACTOR" "$GITHUB_TRIGGERING_ACTOR" "$GITHUB_REF" "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ATTEMPT" "$RUNNER_ENVIRONMENT" "$GITHUB_RUN_ID" "$GITHUB_SHA" >"$folder/private-execute.log" 2>&1; then
+            echo PROBE_PIXEL_INNER_RAIL_PAIR_HOLD
+            exit 1
+          fi
+          echo DIAG_PIXEL_INNER_RAIL_PAIR_LOCAL_PASS_NOT_GOLD
+      - name: Permanently archive own fixture raw screenshots, state receipts, side-by-side and diff
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          # Independent bounded sanitized stage receipt in Actions log even if
+          # the private store fails; actual PNGs/logs never exposed.
+          /usr/bin/python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'])/'pixel-l1-inner-rail-salvage-pair'/'report.json'
+          stage='REPORT_MISSING';status='HOLD'
+          if p.is_file() and not p.is_symlink() and p.stat().st_size<=1000000:
+              try:
+                  d=json.loads(p.read_bytes())
+                  s=d.get('stage','REPORT_UNKNOWN');q=d.get('status','HOLD')
+                  if isinstance(s,str) and re.fullmatch('[A-Z0-9_]{1,60}',s):stage=s
+                  if isinstance(q,str) and re.fullmatch('[A-Z0-9_]{1,80}',q):status=q
+              except Exception:stage='REPORT_UNREADABLE'
+          print('DIAG_RAIL_STORE_PRE_STAGE_'+stage+'_'+status,flush=True)
+          PY
+          test -f "$RUNNER_TEMP/pixel-l1-inner-rail-salvage-pair.py" || { echo PROBE_RAIL_STORE_DRIVER_MISSING; exit 1; }
+          # A HOLD return remains a failed job even if immutable receipt stored.
+          if /usr/bin/python3 "$RUNNER_TEMP/pixel-l1-inner-rail-salvage-pair.py" store >"$RUNNER_TEMP/pixel-inner-rail-store.log" 2>&1; then
+            grep -Fxq DIAG_PIXEL_INNER_RAIL_PRIVATE_STORED "$RUNNER_TEMP/pixel-inner-rail-store.log"
+            echo DIAG_RAIL_PRIVATE_STORE_VERIFIED
+          else
+            if grep -Fxq DIAG_PIXEL_INNER_RAIL_PRIVATE_STORED "$RUNNER_TEMP/pixel-inner-rail-store.log"; then
+              echo PROBE_RAIL_PRIVATE_STORED_HOLD
+            else
+              echo PROBE_RAIL_PRIVATE_STORE_FAILED
+            fi
+            exit 1
+          fi
+      - name: Purge private candidate-only local test workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/pixel-l1-inner-rail-salvage-pair" "$RUNNER_TEMP/pixel-inner-rail-variant.gd" "$RUNNER_TEMP/pixel-l1-inner-rail-salvage-pair.py" "$RUNNER_TEMP/pixel-candidate.py" "$RUNNER_TEMP/pixel-shared-guard.py" "$RUNNER_TEMP/pixel-inner-rail-store.log"

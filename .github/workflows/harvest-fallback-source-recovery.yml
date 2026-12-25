@@ -1,0 +1,119 @@
+# Private inactive template: exact original archive static data proof only, no execution.
+name: Harvest exact authored fallback fixture digest-only recovery
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/harvest-fallback-source-recovery.yml']
+permissions: {}
+concurrency:
+  group: harvest-fallback-source-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Recover Harvest exact authored fallback fixture static digest only'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Fetch exact private script, historical schema pins and authorized archive
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h
+          from pathlib import Path
+          expected={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_ACTOR':'DavideIT','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','GITHUB_EVENT_NAME':'push','GITHUB_RUN_ATTEMPT':'1','RUNNER_ENVIRONMENT':'github-hosted'}
+          def need(ok,reason):
+              if not ok:sys.exit('PROBE_HARVEST_BOOTSTRAP_'+reason)
+          need(all(os.environ.get(k)==v for k,v in expected.items()) and re.fullmatch('[0-9]+',os.environ.get('GITHUB_RUN_ID','')) and re.fullmatch('[a-f0-9]{40}',os.environ.get('GITHUB_SHA','')),'HOST_IDENTITY')
+          token=os.environ.get('APK_READ','');need(bool(token),'TOKEN')
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=h.build_opener(NoRedirect)
+          api='https://api.github.com/repos/DavideIT/reskin'
+          def pull(path,raw=False):
+              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+              with opener.open(h.Request(api+path,headers=headers),timeout=120) as r:return r.read()
+          try:
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'PRIVATE_REPO_IDENTITY')
+              b=pull('/contents/android-qa/harvest/qa/fallback-source-recovery-draft-20261225/recover_source_fixture.py?ref=a2bf157d1387692b26184aa4e5661f640cb77172',True)
+              need(hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='ceb5b9479ddaa9dc78ee8708895acacc80d7faf2','DRIVER_BLOB')
+              compile(b,'recover_source_fixture.py','exec')
+              Path('recover_source_fixture.py').write_bytes(b)
+          except Exception:sys.exit('PROBE_HARVEST_BOOTSTRAP_PRIVATE_FETCH')
+          print('DIAG_HARVEST_BOOTSTRAP_PIN_VERIFIED')
+          PY
+          /usr/bin/python3 "$RUNNER_TEMP/recover_source_fixture.py" fetch
+      - name: Offline isolated ordinary-format source fixture reconstruction (no app)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          test "$GITHUB_ACTIONS" = true
+          test "$GITHUB_REPOSITORY/$GITHUB_ACTOR/$GITHUB_TRIGGERING_ACTOR" = "DavideIT/BeginnerProject/DavideIT/DavideIT"
+          test "$GITHUB_REF/$GITHUB_EVENT_NAME/$GITHUB_RUN_ATTEMPT/$RUNNER_ENVIRONMENT" = "refs/heads/qa/android-abi-lab-20261220/push/1/github-hosted"
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          folder="$RUNNER_TEMP/harvest-fallback-source-recovery"
+          host="$(readlink /proc/self/ns/net)"
+          mkdir -m700 "$folder/home"
+          if ! timeout --signal=TERM --kill-after=10s 600s sudo unshare --net --mount --pid --fork --kill-child=SIGKILL --mount-proc --propagation private bash -c '
+            set -eu
+            test "$(readlink /proc/self/ns/net)" != "$5"
+            test "$$" = 1
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" = 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3/home" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" GITHUB_ACTIONS="$6" GITHUB_REPOSITORY="$7" GITHUB_ACTOR="$8" GITHUB_TRIGGERING_ACTOR="$9" GITHUB_REF="${10}" GITHUB_EVENT_NAME="${11}" GITHUB_RUN_ATTEMPT="${12}" RUNNER_ENVIRONMENT="${13}" GITHUB_RUN_ID="${14}" GITHUB_SHA="${15}" /usr/bin/python3 "$4/recover_source_fixture.py" decode
+          ' _ "$(id -u)" "$(id -g)" "$folder" "$RUNNER_TEMP" "$host" "$GITHUB_ACTIONS" "$GITHUB_REPOSITORY" "$GITHUB_ACTOR" "$GITHUB_TRIGGERING_ACTOR" "$GITHUB_REF" "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ATTEMPT" "$RUNNER_ENVIRONMENT" "$GITHUB_RUN_ID" "$GITHUB_SHA" >"$folder/private-decode.log" 2>&1; then
+            echo PROBE_HARVEST_PRIVATE_DECODE_HOLD
+            exit 1
+          fi
+          echo DIAG_HARVEST_SOURCE_FIXTURE_HASH_PASS_NOT_RUNTIME
+      - name: Store only sanitized proof or HOLD, never raw archive or decoded inputs
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'])/'harvest-fallback-source-recovery'/'proof.json'
+          stage='REPORT_MISSING';status='HOLD'
+          if p.is_file() and not p.is_symlink() and p.stat().st_size<=32768:
+              try:
+                  d=json.loads(p.read_bytes())
+                  s=d.get('stage','REPORT_UNKNOWN');q=d.get('status','HOLD')
+                  if isinstance(s,str) and re.fullmatch('[A-Z0-9_]{1,60}',s):stage=s
+                  if isinstance(q,str) and re.fullmatch('[A-Z0-9_]{1,80}',q):status=q
+              except Exception:stage='REPORT_UNREADABLE'
+          print('DIAG_HARVEST_STORE_PRE_STAGE_'+stage+'_'+status,flush=True)
+          PY
+          test -f "$RUNNER_TEMP/recover_source_fixture.py" || { echo PROBE_HARVEST_STORE_DRIVER_MISSING; exit 1; }
+          if /usr/bin/python3 "$RUNNER_TEMP/recover_source_fixture.py" store >"$RUNNER_TEMP/harvest-source-store.log" 2>&1; then
+            grep -Fxq DIAG_HARVEST_PRIVATE_PROOF_STORED "$RUNNER_TEMP/harvest-source-store.log"
+            echo DIAG_HARVEST_PRIVATE_STORE_VERIFIED
+          else
+            if grep -Fxq DIAG_HARVEST_PRIVATE_PROOF_STORED "$RUNNER_TEMP/harvest-source-store.log"; then
+              echo PROBE_HARVEST_PRIVATE_STORED_HOLD
+            else
+              echo PROBE_HARVEST_PRIVATE_STORE_FAILED
+            fi
+            exit 1
+          fi
+      - name: Delete all disposable source and raw derived data
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/harvest-fallback-source-recovery" "$RUNNER_TEMP/recover_source_fixture.py" "$RUNNER_TEMP/harvest-source-store.log"

@@ -1,0 +1,99 @@
+# Private inert workflow template; exact selected split range and official methodSpecs bound predicate only.
+name: Pixel exact split methodSpecs registration predicate
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/pixel-methodspec-split-proof.yml']
+permissions: {}
+concurrency:
+  group: pixel-methodspec-split-proof
+  cancel-in-progress: false
+jobs:
+  verify-source:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Pixel exact ARM64 split methodSpecs registration predicate only'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch exact private script and only selected split-bound archive parts
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          try:
+              expected={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_ACTOR':'DavideIT','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','GITHUB_EVENT_NAME':'push','GITHUB_RUN_ATTEMPT':'1','RUNNER_ENVIRONMENT':'github-hosted'}
+              if not all(os.environ.get(k)==v for k,v in expected.items()) or not re.fullmatch('[0-9]+',os.environ.get('GITHUB_RUN_ID','')) or not re.fullmatch('[a-f0-9]{40}',os.environ.get('GITHUB_SHA','')):raise RuntimeError('HOST_IDENTITY')
+              token=os.environ.get('READ_TOKEN','')
+              if not token:raise RuntimeError('TOKEN')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with h.build_opener(NoRedirect).open(h.Request(api+path,headers=headers),timeout=120) as r:return r.read()
+              d=json.loads(pull(''))
+              if not (d['id']==1478052763 and d['owner']['id']==19571992 and d['private'] is True and d['visibility']=='private' and d['full_name']=='DavideIT/reskin' and d['fork'] is False):raise RuntimeError('PRIVATE_REPO')
+              raw=pull('/contents/android-qa/pixel/qa/source-r58-methodspec-split-proof-draft-20261225/methodspec_split_driver.py?ref=e8e34283501f2cb4f34accd376d8fffe43b94b46',True)
+              if hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()!='9b1968823b29454729da57c18981dd3c0e41c314':raise RuntimeError('SCRIPT_BLOB')
+              compile(raw,'methodspec_split_driver.py','exec')
+              Path('methodspec_split_driver.py').write_bytes(raw)
+              print('DIAG_METHODSPEC_BOOTSTRAP',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_METHODSPEC_BOOTSTRAP_'+reason,flush=True);sys.exit(1)
+          PY
+          /usr/bin/python3 "$RUNNER_TEMP/methodspec_split_driver.py" fetch
+      - name: Inspect only exact ARM64 ELF registration count in owned offline namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/pixel-methodspec-split-proof"
+          test -f "$folder/split.apk"
+          test -x /usr/bin/python3
+          mkdir -m 700 "$folder/home"
+          host_netns="$(readlink /proc/self/ns/net)"
+          test "$(readlink -f /var/run)" = /run
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          meta=("GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_ACTOR=$GITHUB_ACTOR" "GITHUB_TRIGGERING_ACTOR=$GITHUB_TRIGGERING_ACTOR" "GITHUB_REF=$GITHUB_REF" "GITHUB_EVENT_NAME=$GITHUB_EVENT_NAME" "GITHUB_RUN_ATTEMPT=$GITHUB_RUN_ATTEMPT" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "GITHUB_RUN_ID=$GITHUB_RUN_ID" "GITHUB_SHA=$GITHUB_SHA")
+          test "${#meta[@]}" = 10
+          timeout --signal=TERM --kill-after=10s 600s sudo unshare --net --mount --pid --fork --kill-child=SIGKILL --mount-proc --propagation private bash -c '
+            set -eu
+            test "$$" = 1
+            test "$(readlink /proc/self/ns/net)" != "$5"
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" = 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            test ! -S /run/systemd/resolve/io.systemd.Resolve
+            test ! -S /run/dbus/system_bus_socket
+            test ! -S /var/run/nscd/socket
+            test ! -e /dev/snd
+            test "$#" = 15
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" "${@:6}" /usr/bin/python3 "$4/methodspec_split_driver.py" execute
+          ' _ "$(id -u)" "$(id -g)" "$folder/home" "$RUNNER_TEMP" "$host_netns" "${meta[@]}"
+      - name: Preserve sanitized exact receipt only, including HOLD
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test -f "$RUNNER_TEMP/methodspec_split_driver.py"
+          /usr/bin/python3 "$RUNNER_TEMP/methodspec_split_driver.py" store
+      - name: Remove disposable split range bytes
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/pixel-methodspec-split-proof"
+          rm -f -- "$RUNNER_TEMP/methodspec_split_driver.py"

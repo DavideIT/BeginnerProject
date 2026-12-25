@@ -1,0 +1,254 @@
+# Private inactive: exact owner supplied non-media source route/real Godot scene entry, no original execution, no Android/GOLD.
+name: Rotate Rings bounded silent x86 static candidate R13
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/rings-source-android-r13.yml']
+permissions: {}
+concurrency:
+  group: rings-source-android-r13-local
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Rotate Rings bounded silent x86 source QA static R13 exact typed texture readback'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RINGS_ROUTE_PIN: 1510f4b97f190a6b2171c1cd73c9848df90aef43
+      RINGS_ROUTE_BLOB: 0de4eb8655b931163870bf444944955edaf3c473
+    steps:
+      - name: Fetch and compile immutable private route driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >rings-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_RINGS_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|BOOTSTRAP_STRUCTURE_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' rings-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_RINGS_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import ast,hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_RINGS_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['RINGS_ROUTE_PIN']
+              blob=os.environ['RINGS_ROUTE_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/replica-queue/rings-source-android-r13-draft-20261225/rings_source_android_r13.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('rings_source_android_r13.py').write_bytes(script)
+              journal=Path('rings-bootstrap-stage.json')
+              evidence={'driver_pin':pin,'driver_blob':blob,'status':'HOLD','stage':'bootstrap_driver_structure'}
+              journal.write_text(json.dumps(evidence,sort_keys=True))
+              try:
+                  tree=ast.parse(script,filename='rings_source_android_r13.py')
+                  defs=[n.name for n in tree.body if isinstance(n,ast.FunctionDef)]
+                  main=[n for n in tree.body if isinstance(n,ast.If) and isinstance(n.test,ast.Compare) and isinstance(n.test.left,ast.Name) and n.test.left.id=='__name__']
+                  need(all(defs.count(n)==1 for n in ('fetch','execute','store')) and len(main)==1 and tree.body[-1] is main[0],'UNIQUE_DRIVER_ENTRY_STRUCTURE')
+                  compile(script,'rings_source_android_r13.py','exec')
+              except SyntaxError as exc:
+                  evidence.update(failure='PYTHON_SYNTAX',line=exc.lineno,column=exc.offset)
+                  journal.write_text(json.dumps(evidence,sort_keys=True));raise
+              evidence.update(status='PASS',stage='bootstrap_driver_compiled')
+              journal.write_text(json.dumps(evidence,sort_keys=True))
+              print('DIAG_RINGS_BOOTSTRAP_PIN_OK',flush=True)
+              print('DIAG_RINGS_BOOTSTRAP_STRUCTURE_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_RINGS_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile rings_source_android_r13.py
+          echo DIAG_RINGS_COMPILE_OK
+          safe_fetch_markers
+      - name: Prepare pinned standard-format parser tools before offline source execution
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/rings-android-r13-venv"
+          "$RUNNER_TEMP/rings-android-r13-venv/bin/python" -m pip --disable-pip-version-check install --only-binary=:all: Brotli==1.1.0 UnityPy==1.25.0 archspec==0.2.9 astc-encoder-py==0.1.12 attrs==26.1.0 etcpak==0.9.15 fmod_toolkit==0.1.3 fsspec==2026.9.0 lz4==4.4.5 pillow==13.0.0 pip==24.0 pyfmodex==0.7.2 texture2ddecoder==1.0.6 >/dev/null
+          "$RUNNER_TEMP/rings-android-r13-venv/bin/python" -m pip check >/dev/null
+      - name: Prepare official pinned Godot engine before isolated run
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir -m700 -p "$RUNNER_TEMP/rings-source-android-r13"
+          cd "$RUNNER_TEMP/rings-source-android-r13"
+          curl --proto '=https' -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
+          unzip -qo engine.zip
+          chmod 700 Godot_v4.8-stable_linux.x86_64
+          rm engine.zip
+      - name: Prepare local software GPU tools before private data fetch
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y xvfb xauth libgl1-mesa-dri
+          fi
+          command -v xvfb-run >/dev/null
+          command -v xauth >/dev/null
+      - name: Prepare exact standard Android export templates and SDK before private source fetch
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test -d "$ANDROID_HOME/build-tools/37.0.0"
+          test -x "${JAVA_HOME_17_X64:-$JAVA_HOME}/bin/keytool"
+          cd "$RUNNER_TEMP/rings-source-android-r13"
+          templates="$RUNNER_TEMP/rings-source-android-r13/export-tools/godot/export_templates/4.8.stable"
+          mkdir -m700 -p "$templates"
+          curl --proto '=https' -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz -o templates.zip
+          echo "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  templates.zip" | sha256sum -c
+          unzip -jo templates.zip templates/android_debug.apk templates/android_release.apk templates/version.txt -d "$templates" >/dev/null
+          rm templates.zip
+          test -s "$templates/android_debug.apk"
+          test -s "$templates/android_release.apk"
+      - name: Fetch exact pinned private source and owner-provided archive only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/rings_source_android_r13.py" fetch
+      - name: One isolated exact R9 proof, bounded real own QA local route and silent x86 static export
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          folder="$RUNNER_TEMP/rings-source-android-r13"
+          ns="rings-source-android-r13-${GITHUB_RUN_ID}"
+          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
+          sudo ip netns add "$ns"
+          inode="$(sudo stat -Lc '%i' "/run/netns/$ns")"
+          [[ "$inode" =~ ^[0-9]+$ ]]
+          cleanup_owned_empty_namespace() {
+            local rc=$? current pids
+            trap - EXIT
+            set +e
+            current="$(sudo stat -Lc '%i' "/run/netns/$ns")"
+            if [ "$current" != "$inode" ]; then echo PROBE_NAMESPACE_OWNERSHIP_MISMATCH; exit 1; fi
+            for j in {1..10}; do
+              pids="$(sudo ip netns pids "$ns")" || exit 1
+              [ -z "$pids" ] && break
+              sleep 1
+            done
+            if [ -n "$pids" ]; then echo PROBE_NAMESPACE_NONEMPTY_NO_SIGNAL; exit 1; fi
+            current="$(sudo stat -Lc '%i' "/run/netns/$ns")"
+            if [ "$current" != "$inode" ]; then echo PROBE_NAMESPACE_OWNERSHIP_MISMATCH; exit 1; fi
+            sudo ip netns del "$ns" || exit 1
+            if sudo test -e "/run/netns/$ns"; then exit 1; fi
+            exit "$rc"
+          }
+          trap cleanup_owned_empty_namespace EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          host="$(readlink /proc/self/ns/net)"
+          mkdir -m700 "$folder/home"
+          if ! sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
+            set -eu
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3/home" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" GITHUB_ACTIONS=true GITHUB_REPOSITORY=DavideIT/BeginnerProject GITHUB_ACTOR=DavideIT GITHUB_TRIGGERING_ACTOR=DavideIT GITHUB_REF=refs/heads/qa/android-abi-lab-20261220 GITHUB_EVENT_NAME=push GITHUB_RUN_ATTEMPT=1 RUNNER_ENVIRONMENT=github-hosted GITHUB_RUN_ID="$6" GITHUB_SHA="$7" ANDROID_HOME="$8" JAVA_HOME="$9" "$4/rings-android-r13-venv/bin/python" "$4/rings_source_android_r13.py" execute
+          ' _ "$(id -u)" "$(id -g)" "$folder" "$RUNNER_TEMP" "$host" "$GITHUB_RUN_ID" "$GITHUB_SHA" "$ANDROID_HOME" "${JAVA_HOME_17_X64:-$JAVA_HOME}" >"$folder/private-execute.log" 2>&1; then
+            echo PROBE_RINGS_SOURCE_ANDROID_R13_HOLD
+            exit 1
+          fi
+          echo DIAG_RINGS_SOURCE_ANDROID_R13_PASS_NOT_GOLD
+      - name: Preserve exact private signed candidate chunks or held negative
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if ! /usr/bin/python3 - "$RUNNER_TEMP/rings-bootstrap-stage.json" "$RUNNER_TEMP/rings_source_android_r13.py" <<'PY'
+          import json,sys
+          from pathlib import Path
+          j,p=map(Path,sys.argv[1:])
+          try:
+              need=json.loads(j.read_text())["status"]=="PASS" and p.is_file()
+              if not need: raise ValueError("bootstrap_not_admitted")
+              compile(p.read_bytes(),p.name,"exec")
+          except Exception:sys.exit(1)
+          PY
+          then
+            /usr/bin/python3 - <<'PY'
+          import base64,hashlib,json,os,re,urllib.request as h
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          j=root/"rings-bootstrap-stage.json"
+          evidence=json.loads(j.read_text()) if j.is_file() else {"status":"HOLD","stage":"bootstrap_driver_unavailable"}
+          evidence.update(status="HOLD",run_id=os.environ["GITHUB_RUN_ID"],run_attempt=os.environ["GITHUB_RUN_ATTEMPT"],source_fetch_started=False,android_installs=0,android_launches=0,gold_credit=0)
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=h.build_opener(NoRedirect)
+          api="https://api.github.com/repos/DavideIT/reskin"
+          token=os.environ["CAPTURE_WRITE"]
+          def call(path,body=None):
+              req=h.Request(api+path,data=None if body is None else json.dumps(body).encode(),headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          d=call("")
+          assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and d["fork"] is False
+          raw=json.dumps(evidence,sort_keys=True,indent=2).encode()
+          blob=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
+          assert call("/git/blobs",{"content":base64.b64encode(raw).decode(),"encoding":"base64"})["sha"]==blob
+          tr=call("/git/trees",{"tree":[{"path":"receipt.json","mode":"100644","type":"blob","sha":blob}]})
+          c=call("/git/commits",{"message":"[skip ci] Rings R13 bootstrap held negative","tree":tr["sha"],"parents":[]})
+          run=os.environ["GITHUB_RUN_ID"]
+          assert re.fullmatch(r"\d+",run) and os.environ["GITHUB_RUN_ATTEMPT"]=="1"
+          ref="heads/qa/rings-source-android-r13-"+run+"-1"
+          call("/git/refs",{"ref":"refs/"+ref,"sha":c["sha"]})
+          assert call("/git/ref/"+ref)["object"]["sha"]==c["sha"]
+          assert base64.b64decode(call("/git/blobs/"+blob)["content"])==raw
+          print("PRIVATE_RINGS_STATIC_BOOTSTRAP_HOLD "+c["sha"])
+          PY
+            exit 1
+          fi
+          /usr/bin/python3 "$RUNNER_TEMP/rings_source_android_r13.py" store
+      - name: Remove disposable private source workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/rings-source-android-r13" "$RUNNER_TEMP/rings-android-r13-venv"
+          rm -f "$RUNNER_TEMP/rings_source_android_r13.py" "$RUNNER_TEMP/rings-private-fetch.log" "$RUNNER_TEMP/rings-bootstrap-stage.json"

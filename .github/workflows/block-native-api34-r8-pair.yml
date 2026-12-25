@@ -1,0 +1,151 @@
+# R8 private review template; root substitutes exactly three parent placeholders.
+name: Block original and current Godot native ARM64 API34 same-boot phase pair R8
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/block-native-api34-r8-pair.yml']
+permissions:
+  contents: read
+jobs:
+  block-native-api34-r8-pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == 'fa57057c71b145c2c8449c4dd67a6dd0b2051aef' && github.event.head_commit.id == github.sha && github.event.after == github.sha && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once'
+    environment: android-lab
+    concurrency:
+      group: android-lab-block-original-exclusive
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Verify live one-shot lease and fetch pinned private source only
+        id: pins
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib,re
+          from datetime import datetime,timezone
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('READ_TOKEN','');assert token
+          root='https://api.github.com/repos/DavideIT/reskin';opener=http.build_opener(NoRedirect)
+          def req(path='',accept='application/vnd.github+json',limit=262144):
+              q=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with opener.open(q,timeout=60) as h:
+                  b=h.read(limit+1);assert len(b)<=limit;return b
+          d=json.loads(req());assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and not d['fork']
+          ledger_ref='/git/ref/heads/archive/android-runner-supervisor-20261225'
+          head=json.loads(req(ledger_ref))['object']['sha'];assert re.fullmatch('[a-f0-9]{40}',head)
+          ledger=json.loads(req('/contents/android-qa/replica-registry/android-runner-supervisor-20261225/RUNNER-LEASES.json?ref='+head,'application/vnd.github.raw+json'))
+          assert json.loads(req(ledger_ref))['object']['sha']==head
+          assert ledger['schema']=='android-runner-supervisor-ledger-v1' and ledger['owner']=='DOT_SUPERVISOR'
+          work_id='de16073c09dad25af321212b1826ca53c5e6d62aa85bb3604808b44d74bbb504'
+          lease=ledger['leases'][work_id]
+          assert lease['work_id']==work_id and lease['lease_id']=='R8-20261225-120100Z-de16073c09da' and lease['owner']=='DOT_SUPERVISOR'
+          assert lease['state']=='DISPATCH_INTENT' and lease['allowed_attempts']==1 and lease['run_id'] is None
+          assert lease['expires_at']=='2026-12-25T14:01:00Z' and datetime.now(timezone.utc)<datetime.fromisoformat(lease['expires_at'].replace('Z','+00:00'))
+          assert lease['descriptor']['purpose']=='original-godot-native-api34-same-boot-phase-pair-r8-one-shot' and lease['descriptor']['profile']=='ubuntu-24.04-arm-native-api34-redroid-arm64-v8a' and lease['descriptor']['target']=='com.block.juggle:11.2.2:11220'
+          assert lease['descriptor']['artifact_pins']==['0b4503cea7f23a982e51d352e48beb966cfad812bc415507244d447abfa34a46','4fe6398b211173738a81d17babd2fc53adf27d10','6797f0ed6b7d1db0d351cc9b94d5b88e30ca490e6b2ea8cab971ff35d9fd422d','a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c','a54fbabf283e1af0c5dccd7f4a204308e0e389ca']
+          r7=ledger['leases']['65468528c07e52e20e7703643842d4e803818bb567118ea31062df58a0c0f9f0']
+          assert r7['state']=='TERMINAL' and r7['run_id']==51779989094 and r7['events'][-1]['state']=='TERMINAL' and r7['events'][-1]['receipt_commit']=='4a1e7de6965a776a0c178a7383a4beaf3a5a5567'
+          generic=ledger['leases']['04cd5bcd819c660da896905ba0e41d35f08c8d9e0009b862fbf88ea948169570']
+          assert generic['state']=='TERMINAL' and generic['run_id']==51779813753 and generic['events'][-1]['state']=='TERMINAL' and generic['events'][-1]['outcome']=='SYNTHETIC_API34_NATIVE_BOOT_CAPABILITY_PASS_NO_APPLICATION_CREDIT'
+          expected={'public_repository':'DavideIT/BeginnerProject','public_repository_id':59664237,'public_branch':'qa/android-abi-lab-20261220','workflow_path':'.github/workflows/block-native-api34-r8-pair.yml','commit_message':'Compare fresh current Android portfolio screenshot pairs once','public_parent_sha':'fa57057c71b145c2c8449c4dd67a6dd0b2051aef','public_commit_sha':os.environ['GITHUB_SHA'],'allowed_attempts':1}
+          intent=lease['dispatch_intent'];assert isinstance(intent,dict) and all(intent.get(k)==v for k,v in expected.items())
+          assert os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220'
+          event=json.load(open(os.environ['GITHUB_EVENT_PATH']))
+          assert event['before']==expected['public_parent_sha'] and event['after']==expected['public_commit_sha'] and event['head_commit']['id']==expected['public_commit_sha'] and event['head_commit']['message']==expected['commit_message']
+          assert event['ref']==os.environ['GITHUB_REF'] and all(event[k] is False for k in ('created','deleted','forced'))
+          assert os.environ['RUNNER_ENVIRONMENT']=='github-hosted' and os.environ['RUNNER_ARCH']=='ARM64' and re.fullmatch(r'[0-9]{1,14}',os.environ['GITHUB_RUN_ID'])
+          print('R8_SUPERVISOR_DISPATCH_INTENT_VERIFIED')
+          pins=[
+            ('android-qa/replica-registry/generic-api34-redroid-boot-candidate-20261225/source/qa/api34-redroid-arm64-boot/validate.py','4fe6398b211173738a81d17babd2fc53adf27d10','f1710568a535797b87731c33c6557af6970b1d34','validate.py'),
+            ('android-qa/replica-registry/generic-api34-redroid-boot-candidate-20261225/source/qa/api34-redroid-arm64-boot/test_validate.py','4fe6398b211173738a81d17babd2fc53adf27d10','33202781ac0db9322a0712a30bb968f0fa63e578','test_validate.py'),
+            ('r8-review/block_r8_pair.py','8e56fdf570df3ba2623b15dc6c4fe0fc1b161d2e','b364d2ec1066b383bb780357b8a5f4ee89e79c3b','block_r8_pair.py'),
+            ('r8-review/test_block_r8_pair.py','8e56fdf570df3ba2623b15dc6c4fe0fc1b161d2e','0710abcd109013904a8d20550ce94d92a16fdbc1','test_block_r8_pair.py'),
+            ('r8-transport/r8_run.sh','5a2d12afff4a8c92ffad073f312019f3aa6dd380','abfcc47e62ef500b9a66e603a7364869b57ae7d4','r8_run.sh'),
+            ('r8-transport/r8_fetch.py','5a2d12afff4a8c92ffad073f312019f3aa6dd380','a406be2a1a291219a3cdb0acfc8dc1433b5d4bdd','r8_fetch.py'),
+            ('r8-transport/r8_transport.py','5a2d12afff4a8c92ffad073f312019f3aa6dd380','a4db427e0a2ec1ee6a74dca1a80d6afeb7deec91','r8_transport.py'),
+            ('r8-transport/r8_pair_entry.py','5a2d12afff4a8c92ffad073f312019f3aa6dd380','659418b68e39b07854f6fd464d8cc46cd3271487','r8_pair_entry.py'),
+            ('r8-transport/r8_publish.py','5a2d12afff4a8c92ffad073f312019f3aa6dd380','a0ee74d1da929654c9909103997fadf655d7b755','r8_publish.py'),
+            ('r8-transport/test_r8_transport_publisher.py','5a2d12afff4a8c92ffad073f312019f3aa6dd380','09ed2414e1e29b693601cd30e0af17a211d6bfdf','test_r8_transport_publisher.py'),
+          ]
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'r8-source'
+          marker=p.parent/'r8-lease-verified.json'
+          assert not p.exists() and not p.is_symlink() and not marker.exists() and not marker.is_symlink()
+          p.mkdir(mode=0o700)
+          for path,ref,sha,out in pins:
+              assert re.fullmatch(r'[a-zA-Z0-9_.-]+',out) and re.fullmatch(r'[a-f0-9]{40}',ref) and re.fullmatch(r'[a-f0-9]{40}',sha)
+              b=req('/contents/'+path+'?ref='+ref,'application/vnd.github.raw+json')
+              assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha and len(b)<250000
+              if out.endswith('.py'):compile(b,out,'exec')
+              with (p/out).open('xb') as f:f.write(b)
+          token=''
+          # Marker consumed by exact transport and store; no token or raw ledger.
+          with marker.open('x') as f:json.dump({'verified':True,'work_id':work_id,'lease_id':lease['lease_id'],'public_parent_sha':expected['public_parent_sha'],'public_commit_sha':expected['public_commit_sha'],'workflow_path':expected['workflow_path'],'commit_message':expected['commit_message'],'run_id':int(os.environ['GITHUB_RUN_ID']),'expires_at':lease['expires_at']},f,sort_keys=True)
+          print('R8_PRIVATE_SOURCE_PINS_VERIFIED_NO_APK_FETCH')
+          PY
+      - name: Offline source checks without credentials or guest
+        id: offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -z "$(env | grep -E '^(APK_READ|READ_TOKEN|GITHUB_TOKEN|GH_TOKEN)=' || true)"
+          if ! /usr/bin/python3 -c 'import PIL,numpy,scipy'; then
+            sudo timeout 60 apt-get -qq update
+            sudo timeout 90 apt-get -qq install -y --no-install-recommends python3-pil python3-numpy python3-scipy
+          fi
+          /usr/bin/python3 -c 'import PIL,numpy,scipy'
+          bash -n "$RUNNER_TEMP/r8-source/r8_run.sh"
+          /usr/bin/python3 -I - <<'PY'
+          import os,pathlib,types,sys,unittest
+          assert not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN'))
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'r8-source'
+          sys.path.insert(0,str(p))
+          def suite(name,file,expected):
+              m=types.ModuleType(name);m.__file__=str(p/file)
+              sys.modules[name]=m
+              exec(compile((p/file).read_bytes(),str(p/file),'exec'),m.__dict__)
+              r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(m))
+              assert r.testsRun==expected and r.wasSuccessful()
+          suite('r8_generic_guard_tests','test_validate.py',14)
+          suite('r8_pair_tests','test_block_r8_pair.py',15)
+          import subprocess
+          subprocess.run(['/usr/bin/python3','-I',str(p/'test_r8_transport_publisher.py')],check=True)
+          print('R8_OFFLINE_FIXTURES_PASS')
+          PY
+      - name: One protected exact native API34 original and own pair
+        id: actual
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/r8-source/r8_run.sh"
+      - name: Preserve verified admitted private R8 result only
+        id: store
+        if: always() && steps.pins.outcome == 'success' && steps.actual.outcome != 'skipped' && github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == 'fa57057c71b145c2c8449c4dd67a6dd0b2051aef' && github.event.head_commit.id == github.sha && github.event.after == github.sha && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I "$RUNNER_TEMP/r8-source/r8_publish.py"
+      - name: Erase exact R8 private scratch even on HOLD
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP" && test "$RUNNER_TEMP" = "$(realpath -e "$RUNNER_TEMP")"
+          for name in r8-source r8-result; do
+            p="$RUNNER_TEMP/$name"
+            if test -L "$p"; then rm -f -- "$p"; elif test -d "$p"; then rm -rf -- "$p"; fi
+            test ! -e "$p" && test ! -L "$p"
+          done
+          rm -f -- "$RUNNER_TEMP/r8-lease-verified.json"
+          test ! -e "$RUNNER_TEMP/r8-lease-verified.json"
+          echo R8_EXACT_PRIVATE_SOURCE_RESULT_SCRATCH_ERASED

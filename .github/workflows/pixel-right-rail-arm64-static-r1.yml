@@ -1,0 +1,95 @@
+name: Pixel exact actual right rail ARM64 static packaging
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/pixel-right-rail-arm64-static-r1.yml]
+permissions:
+  contents: read
+concurrency:
+  group: pixel-right-rail-arm64-static-r1
+  cancel-in-progress: false
+jobs:
+  static:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Build exact Pixel quad right rail ARM64 candidate'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Fetch immutable private adapter/core/parser and exact admitted source gate
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, urllib.request, urllib.error, sys
+          assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('GITHUB_REPOSITORY')=='DavideIT/BeginnerProject' and os.environ.get('GITHUB_ACTOR')==os.environ.get('GITHUB_TRIGGERING_ACTOR')=='DavideIT' and os.environ.get('GITHUB_REF')=='refs/heads/qa/android-abi-lab-20261220' and os.environ.get('GITHUB_EVENT_NAME')=='push' and os.environ.get('GITHUB_RUN_ATTEMPT')=='1' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a): return None
+          root='https://api.github.com/repositories/1478052763/contents/android-qa/'
+          try:
+              req=urllib.request.Request('https://api.github.com/repositories/1478052763',headers={'Authorization':'Bearer '+os.environ['READ_TOKEN'],'Accept':'application/vnd.github+json'})
+              with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as response:
+                  repo=json.load(response)
+              assert repo['id']==1478052763 and repo['full_name']=='DavideIT/reskin' and repo['owner']['id']==19571992 and repo['private'] is True and repo['visibility']=='private' and repo['fork'] is False
+          except Exception:sys.exit('PROBE_PRIVATE_REPO_IDENTITY')
+          pins=[
+            ('device/active-five/native-r3-admission-20261224/pixel_original_capture.py','0dacdc69d42a995cbbba1cca32a80f84f3818f27','076546ffc4f6a6d6abf3ccc8e4ab640abc0fa65f','pixel-shared-guard.py'),
+            ('device/active-five/native-r3-admission-20261224/pixel_candidate_arm64.py','244fcd6dfcf996f37a0abdc1958cecea022176a3','fee24d58f9b8c3a83afe066808a948f773bcbb13','pixel-candidate.py'),
+            ('device/active-five/block-arm-retry/repair_manifest.py','905da19b228aac36e7bf31e93eb101f4d0021190','58ecce59a79395501567c5454cad348573583b59','repair_manifest.py'),
+            ('device/godot_presign_exact_core.py','f903741c87dcabec7b7181264484415ec84a5120','fb82052457f92d44d8e3af4aeda6831407d7a669','godot_presign_exact_core.py'),
+            ('device/godot_presign_exact_adapter.py','6e06f6f4f5684084fc325fa762c3f0683807796e','274d4be6ad064c0f12c53009891978e08973c7fb','godot_presign_exact_adapter.py'),
+            ('pixel/qa-right-rail-arm64-static-draft-20261225/pixel_right_rail_arm64_static.py','42e84e795a0d6f09ff0a40bccba2f43bb58c7004','218cd27d5a3ceee99bc7980e83ef8cd81a5f5dda','pixel-right-rail-arm64-static.py'),
+            ('pixel/qa-right-rail-arm64-static-draft-20261225/uid_semantics.py','42e84e795a0d6f09ff0a40bccba2f43bb58c7004','3b265d3458c462c402281ad0adfc5734636e371e','uid_semantics.py'),
+            ('device/active-five/pixel-triple-retained-resource-proof-draft-20261225/pixel_retained_resource_proof.py','4ee8b95f1f6cf04b8bd18a40a34200455b6f4ee9','52b25b6c64adddd339106fcfb7441a68b37ef906','retained_semantic.py'),
+            ('device/active-five/pixel-triple-x86-static-r4-draft-20261225/pixel_identity.py','712ae143514795833286fe10f52e0ae92a0f446d','0e716d437780778837988139d47f8a60183bc359','pixel_identity.py'),
+            ('device/shared-preflight-supervisor-20261225/resource_identity_preflight.py','98b2a1978da45c06179e6710ed168aca2dd1b2a5','56950778e56ac45066734864df94c97648d016d1','resource_identity_preflight.py'),
+            ('device/shared-preflight-supervisor-20261225/integration_resource_identity.py','98b2a1978da45c06179e6710ed168aca2dd1b2a5','02d8cddbbda5764305a659df611f4be083591d87','integration_resource_identity.py'),
+            ('device/active-five/word-silent-signer-classifier-draft-20261225/word_signer_classifier.py','034997f175185953da03237496e17bf8cf48fcc7','59c50e621adcb64ac5a3d574744c7cdc2ec4cc65','typed_signer.py'),
+            ('device/shared-preflight-supervisor-20261225/preflight.py','6e2deed5e7e78b45c4631531e468f5b7c3266f74','c814d79a9b2141fbadc38cc52eb05a5e8bae82bd','preflight.py')]
+          for path,ref,digest,name in pins:
+              label=name.upper().replace('-','_').replace('.','_')
+              try:
+                  req=urllib.request.Request(root+path+'?ref='+ref,headers={'Authorization':'Bearer '+os.environ['READ_TOKEN'],'Accept':'application/vnd.github.raw+json'})
+                  with urllib.request.build_opener(NoRedirect).open(req,timeout=60) as r:b=r.read()
+              except urllib.error.HTTPError as e:sys.exit('PROBE_SCRIPT_'+label+'_HTTP_'+str(e.code))
+              except Exception:sys.exit('PROBE_SCRIPT_'+label+'_FETCH')
+              if hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()!=digest:sys.exit('PROBE_SCRIPT_'+label+'_BLOB_MISMATCH')
+              f=pathlib.Path(os.environ['RUNNER_TEMP'])/name
+              try:compile(b,str(f),'exec')
+              except SyntaxError:sys.exit('PROBE_SCRIPT_'+label+'_SYNTAX')
+              try:f.write_bytes(b)
+              except OSError:sys.exit('PROBE_SCRIPT_'+label+'_WRITE')
+              print('DIAG_SCRIPT_'+label+'_PIN_VERIFIED')
+          PY
+          python3 "$RUNNER_TEMP/pixel-right-rail-arm64-static.py" fetch
+      - name: One exact unsigned export and first signature only after known manifest structural gate
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)" = "$ANDROID_HOME/build-tools/37.0.0"
+          grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*37[.]0[.]0[[:space:]]*$' "$ANDROID_HOME/build-tools/37.0.0/source.properties"
+          python3 "$RUNNER_TEMP/pixel-right-rail-arm64-static.py" build
+      - name: Independently repeat unsigned export and verify exact rail source UID resource and ARM identity
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 "$RUNNER_TEMP/pixel-right-rail-arm64-static.py" witness
+      - name: Persist private staging, reconstruct immutable bytes, validate readback and admit or hold
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test -f "$RUNNER_TEMP/pixel-right-rail-arm64-static.py"
+          python3 "$RUNNER_TEMP/pixel-right-rail-arm64-static.py" store
+      - name: Purge private candidate packaging workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/pixel-right-rail-arm64-static" "$RUNNER_TEMP/pixel-right-rail-arm64-static.py" "$RUNNER_TEMP/pixel-candidate.py" "$RUNNER_TEMP/pixel-shared-guard.py" "$RUNNER_TEMP/repair_manifest.py" "$RUNNER_TEMP/godot_presign_exact_core.py" "$RUNNER_TEMP/godot_presign_exact_adapter.py" "$RUNNER_TEMP/uid_semantics.py" "$RUNNER_TEMP/retained_semantic.py" "$RUNNER_TEMP/pixel_identity.py" "$RUNNER_TEMP/resource_identity_preflight.py" "$RUNNER_TEMP/integration_resource_identity.py" "$RUNNER_TEMP/typed_signer.py" "$RUNNER_TEMP/preflight.py"

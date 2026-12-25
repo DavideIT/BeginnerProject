@@ -1,0 +1,162 @@
+# VITA private review template. INERT until fresh approval, exact root lease and three parent placeholders are bound.
+name: Vita original-only native ARM64 API34 cold observation
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/vita-original-api34-observe-once.yml']
+permissions:
+  contents: read
+jobs:
+  vita-original-api34-observe-once:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == 'ab87bcb0fd760a44eb170c677924ae2686244d7a' && github.event.head_commit.id == github.sha && github.event.after == github.sha && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once'
+    environment: android-lab
+    concurrency:
+      group: android-lab-block-original-exclusive
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Verify live one-shot lease and fetch pinned private source only
+        id: pins
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib,re
+          from datetime import datetime,timezone
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('READ_TOKEN','');assert token
+          root='https://api.github.com/repos/DavideIT/reskin';opener=http.build_opener(NoRedirect)
+          def req(path='',accept='application/vnd.github+json',limit=262144):
+              q=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with opener.open(q,timeout=60) as h:
+                  b=h.read(limit+1);assert len(b)<=limit;return b
+          d=json.loads(req());assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and not d['fork']
+          ledger_ref='/git/ref/heads/archive/android-runner-supervisor-20261225'
+          head=json.loads(req(ledger_ref))['object']['sha'];assert re.fullmatch('[a-f0-9]{40}',head)
+          ledger=json.loads(req('/contents/android-qa/replica-registry/android-runner-supervisor-20261225/RUNNER-LEASES.json?ref='+head,'application/vnd.github.raw+json'))
+          assert json.loads(req(ledger_ref))['object']['sha']==head
+          assert ledger['schema']=='android-runner-supervisor-ledger-v1' and ledger['owner']=='DOT_SUPERVISOR'
+          work_id='b2c139069563bc15872ec897ad1a350b51070c6e6ee944fdd91473d77bec493b'
+          approval_id='Sentinel_135b9058963881918fdfbb64b03b090c'
+          lease_id='VITA-20261225-164326Z-b2c139069563'
+          expiry='2026-12-25T18:43:43.522Z'
+          artifact_pins=json.loads('["17ea7272632de787e8351fb873d71d1986c01e95","18c3d53c164b42bf7bf041c830414af4cd5dc221410d740b69b66ab758228726","4d773fe6f2d8acc0db4d2886ef310f99e6d9434f8e3b736bee2796dc4da82144","4fe6398b211173738a81d17babd2fc53adf27d10","6166bb7ec47b547df604bf26619717321b373423","9b8838a2a2feb202c2a856a1c645635766c9e53c2fae040dea87026953573495","a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c","b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59","c6c60ee9699fe07cf3b73b321cd1077e0e9bb951","e675a5691b0f90135e27cac8f523b4eff9907b80"]')
+          assert re.fullmatch('[a-f0-9]{64}',work_id) and re.fullmatch(r'Sentinel_[a-f0-9]{32}',approval_id) and re.fullmatch(r'VITA-[A-Za-z0-9-]{8,80}',lease_id)
+          assert isinstance(artifact_pins,list) and artifact_pins and len(set(artifact_pins))==len(artifact_pins) and all(re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}',v) for v in artifact_pins)
+          lease=ledger['leases'][work_id]
+          assert lease['work_id']==work_id and lease['lease_id']==lease_id and lease['user_approval_message_id']==approval_id and lease['owner']=='DOT_SUPERVISOR'
+          assert lease['state']=='DISPATCH_INTENT' and lease['allowed_attempts']==1 and lease['run_id'] is None
+          assert lease['expires_at']==expiry and datetime.now(timezone.utc)<datetime.fromisoformat(lease['expires_at'].replace('Z','+00:00'))
+          assert lease['descriptor']['purpose']=='vita-original-native-api34-cold-observation-one-shot' and lease['descriptor']['profile']=='ubuntu-24.04-arm-native-api34-redroid-arm64-v8a' and lease['descriptor']['target']=='com.vitastudio.mahjong:3.52.0:2003'
+          assert lease['descriptor']['artifact_pins']==artifact_pins
+          generic=ledger['leases']['af9b029e6797dba8544ed2d3b80354f33c06af0d31306d0a4c851d9933a34512']
+          assert generic['state']=='TERMINAL' and generic['run_id']==51787355432 and generic['events'][-1]['state']=='TERMINAL' and generic['events'][-1]['outcome']=='SYNTHETIC_API34_OWNED_NETNS_GUARD_PASS_NO_APPLICATION_OR_PNG_CREDIT'
+          expected={'public_repository':'DavideIT/BeginnerProject','public_repository_id':59664237,'public_branch':'qa/android-abi-lab-20261220','workflow_path':'.github/workflows/vita-original-api34-observe-once.yml','commit_message':'Compare fresh current Android portfolio screenshot pairs once','public_parent_sha':'ab87bcb0fd760a44eb170c677924ae2686244d7a','public_commit_sha':os.environ['GITHUB_SHA'],'allowed_attempts':1}
+          intent=lease['dispatch_intent'];assert isinstance(intent,dict) and all(intent.get(k)==v for k,v in expected.items())
+          assert os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220'
+          event=json.load(open(os.environ['GITHUB_EVENT_PATH']))
+          assert event['before']==expected['public_parent_sha'] and event['after']==expected['public_commit_sha'] and event['head_commit']['id']==expected['public_commit_sha'] and event['head_commit']['message']==expected['commit_message']
+          assert event['ref']==os.environ['GITHUB_REF'] and all(event[k] is False for k in ('created','deleted','forced'))
+          assert os.environ['RUNNER_ENVIRONMENT']=='github-hosted' and os.environ['RUNNER_ARCH']=='ARM64' and re.fullmatch(r'[0-9]{1,14}',os.environ['GITHUB_RUN_ID'])
+          print('VITA_SUPERVISOR_DISPATCH_INTENT_VERIFIED')
+          pins=[
+            ('android-qa/replica-registry/generic-api34-redroid-boot-candidate-20261225/source/qa/api34-redroid-arm64-boot/validate.py','4fe6398b211173738a81d17babd2fc53adf27d10','f1710568a535797b87731c33c6557af6970b1d34','validate.py'),
+            ('android-qa/replica-registry/generic-api34-redroid-boot-candidate-20261225/source/qa/api34-redroid-arm64-boot/test_validate.py','4fe6398b211173738a81d17babd2fc53adf27d10','33202781ac0db9322a0712a30bb968f0fa63e578','test_validate.py'),
+            ('generic-api34-native-guest-guard-review/native_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','278bdb129bfe141ecf8de634d28f8ec45a1e6845','native_guard.py'),
+            ('generic-api34-native-guest-guard-review/admin_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','53ac943817c271fd48000b52d3ca7fc9b8563ad4','admin_guard.py'),
+            ('generic-api34-native-guest-guard-review/netns_admin.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','a8881723e3f9886129d12eee655dd90d2bee6e56','netns_admin.py'),
+            ('generic-api34-native-guest-guard-review/netns_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','cdc1834f6659b4b9b87c8f5ee99163d7b956d84c','netns_guard.py'),
+            ('generic-api34-native-guest-guard-review/test_netns_guard.py','c6c60ee9699fe07cf3b73b321cd1077e0e9bb951','1cc37aaa6b1353997d916d3fa05684aebe42708e','test_netns_guard.py'),
+            ('r9-role-review/role_readback_fragment.sh','b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59','4adb27fefa4cef0b219871be147d0876d62675e0','role_readback_fragment.sh'),
+            ('r9-role-review/netns_readback.py','b7cea28805f7f8d8cdbc560f59a2fd45c2f76c59','896a362ba4f724123055cd25ae0f592218557a82','netns_readback.py'),
+            ('vita-original-api34-observe-review/vita_original_observe.py','e675a5691b0f90135e27cac8f523b4eff9907b80','34f151b9a9b01709edd51048b34ffa9be32bc92a','vita_original_observe.py'),
+            ('vita-original-api34-observe-review/vita_original_transport.py','e675a5691b0f90135e27cac8f523b4eff9907b80','1930d7d243a294eda70ed2091461e3b74f4f4142','vita_original_transport.py'),
+            ('vita-original-api34-observe-review/vita_role_admin.py','e675a5691b0f90135e27cac8f523b4eff9907b80','46ae3a7a199ae72681e84512d25f7ef31d4e501b','vita_role_admin.py'),
+            ('vita-original-api34-observe-review/vita_original_fetch.py','e675a5691b0f90135e27cac8f523b4eff9907b80','ff4e08753a9613402099434f99ef3f0d3aa6d1be','vita_original_fetch.py'),
+            ('vita-original-api34-observe-review/vita_original_entry.py','e675a5691b0f90135e27cac8f523b4eff9907b80','a18adf71b974462e3faf492e0841f0e5191be202','vita_original_entry.py'),
+            ('vita-original-api34-observe-review/vita_original_run.sh','e675a5691b0f90135e27cac8f523b4eff9907b80','69a0b8ca6eb316626ba528ccbe4224c486ef0c2d','vita_original_run.sh'),
+            ('vita-original-api34-observe-review/vita_original_publish.py','e675a5691b0f90135e27cac8f523b4eff9907b80','d4ef54b24214c9f476fbcb1b1c9d94134bfa085d','vita_original_publish.py'),
+            ('vita-original-api34-observe-review/test_vita_original.py','e675a5691b0f90135e27cac8f523b4eff9907b80','3c439088234523f49b6e8ca5ff3e7b66b562223b','test_vita_original.py'),
+          ]
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'vita-original-source'
+          marker=p.parent/'vita-original-lease-verified.json'
+          assert not p.exists() and not p.is_symlink() and not marker.exists() and not marker.is_symlink()
+          p.mkdir(mode=0o700)
+          for path,ref,sha,out in pins:
+              assert re.fullmatch(r'[a-zA-Z0-9_.-]+',out) and re.fullmatch(r'[a-f0-9]{40}',ref) and re.fullmatch(r'[a-f0-9]{40}',sha)
+              b=req('/contents/'+path+'?ref='+ref,'application/vnd.github.raw+json')
+              assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha and len(b)<250000
+              if out.endswith('.py'):compile(b,out,'exec')
+              with (p/out).open('xb') as f:f.write(b)
+          token=''
+          # Marker consumed by exact transport and store; no token or raw ledger.
+          with marker.open('x') as f:json.dump({'verified':True,'work_id':work_id,'lease_id':lease['lease_id'],'public_parent_sha':expected['public_parent_sha'],'public_commit_sha':expected['public_commit_sha'],'workflow_path':expected['workflow_path'],'commit_message':expected['commit_message'],'run_id':int(os.environ['GITHUB_RUN_ID']),'expires_at':lease['expires_at'],'approval_message_id':approval_id,'artifact_pins':artifact_pins},f,sort_keys=True)
+          print('VITA_PRIVATE_SOURCE_PINS_VERIFIED_NO_APK_FETCH')
+          PY
+      - name: Offline source checks without credentials or guest
+        id: offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -z "$(env | grep -E '^(APK_READ|READ_TOKEN|GITHUB_TOKEN|GH_TOKEN)=' || true)"
+          if ! /usr/bin/python3 -c 'import PIL'; then
+            sudo timeout 60 apt-get -qq update
+            sudo timeout 90 apt-get -qq install -y --no-install-recommends python3-pil
+          fi
+          /usr/bin/python3 -c 'import PIL'
+          bash -n "$RUNNER_TEMP/vita-original-source/vita_original_run.sh"
+          bash -n "$RUNNER_TEMP/vita-original-source/role_readback_fragment.sh"
+          /usr/bin/python3 -I - <<'PY'
+          import os,pathlib,types,sys,unittest
+          assert not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN'))
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'vita-original-source'
+          sys.path.insert(0,str(p))
+          def suite(name,file,expected):
+              m=types.ModuleType(name);m.__file__=str(p/file)
+              sys.modules[name]=m
+              exec(compile((p/file).read_bytes(),str(p/file),'exec'),m.__dict__)
+              r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(m))
+              assert r.testsRun==expected and r.wasSuccessful()
+          suite('vita_generic_guard_tests','test_validate.py',14)
+          suite('vita_original_tests','test_vita_original.py',16)
+          suite('vita_netns_tests','test_netns_guard.py',11)
+          print('VITA_OFFLINE_FIXTURES_PASS')
+          PY
+      - name: One protected Vita original-only cold launch and read-only observations
+        id: actual
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash "$RUNNER_TEMP/vita-original-source/vita_original_run.sh"
+      - name: Preserve verified private original-only observation result
+        id: store
+        if: always() && steps.pins.outcome == 'success' && steps.actual.outcome != 'skipped' && github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == 'ab87bcb0fd760a44eb170c677924ae2686244d7a' && github.event.head_commit.id == github.sha && github.event.after == github.sha && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I "$RUNNER_TEMP/vita-original-source/vita_original_publish.py"
+      - name: Erase exact VITA private scratch even on HOLD
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP" && test "$RUNNER_TEMP" = "$(realpath -e "$RUNNER_TEMP")"
+          for name in vita-original-source vita-original-result; do
+            p="$RUNNER_TEMP/$name"
+            if test -L "$p"; then rm -f -- "$p"; elif test -d "$p"; then rm -rf -- "$p"; fi
+            test ! -e "$p" && test ! -L "$p"
+          done
+          rm -f -- "$RUNNER_TEMP/vita-original-lease-verified.json"
+          test ! -e "$RUNNER_TEMP/vita-original-lease-verified.json"
+          echo VITA_EXACT_PRIVATE_SOURCE_RESULT_SCRATCH_ERASED

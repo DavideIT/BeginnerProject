@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pair:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe one Harvest triple x86 exact native T0'
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe one Harvest triple x86 exact native T0 R2 corrected wrapper'
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -164,72 +164,7 @@ jobs:
           test ! -S /var/run/nscd/socket
           grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status
           test "$(id -u)" != 0
-          grep -q '^CapEff:[[:space:]]*0000000000000000 -4 route get 192.0.2.1 >/dev/null 2>&1; then exit 1; fi
-          if ip -6 route get 2001:db8::1 >/dev/null 2>&1; then exit 1; fi
-          stage INNER_NAMESPACE_VERIFIED_NO_UPSTREAM
-          env -u ADB_SERVER_SOCKET adb start-server
-          stage LOCAL_ADB_STARTED
-          adb devices >/dev/null
-          emulator -avd test -accel on -port 5554 -dns-server 127.0.0.1 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >"$folder/emu.log" 2>&1 &
-          emupid=$!
-          trap 'adb -s emulator-5554 emu kill || true; adb kill-server || true; kill "$emupid" 2>/dev/null || true' EXIT
-          sleep 6
-          kill -0 "$emupid"
-          test "$(readlink /proc/"$emupid"/ns/net)" = "$(readlink /proc/self/ns/net)"
-          stage ISOLATED_QEMU_ALIVE
-          timeout 100 adb -s emulator-5554 wait-for-device
-          timeout 300 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
-          test "$(adb devices | awk '/^emulator-5554[[:space:]]+device$/{n++} END{print n+0}')" = 1
-          test "$(adb devices | awk 'NR>1 && NF>=2 {n++} END{print n+0}')" = 1
-          adb -s emulator-5554 root
-          timeout 60 adb -s emulator-5554 wait-for-device
-          test "$(adb -s emulator-5554 shell id -u | tr -d '\r')" = 0
-          adb -s emulator-5554 shell input keyevent 82
-          adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
-          adb -s emulator-5554 shell wm size 720x1280
-          adb -s emulator-5554 shell wm density 320
-          adb -s emulator-5554 shell svc wifi disable
-          adb -s emulator-5554 shell svc data disable
-          stage GUEST_BOOTED_IN_ISOLATION_NO_APK
-          cd "$RUNNER_TEMP/harvest-x86-triple-fresh-t0"
-          /usr/bin/python3 "$RUNNER_TEMP/harvest_triple_x86_native_t0.py" run
-          stage CANDIDATE_CAPTURE_DONE
-          NS
-          bash -n "$folder/namespace.sh"
-          chmod 700 "$folder/namespace.sh"
-          stage ISOLATED_MOUNT_ENTER
-          sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
-            set -eu
-            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
-            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
-            test ! -S /run/systemd/resolve/io.systemd.Resolve
-            test ! -S /run/dbus/system_bus_socket
-            test ! -S /var/run/nscd/socket
-            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" USER="$4" PATH="$5" ANDROID_HOME="$6" ANDROID_SDK_ROOT="$6" ANDROID_AVD_HOME="$7/harvest-x86-triple-fresh-t0/avd" RUNNER_TEMP="$7" HOST_NETNS="$8" ADB_SERVER_SOCKET="tcp:127.0.0.1:5037" ANDROID_SERIAL="emulator-5554" SLOT=4 bash "$7/harvest-x86-triple-fresh-t0/namespace.sh"
-          ' _ "$(id -u)" "$(id -g)" "$folder/isolated-home" "$USER" "$PATH" "$ANDROID_HOME" "$RUNNER_TEMP" "$host_netns"
-          stage ISOLATED_CAPTURE_COMPLETE
-          test -z "$(sudo ip netns pids "$ns")"
-          sudo ip netns del "$ns"
-          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
-          trap - EXIT
-          stage OWNED_NAMESPACE_CLEANUP_VERIFIED
-          echo PROBE_NATIVE_ISOLATED_DIAGNOSTIC_COMPLETE >&3
-      - name: Preserve private T0 candidate-only evidence or HOLD
-        if: always()
-        env:
-          CAPTURE_WRITE: ${{ secrets.APK_READ }}
-        shell: bash
-        run: |
-          set -eu
-          umask 077
-          /usr/bin/python3 "$RUNNER_TEMP/harvest_triple_x86_native_t0.py" store
-      - name: Clean disposable private candidate workspace
-        if: always()
-        shell: bash
-        run: |
-          rm -rf "$RUNNER_TEMP/harvest-x86-triple-fresh-t0"
-          rm -f "$RUNNER_TEMP/harvest_triple_x86_native_t0.py" "$RUNNER_TEMP/harvest-x86-private-fetch.log" "$RUNNER_TEMP/preflight.py" "$RUNNER_TEMP/artifact_preflight.py" "$RUNNER_TEMP/integration_artifacts.py" "$RUNNER_TEMP/harvest_native_x86_witness.py"
- /proc/self/status
+          grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/self/status
           test "$HOME" = "$folder/isolated-home"
           test "$(stat -c %a "$HOME")" = 700
           test ! -e /tmp/.X11-unix
@@ -278,6 +213,11 @@ jobs:
             exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" USER="$4" PATH="$5" ANDROID_HOME="$6" ANDROID_SDK_ROOT="$6" ANDROID_AVD_HOME="$7/harvest-x86-triple-fresh-t0/avd" RUNNER_TEMP="$7" HOST_NETNS="$8" ADB_SERVER_SOCKET="tcp:127.0.0.1:5037" ANDROID_SERIAL="emulator-5554" SLOT=4 bash "$7/harvest-x86-triple-fresh-t0/namespace.sh"
           ' _ "$(id -u)" "$(id -g)" "$folder/isolated-home" "$USER" "$PATH" "$ANDROID_HOME" "$RUNNER_TEMP" "$host_netns"
           stage ISOLATED_CAPTURE_COMPLETE
+          test -z "$(sudo ip netns pids "$ns")"
+          sudo ip netns del "$ns"
+          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
+          trap - EXIT
+          stage OWNED_NAMESPACE_CLEANUP_VERIFIED
           echo PROBE_NATIVE_ISOLATED_DIAGNOSTIC_COMPLETE >&3
       - name: Preserve private T0 candidate-only evidence or HOLD
         if: always()

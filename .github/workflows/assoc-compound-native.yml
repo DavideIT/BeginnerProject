@@ -1,0 +1,306 @@
+# Private inactive template: one exact candidate-only isolated native observation, no original/no audio/no phase claim.
+name: Associations exact x86 compound candidate Pets route and restart
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/assoc-compound-native.yml']
+permissions: {}
+concurrency:
+  group: assoc-compound-native
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Observe Associations exact x86 compound Pets route and restart'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ASSOC_NATIVE_EXACT_PIN: 300600ecdd82f35fa5302ca8eaadea03c2b23823
+      ASSOC_NATIVE_EXACT_BLOB: 30d0ba912c90d6e59725bb2cc4c53ac8df972973
+    steps:
+      - name: Fetch and compile exact private candidate-only adapter and shared witness
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >assoc-native-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_ASSOC_NATIVE_EXACT_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' assoc-native-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_ASSOC_NATIVE_EXACT_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_ASSOC_NATIVE_EXACT_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['ASSOC_NATIVE_EXACT_PIN']
+              blob=os.environ['ASSOC_NATIVE_EXACT_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/associations-native-diagnostic-20261224/state-gate/assoc_compound_native.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('assoc_compound_native.py').write_bytes(script)
+              # Add exact already-validated shared core, proven classifier and historical metadata only.
+              extras=[
+                ('preflight.py','android-qa/device/shared-preflight-supervisor-20261225/preflight.py','4ff5d7a4d6e9fd5742c254083b2313dcfdf92ad9','c814d79a9b2141fbadc38cc52eb05a5e8bae82bd'),
+                ('assoc_native_x86_witness.py','android-qa/associations-native-diagnostic-20261224/state-gate/assoc_native_x86_witness.py','1dd151c82081eb7ee1ddf9d171cb338f31a76304','ee4e0f79e9b3dfc654cb06e6923142c88e3da6e2'),
+                ('assoc_snapshot_guard.py','android-qa/associations-native-internal-20261224/guard/assoc_snapshot_guard.py','eced18554f50d2bfe6e3545816b404e77065eaa3','16ccfeb425a2dce8d9ea30614d454a2ba04564c3'),
+                ('assoc_save_decoder.py','android-qa/associations-native-internal-20261224/guard/assoc_save_decoder.py','eced18554f50d2bfe6e3545816b404e77065eaa3','31d1c5349612f0ddf8c6504aa4fb0f666de86194')
+              ]
+              for name,path,ref,digest in extras:
+                  b=pull('/contents/'+path+'?ref='+ref,True)
+                  need(hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==digest,'SUPERVISOR_BLOB')
+                  Path(name).write_bytes(b)
+              print('DIAG_ASSOC_NATIVE_EXACT_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_ASSOC_NATIVE_EXACT_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile assoc_compound_native.py preflight.py assoc_snapshot_guard.py assoc_save_decoder.py assoc_native_x86_witness.py
+          /usr/bin/python3 assoc_native_x86_witness.py
+          echo DIAG_ASSOC_NATIVE_EXACT_COMPILE_OK
+          safe_fetch_markers
+      - name: Prepare standard free runner numeric tools and exact Android static verifier
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:/usr/sbin:/sbin:$PATH"
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y python3-pil python3-numpy unzip tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
+          sdkmanager --install 'build-tools;37.0.0' emulator >/dev/null
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+      - name: Reconstruct exact signed private x86 compound APK, typed DER and ELF
+        id: fetch
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/assoc_compound_native.py" fetch
+      - name: Boot isolated candidate API35 and verify known GIOCA and Pets move plus restart
+        id: capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          exec 3>&1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:/usr/sbin:/sbin:$PATH"
+          folder="$RUNNER_TEMP/assoc-compound-native"
+          exec >"$RUNNER_TEMP/assoc-compound-native/capture.log" 2>&1
+          phase=TOOLS
+          stage() { phase="$1"; printf '%s\n' "$phase" >>"$folder/isolation-stages.txt"; }
+          trap 'echo "PROBE_$phase" >&3; printf "FAIL_%s\n" "$phase" >>"$folder/isolation-stages.txt"' ERR
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          emulator -accel-check | grep -Eq 'KVM.*(usable|installed)'
+          # Tool downloads complete before any namespace or guest is launched.
+          img="system-images;android-35;google_apis;x86_64"
+          sdkmanager --install "$img" emulator | tail -c 320
+          grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*9[[:space:]]*$' "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/source.properties"
+          stage HOST_AVD
+          export ANDROID_AVD_HOME="$folder/avd"
+          mkdir -p "$ANDROID_AVD_HOME" "$folder/isolated-home"
+          chmod 700 "$folder/isolated-home"
+          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          test "$(emulator -list-avds | grep -c '^test$')" = 1
+          stage NAMESPACE_CREATE
+          ns="assocx86-${GITHUB_RUN_ID}"
+          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
+          sudo ip netns add "$ns"
+          ns_inode="$(sudo stat -Lc '%i' "/run/netns/$ns")"
+          [[ "$ns_inode" =~ ^[0-9]+$ ]]
+          cleanup_owned_namespace() {
+            stage CLEANUP_OWNERSHIP
+            local current pids pid j listing sig
+            current="$(sudo stat -Lc '%i' "/run/netns/$ns")" || return 1
+            if [ "$current" != "$ns_inode" ]; then echo PROBE_CLEANUP_OWNERSHIP_MISMATCH >&3; return 1; fi
+            stage CLEANUP_WAIT_DRAIN
+            for j in {1..10}; do
+              pids="$(sudo ip netns pids "$ns")" || return 1
+              [ -z "$pids" ] && break
+              sleep 1
+            done
+            for sig in TERM KILL; do
+              stage "CLEANUP_OWNED_$sig"
+              pids="$(sudo ip netns pids "$ns")" || return 1
+              if [ -n "$pids" ]; then
+                for pid in $pids; do
+                  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+                  # pidfd pins process identity across namespace check and signal.
+                  if ! sudo /usr/bin/python3 - "$pid" "$ns_inode" "$sig" <<'PIDFD'
+          import os,signal,sys
+          pid,expected,sig=int(sys.argv[1]),int(sys.argv[2]),sys.argv[3]
+          try:
+              fd=os.pidfd_open(pid)
+          except ProcessLookupError:
+              raise SystemExit(0)
+          try:
+              try:actual=os.stat('/proc/'+str(pid)+'/ns/net').st_ino
+              except FileNotFoundError:raise SystemExit(0)
+              if actual!=expected:raise SystemExit(2)
+              try:signal.pidfd_send_signal(fd,{'TERM':signal.SIGTERM,'KILL':signal.SIGKILL}[sig])
+              except ProcessLookupError:pass
+          finally:os.close(fd)
+          PIDFD
+                  then echo PROBE_CLEANUP_PIDFD_IDENTITY_OR_SIGNAL_FAILED >&3; return 1; fi
+                done
+              fi
+              for j in {1..5}; do
+                pids="$(sudo ip netns pids "$ns")" || return 1
+                [ -z "$pids" ] && break
+                sleep 1
+              done
+            done
+            stage CLEANUP_EMPTY_NAMESPACE
+            pids="$(sudo ip netns pids "$ns")" || return 1
+            if [ -n "$pids" ]; then echo PROBE_CLEANUP_OWNED_PROCESSES_REMAIN >&3; return 1; fi
+            stage CLEANUP_DELETE_NAMESPACE
+            current="$(sudo stat -Lc '%i' "/run/netns/$ns")" || return 1
+            [ "$current" = "$ns_inode" ] || return 1
+            sudo ip netns del "$ns" || return 1
+            stage CLEANUP_NAMESPACE_ABSENT
+            if sudo test -e "/run/netns/$ns"; then return 1; fi
+            listing="$(sudo ip netns list)" || return 1
+            if printf '%s\n' "$listing" | grep -Eq "^$ns([[:space:]]|$)"; then return 1; fi
+            stage OWNED_NAMESPACE_CLEANUP_VERIFIED
+            return 0
+          }
+          on_owned_exit() {
+            local original_rc=$?
+            trap - EXIT ERR
+            set +e
+            cleanup_owned_namespace
+            local clean_rc=$?
+            if [ "$clean_rc" != 0 ]; then
+              echo "PROBE_$phase" >&3
+              printf "FAIL_%s\n" "$phase" >>"$folder/isolation-stages.txt"
+              exit 1
+            fi
+            if [ "$original_rc" != 0 ]; then exit "$original_rc"; fi
+            echo PROBE_NATIVE_ISOLATED_DIAGNOSTIC_COMPLETE >&3
+          }
+          trap on_owned_exit EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          stage HOST_NAMESPACE_ROUTE_PASS
+          host_netns="$(readlink /proc/self/ns/net)"
+          test "$(readlink -f /var/run)" = /run
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          cat >"$folder/namespace.sh" <<'NS'
+          set -euo pipefail
+          folder="$RUNNER_TEMP/assoc-compound-native"
+          stage() { printf '%s\n' "$1" >>"$folder/isolation-stages.txt"; }
+          test "$(ip -o link show | wc -l)" = 1
+          test "$(ip -o link show | awk -F': ' '{print $2}')" = lo
+          test -z "$(ip -4 route show table main)"
+          test -z "$(ip -6 route show table main)"
+          test "$(readlink /proc/self/ns/net)" != "$HOST_NETNS"
+          test ! -S /run/systemd/resolve/io.systemd.Resolve
+          test ! -S /run/dbus/system_bus_socket
+          test ! -S /run/docker.sock
+          test ! -S /var/run/nscd/socket
+          grep -q '^NoNewPrivs:[[:space:]]*1$' /proc/self/status
+          test "$(id -u)" != 0
+          grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/self/status
+          test "$HOME" = "$folder/isolated-home"
+          test "$(stat -c %a "$HOME")" = 700
+          test ! -e /tmp/.X11-unix
+          test ! -e /tmp/.ICE-unix
+          if ip -4 route get 192.0.2.1 >/dev/null 2>&1; then exit 1; fi
+          if ip -6 route get 2001:db8::1 >/dev/null 2>&1; then exit 1; fi
+          stage INNER_NAMESPACE_VERIFIED_NO_UPSTREAM
+          env -u ADB_SERVER_SOCKET adb start-server
+          stage LOCAL_ADB_STARTED
+          adb devices >/dev/null
+          emulator -avd test -accel on -port 5554 -dns-server 127.0.0.1 -skin 720x1280 -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -cores 2 -memory 3072 >"$folder/emu.log" 2>&1 &
+          emupid=$!
+          trap 'adb -s emulator-5554 emu kill || true; adb kill-server || true; kill "$emupid" 2>/dev/null || true' EXIT
+          sleep 6
+          kill -0 "$emupid"
+          test "$(readlink /proc/"$emupid"/ns/net)" = "$(readlink /proc/self/ns/net)"
+          stage ISOLATED_QEMU_ALIVE
+          timeout 100 adb -s emulator-5554 wait-for-device
+          timeout 300 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          test "$(adb devices | awk '/^emulator-5554[[:space:]]+device$/{n++} END{print n+0}')" = 1
+          test "$(adb devices | awk 'NR>1 && NF>=2 {n++} END{print n+0}')" = 1
+          adb -s emulator-5554 root
+          timeout 60 adb -s emulator-5554 wait-for-device
+          test "$(adb -s emulator-5554 shell id -u | tr -d '\r')" = 0
+          adb -s emulator-5554 shell input keyevent 82
+          adb -s emulator-5554 shell settings put secure immersive_mode_confirmations confirmed
+          adb -s emulator-5554 shell wm size 720x1280
+          adb -s emulator-5554 shell wm density 320
+          adb -s emulator-5554 shell svc wifi disable
+          adb -s emulator-5554 shell svc data disable
+          stage GUEST_BOOTED_IN_ISOLATION_NO_APK
+          cd "$RUNNER_TEMP/assoc-compound-native"
+          /usr/bin/python3 "$RUNNER_TEMP/assoc_compound_native.py" run
+          stage CANDIDATE_CAPTURE_DONE
+          NS
+          bash -n "$folder/namespace.sh"
+          chmod 700 "$folder/namespace.sh"
+          stage ISOLATED_MOUNT_ENTER
+          sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
+            set -eu
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            test ! -S /run/systemd/resolve/io.systemd.Resolve
+            test ! -S /run/dbus/system_bus_socket
+            test ! -S /run/docker.sock
+            test ! -S /var/run/nscd/socket
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all env -i HOME="$3" USER="$4" PATH="$5" ANDROID_HOME="$6" ANDROID_SDK_ROOT="$6" ANDROID_AVD_HOME="$7/assoc-compound-native/avd" RUNNER_TEMP="$7" HOST_NETNS="$8" ADB_SERVER_SOCKET="tcp:127.0.0.1:5037" ANDROID_SERIAL="emulator-5554" SLOT=3 bash "$7/assoc-compound-native/namespace.sh"
+          ' _ "$(id -u)" "$(id -g)" "$folder/isolated-home" "$USER" "$PATH" "$ANDROID_HOME" "$RUNNER_TEMP" "$host_netns"
+          stage ISOLATED_CAPTURE_COMPLETE
+          # Actual cleanup is the owned EXIT handler, including on failure.
+      - name: Preserve stable candidate-only evidence and one diagnostic pair or HOLD
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/assoc_compound_native.py" store
+      - name: Clean disposable private candidate workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/assoc-compound-native"
+          rm -f "$RUNNER_TEMP/assoc_compound_native.py" "$RUNNER_TEMP/assoc-native-private-fetch.log" "$RUNNER_TEMP/preflight.py" "$RUNNER_TEMP/assoc_snapshot_guard.py" "$RUNNER_TEMP/assoc_save_decoder.py" "$RUNNER_TEMP/assoc_native_x86_witness.py"

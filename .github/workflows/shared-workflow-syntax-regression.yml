@@ -1,0 +1,114 @@
+name: Shared workflow YAML and embedded syntax regression
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/shared-workflow-syntax-regression.yml]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Test shared workflow syntax and embedded scripts once'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch immutable private code and two exact archived YAML fixtures only
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop("READ_TOKEN")
+          base='https://api.github.com/repositories/1478052763'
+          opener=urllib.request.build_opener(NoRedirect)
+          def fetch(path,raw=False):
+              req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'})
+              with opener.open(req,timeout=30) as r:b=r.read(1024*1024+1)
+              if len(b)>1024*1024:raise ValueError('BOUNDED_METADATA')
+              return b if raw else json.loads(b)
+          def blob(b):return hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()
+          q=fetch('')
+          if q['id']!=1478052763 or q['owner']['id']!=19571992 or q['private'] is not True:raise SystemExit('PRIVATE_REPO_ID')
+          dst=pathlib.Path(os.environ['RUNNER_TEMP'])/'preflight-regression';dst.mkdir()
+          prefix='android-qa/device/shared-preflight-supervisor-20261225/'
+          pins=[["preflight.py","c814d79a9b2141fbadc38cc52eb05a5e8bae82bd"],["workflow_preflight.py","245570fc4d8bd060957400fc690917adcdfab8ee"],["test_workflow_preflight.py","d447d697a3a5fbb5c9733a2a1548f0e0dd37885b"],["workflow_fixture_manifest.json","a94536865d6fe2d257796a7549222167cf48951f"]]
+          for name,digest in pins:
+              data=fetch('/contents/'+prefix+name+'?ref=b23dee61e4890c1796f083c3d120ef110d20037e',True)
+              if blob(data)!=digest:raise ValueError('CODE_BLOB_MISMATCH')
+              (dst/name).write_bytes(data)
+          entries=json.loads((dst/'workflow_fixture_manifest.json').read_bytes())
+          if len(entries)!=2 or len({e['id'] for e in entries})!=2:raise ValueError('FIXTURE_COUNT')
+          fixtures=dst/'fixtures';fixtures.mkdir()
+          for e in entries:
+              if not re.fullmatch(r'[a-z0-9-]+',e['id']) or not e['path'].endswith('.workflow-draft.yml') or not re.fullmatch(r'[a-f0-9]{40}',e['commit']):raise ValueError('FIXTURE_SCOPE')
+              data=fetch('/contents/'+e['path']+'?ref='+e['commit'],True)
+              if blob(data)!=e['git_blob']:raise ValueError('FIXTURE_GIT_BLOB')
+              (fixtures/(e['id']+'.input')).write_bytes(data)
+          print('PREFLIGHT_METADATA_PIN_VERIFIED')
+          PY
+      - name: Run offline synthetic and exact archived metadata tests
+        id: tests
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/preflight-regression"
+          python3 - <<'PY'
+          import hashlib,json,subprocess,re,pathlib
+          p=subprocess.run(['/usr/bin/python3','test_workflow_preflight.py','--fixtures','fixtures'],capture_output=True,timeout=120)
+          out=p.stdout+p.stderr
+          m=re.search(rb'Ran (\d+) tests?',out)
+          n=re.search(rb'ACTUAL_WORKFLOW_FIXTURES_PASS (\d+)',out)
+          corrected=bool(re.search(rb'ACTUAL_CORRECTED_WORKFLOW_SYNTAX_PASS 6 1 1',out))
+          r={'scope':'code + exact retained YAML text fixtures only; syntax parse, no script execution; no APK, emulator, original, game, screenshot or audio','status':'PASS' if p.returncode==0 and m and n and int(n[1])==2 and corrected else 'HOLD','return_code':p.returncode,'synthetic_tests_observed':int(m[1]) if m else None,'actual_metadata_fixtures_pass':int(n[1]) if n else 0,'corrected_harvest_exact_workflow_syntax_pass':corrected,'log_sha256':hashlib.sha256(out).hexdigest(),'script_commit':'b23dee61e4890c1796f083c3d120ef110d20037e','fixture_manifest_sha256':hashlib.sha256(pathlib.Path('workflow_fixture_manifest.json').read_bytes()).hexdigest(),'gold_credit':0}
+          pathlib.Path('report.json').write_text(json.dumps(r,sort_keys=True))
+          print('PREFLIGHT_TEST_'+r['status'])
+          if r['status']!='PASS':raise SystemExit(1)
+          PY
+      - name: Persist bounded test receipt privately
+        if: always() && !cancelled() && steps.fetch.outcome == 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 - <<'PY'
+          import base64,hashlib,json,os,pathlib,re,urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('CAPTURE_WRITE')
+          base='https://api.github.com/repositories/1478052763'
+          opener=urllib.request.build_opener(NoRedirect)
+          def api(path,payload=None):
+              req=urllib.request.Request(base+path,data=None if payload is None else json.dumps(payload).encode(),headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'})
+              with opener.open(req,timeout=30) as r:return json.loads(r.read())
+          q=api('')
+          if q['id']!=1478052763 or q['owner']['id']!=19571992 or q['private'] is not True:raise SystemExit('PRIVATE_REPO_ID')
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'preflight-regression/report.json'
+          if not p.is_file():raise SystemExit('NO_TEST_REPORT')
+          raw=p.read_bytes()
+          if len(raw)>10000:raise SystemExit('REPORT_SIZE')
+          b=api('/git/blobs',{'content':base64.b64encode(raw).decode(),'encoding':'base64'})['sha']
+          if b!=hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest():raise SystemExit('BLOB_VERIFY')
+          t=api('/git/trees',{'tree':[{'path':'report.json','mode':'100644','type':'blob','sha':b}]})['sha']
+          c=api('/git/commits',{'message':'[skip ci] Shared workflow syntax regression receipt','tree':t,'parents':['b23dee61e4890c1796f083c3d120ef110d20037e']})['sha']
+          n=os.environ['GITHUB_RUN_ID']
+          if not re.fullmatch(r'[0-9]+',n):raise SystemExit('RUN_ID')
+          ref='refs/heads/qa/shared-workflow-syntax-regression-'+n
+          api('/git/refs',{'ref':ref,'sha':c})
+          if api('/git/ref/heads/qa/shared-workflow-syntax-regression-'+n)['object']['sha']!=c:raise SystemExit('REF_VERIFY')
+          actual=api('/git/blobs/'+b)
+          if base64.b64decode(actual['content'])!=raw:raise SystemExit('READBACK')
+          print('PREFLIGHT_PRIVATE_RECEIPT_VERIFIED')
+          PY
+      - name: Purge private test work
+        if: always()
+        shell: bash
+        run: rm -rf -- "$RUNNER_TEMP/preflight-regression"

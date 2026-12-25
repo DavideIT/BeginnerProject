@@ -1,0 +1,68 @@
+name: Block Out exact owned HUD gradient fixture audit (two text IDs only)
+on:
+  push:
+    branches:
+      - qa/android-abi-lab-20261220
+    paths:
+      - '.github/workflows/blockout-hud-gradient-static.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Audit exact Block Out owned HUD gradient fixture only'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SCRIPT_PIN: 29c88e9ec5e41fab163cc4c75b212d38641d7826
+    steps:
+      - name: Fetch exact private host-only audit code
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          python3 -I - <<'PY'
+          import hashlib,json,os,base64,re,sys,urllib.request as http
+          from pathlib import Path
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def require(x):
+              if not x:raise ValueError()
+          token=os.environ.pop('READ_TOKEN','')
+          root='https://api.github.com/repos/DavideIT/reskin'
+          opener=http.build_opener(NoRedirect)
+          def fetch(path=''):
+              req=http.Request(root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with opener.open(req,timeout=60) as r:return json.load(r)
+          try:
+              d=fetch()
+              require(d['private'] is True and d['visibility']=='private' and d['owner']['id']==19571992 and d['id']==1478052763 and d['full_name']=='DavideIT/reskin' and not d['fork'])
+              folder=Path(os.environ['RUNNER_TEMP'])/'blockout-hud-gradient-static'
+              folder.mkdir(mode=0o700)
+              ref=os.environ['SCRIPT_PIN']
+              require(re.fullmatch(r'[0-9a-f]{40}',ref))
+              data=fetch('/contents/android-qa/block-out/qa/hud-gradient-static-audit-20261225/audit_owned_hud_gradient.py?ref='+ref)
+              raw=base64.b64decode(data['content'])
+              require(data['encoding']=='base64' and len(raw)<262144 and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==data['sha']=='bbacac96ee9f39eee5cf2b53e03dc045aece70c0')
+              (folder/'audit_owned_hud_gradient.py').write_bytes(raw)
+          except http.HTTPError as e:sys.exit('HUD_STATIC_HTTP_'+str(e.code))
+          except Exception:sys.exit('HUD_STATIC_SCRIPT_FETCH_FAILED')
+          print('HUD_STATIC_PINNED_SCRIPT')
+          PY
+      - name: Compile static audit without app or source execution
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/blockout-hud-gradient-static"
+          python3 -m py_compile audit_owned_hud_gradient.py
+      - name: Verify own signed archive and exact JSON member only, store private typed receipt
+        env:
+          READ_WRITE_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/blockout-hud-gradient-static"
+          python3 audit_owned_hud_gradient.py "$RUNNER_TEMP/blockout-hud-gradient-static"
+      - name: Remove scratch archive and script
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/blockout-hud-gradient-static"

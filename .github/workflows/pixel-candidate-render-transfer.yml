@@ -1,0 +1,127 @@
+# Private inactive template: one exact candidate-only isolated native observation, no original/no audio/no phase claim.
+name: Pixel own candidate desktop to native render transfer diagnostic
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/pixel-candidate-render-transfer.yml']
+permissions: {}
+concurrency:
+  group: pixel-candidate-render-transfer
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Score Pixel exact own desktop to native render transfer diagnostic'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      WORD_GRID_PIN: 37ae050329b9e5b699841eec903ada1eaea8a7bd
+      WORD_GRID_BLOB: 105e5534a899a139dbe16c3406a224eab0573f77
+    steps:
+      - name: Fetch and compile immutable private paired regression driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >pixel-transfer-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_WORD_GRID_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' pixel-transfer-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_WORD_GRID_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_WORD_GRID_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['WORD_GRID_PIN']
+              blob=os.environ['WORD_GRID_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/pixel-candidate-render-transfer-draft-20261225/pixel_transfer_score.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('pixel_transfer_score.py').write_bytes(script)
+              # Add exact already-validated shared core, proven classifier and historical metadata only.
+              extras=[
+                ('preflight.py','android-qa/device/shared-preflight-supervisor-20261225/preflight.py','6e2deed5e7e78b45c4631531e468f5b7c3266f74','c814d79a9b2141fbadc38cc52eb05a5e8bae82bd'),
+                ('artifact_preflight.py','android-qa/device/shared-preflight-supervisor-20261225/artifact_preflight.py','4ff5d7a4d6e9fd5742c254083b2313dcfdf92ad9','2d839d209c06c189568354b728e7b3100909be04'),
+                ('integration_artifacts.py','android-qa/device/shared-preflight-supervisor-20261225/integration_artifacts.py','4ff5d7a4d6e9fd5742c254083b2313dcfdf92ad9','03d8395d01a60ecbb8aa040d67f208ae7fe2c623'),
+              ]
+              for name,path,ref,digest in extras:
+                  b=pull('/contents/'+path+'?ref='+ref,True)
+                  need(hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==digest,'SUPERVISOR_BLOB')
+                  Path(name).write_bytes(b)
+              print('DIAG_WORD_GRID_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_WORD_GRID_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile pixel_transfer_score.py preflight.py artifact_preflight.py integration_artifacts.py
+          echo DIAG_WORD_GRID_COMPILE_OK
+          safe_fetch_markers
+      - name: Ensure host-only RGB numerical tools (no Android or Godot process)
+        shell: bash
+        run: |
+          set -eu
+          if ! /usr/bin/python3 -c 'import numpy, PIL' 2>/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y python3-numpy python3-pil
+          fi
+          /usr/bin/python3 -c 'import numpy, PIL'
+      - name: Fetch and verify exact candidate-only raw role inputs
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_transfer_score.py" fetch
+      - name: Compute exact own source render-transfer valid 7x7 RGB SSIM only
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          env -i PATH="/usr/bin:/bin" RUNNER_TEMP="$RUNNER_TEMP" GITHUB_ACTIONS="$GITHUB_ACTIONS" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_ACTOR="$GITHUB_ACTOR" GITHUB_TRIGGERING_ACTOR="$GITHUB_TRIGGERING_ACTOR" GITHUB_REF="$GITHUB_REF" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" /usr/bin/python3 "$RUNNER_TEMP/pixel_transfer_score.py" score
+      - name: Store private scores, side-by-side, absolute RGB diff and HOLD or N/D receipt
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_transfer_score.py" store
+      - name: Clean host-only diagnostic workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/pixel-candidate-render-transfer"
+          rm -f "$RUNNER_TEMP/pixel_transfer_score.py" "$RUNNER_TEMP/pixel-transfer-private-fetch.log" "$RUNNER_TEMP/preflight.py" "$RUNNER_TEMP/artifact_preflight.py" "$RUNNER_TEMP/integration_artifacts.py"

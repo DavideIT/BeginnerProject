@@ -1,0 +1,156 @@
+# Private inactive template: one fresh signed static diagnostic, no install/no original APK/no audio.
+name: Pixel Flow L1 accepted queue gate plaque seam union x86 static UID proof
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/pixel-queue-gate-plaque-seam-x86-static-r1.yml']
+permissions: {}
+concurrency:
+  group: pixel-queue-gate-plaque-seam-x86-static-r1
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Build Pixel accepted queue gate plaque seam union exact x86 static UID proof R1'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      WORD_GRID_PIN: 679c312846b6c9a08daa88b62e0f06efd4bac08b
+      WORD_GRID_BLOB: d808b50c224f017bc8a6090cda98a6470cd7a6ed
+    steps:
+      - name: Fetch and compile immutable private paired regression driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >pixel-x86-static-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_WORD_GRID_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' pixel-x86-static-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_WORD_GRID_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              expected={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_ACTOR':'DavideIT','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','GITHUB_EVENT_NAME':'push','GITHUB_RUN_ATTEMPT':'1','RUNNER_ENVIRONMENT':'github-hosted'}
+              need(all(os.environ.get(k)==v for k,v in expected.items()) and re.fullmatch('[0-9]+',os.environ.get('GITHUB_RUN_ID','')) and re.fullmatch('[a-f0-9]{40}',os.environ.get('GITHUB_SHA','')),'HOST_IDENTITY')
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_WORD_GRID_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['WORD_GRID_PIN']
+              blob=os.environ['WORD_GRID_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/pixel-queue-gate-plaque-seam-x86-static-r1-draft-20261225/pixel_queue_gate_plaque_seam_x86_static.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('pixel_queue_gate_plaque_seam_x86_static.py').write_bytes(script)
+              uid=pull('/contents/android-qa/device/active-five/pixel-queue-gate-plaque-seam-x86-static-r1-draft-20261225/uid_semantics.py?ref=679c312846b6c9a08daa88b62e0f06efd4bac08b',True)
+              need(hashlib.sha1(('blob '+str(len(uid))+'\0').encode()+uid).hexdigest()=='75d4d1f76cea86442a4dd94f3fcb04ed5c1289f5','UID_MODEL_BLOB_HASH')
+              Path('uid_semantics.py').write_bytes(uid)
+              print('DIAG_WORD_GRID_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_WORD_GRID_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile pixel_queue_gate_plaque_seam_x86_static.py uid_semantics.py
+          echo DIAG_WORD_GRID_COMPILE_OK
+          safe_fetch_markers
+      - name: Fetch exact accepted seam union source, signed triple and UID roles before export
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_queue_gate_plaque_seam_x86_static.py" fetch
+      - name: Prepare pinned standard x86 unsigned exporter
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          export EXACT_DIR="$RUNNER_TEMP/pixel-queue-gate-plaque-seam-x86-static-r1"
+          cd "$EXACT_DIR"
+          exec 3>&1
+          exec >export-tools.log 2>&1
+          trap 'echo PROBE_PIXEL_X86_EXPORT_TOOLS_FAILED >&3' ERR
+          curl --proto '=https' -fsSL --retry 3 'https://raw.githubusercontent.com/DavideIT/BeginnerProject/2c1677b50b83a3e7b9d9e67762393fc48abad7fa/lab/export.sh' -o export-original.sh
+          echo '79c7c161add9b71948f5df14044b58cca856abb25b45ca8198ad386610a082b9  export-original.sh' | sha256sum -c
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path("export-original.sh").read_text()
+          anchor='test -s unsigned.apk\n'
+          assert s.count(anchor)==1
+          assert s.count('architectures/x86_64=true')==1 and s.count('architectures/arm64-v8a=false')==1
+          s=s.split(anchor)[0]+anchor+"cp \"$work/unsigned.apk\" \"$EXACT_DIR/unsigned.apk\"\ncp \"$work/godot\" \"$EXACT_DIR/godot\"\nchmod 700 \"$EXACT_DIR/godot\"\n# Independent source copy and Godot import/export in the same pinned toolchain.\n# No source or .godot directory from the first project copy is reused.\ncp -R \"$src\" project-witness\ntest ! -e project-witness/.godot\ncp project/export_presets.cfg project-witness/export_presets.cfg\n./godot --headless --path project-witness --import >witness-import.log 2>&1\nif grep -iE 'SCRIPT ERROR:|Parse Error:' witness-import.log >/dev/null; then exit 1; fi\n./godot --headless --verbose --path project-witness --export-debug Android \"$work/witness.apk\" >witness-export.log 2>&1\ntest -s \"$work/witness.apk\"\nif grep -iE 'SCRIPT ERROR:|Parse Error:' witness-export.log >/dev/null; then exit 1; fi\ncp \"$work/witness.apk\" \"$EXACT_DIR/witness-unsigned.apk\"\n"
+          Path("export-unsigned.sh").write_text(s)
+          PY
+      - name: Two fresh unsigned own-source exports, exact compiler, UID and resource proof before first sign
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          export EXACT_DIR="$RUNNER_TEMP/pixel-queue-gate-plaque-seam-x86-static-r1"
+          cd "$EXACT_DIR"
+          exec 3>&1
+          exec >silent-build.log 2>&1
+          phase=UNSIGNED
+          trap 'echo "PROBE_PIXEL_X86_${phase}_FAILED" >&3' ERR
+          bash export-unsigned.sh "$EXACT_DIR/project" "$EXACT_DIR/never-created.apk"
+          test -s "$EXACT_DIR/unsigned.apk"
+          test -s "$EXACT_DIR/witness-unsigned.apk"
+          test ! -e "$EXACT_DIR/never-created.apk"
+          phase=UNSIGNED_SEMANTIC
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_queue_gate_plaque_seam_x86_static.py" prove_unsigned
+          echo PROBE_PIXEL_X86_CURRENT_UNSIGNED_SEMANTIC_PASS >&3
+          phase=STATIC
+          test -d "$ANDROID_HOME/build-tools/37.0.0"
+          /usr/bin/python3 presign_core.py "$EXACT_DIR"
+          echo PROBE_PIXEL_X86_EXACT_PRESIGN_PASS >&3
+      - name: Verify signed payload unchanged, exact post-sign typed AAPT identity, signer profiles and zero audio
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_queue_gate_plaque_seam_x86_static.py" validate
+      - name: Preserve exact private APK chunks and verify immutable byte readback
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_queue_gate_plaque_seam_x86_static.py" store
+      - name: Cleanup disposable unpublished build workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/pixel-queue-gate-plaque-seam-x86-static-r1"
+          rm -f "$RUNNER_TEMP/pixel_queue_gate_plaque_seam_x86_static.py" "$RUNNER_TEMP/uid_semantics.py" "$RUNNER_TEMP/pixel-x86-static-private-fetch.log"

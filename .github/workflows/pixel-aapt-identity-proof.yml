@@ -1,0 +1,108 @@
+# Private inactive template: host-only exact existing Word candidate AAPT grammar evidence; no export/sign/install/original/audio.
+name: Pixel exact AAPT shared manifest identity proof
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/pixel-aapt-identity-proof.yml']
+permissions: {}
+concurrency:
+  group: pixel-aapt-identity-proof
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Inspect Pixel exact AAPT shared manifest identity grammar'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      WORD_GRID_PIN: 1e2a2fd6998c86b45ec35270862e7c38a57e4cfc
+      WORD_GRID_BLOB: ee817028b57bec4891211f318fbb9a064defae91
+    steps:
+      - name: Fetch and compile immutable private paired regression driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >pixel-aapt-identity-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_WORD_GRID_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' pixel-aapt-identity-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_WORD_GRID_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_WORD_GRID_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['WORD_GRID_PIN']
+              blob=os.environ['WORD_GRID_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/pixel-aapt-identity-proof-draft-20261225/pixel_aapt_identity_proof.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('pixel_aapt_identity_proof.py').write_bytes(script)
+              print('DIAG_WORD_GRID_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_WORD_GRID_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile pixel_aapt_identity_proof.py
+          echo DIAG_WORD_GRID_COMPILE_OK
+          safe_fetch_markers
+      - name: Fetch existing signed silent Word APK and exact historical proof receipts
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_aapt_identity_proof.py" fetch
+      - name: Classify exact archived AAPT identity grammar on immutable signed Word APK
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_aapt_identity_proof.py" classify
+      - name: Preserve only typed private identity receipt and exact byte readback
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/pixel_aapt_identity_proof.py" store
+      - name: Cleanup disposable unpublished build workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/pixel-aapt-identity-proof"
+          rm -f "$RUNNER_TEMP/pixel_aapt_identity_proof.py" "$RUNNER_TEMP/pixel-aapt-identity-private-fetch.log"

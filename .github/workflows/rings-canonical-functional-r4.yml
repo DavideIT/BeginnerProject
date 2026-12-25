@@ -1,0 +1,169 @@
+# Private inactive: exact owner supplied non-media source route/real Godot scene entry, no original execution, no Android/GOLD.
+name: Rotate Rings exact canonical fallback functional route R4
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/rings-canonical-functional-r4.yml']
+permissions: {}
+concurrency:
+  group: rings-canonical-functional-r4-local
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Rotate Rings independent fallback projection and real input cold R4'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      RINGS_ROUTE_PIN: 7409cc40fa3788117eae4d77bce4cb31b3aeaea2
+      RINGS_ROUTE_BLOB: fe8bdf8d3676fa94f76f4d476478034ce5b7fb39
+    steps:
+      - name: Fetch and compile immutable private route driver only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >rings-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_RINGS_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' rings-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            safe_fetch_markers
+            echo "PROBE_RINGS_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_RINGS_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['RINGS_ROUTE_PIN']
+              blob=os.environ['RINGS_ROUTE_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/replica-queue/rings-canonical-functional-r4-draft-20261225/rings_functional_r4.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('rings_functional_r4.py').write_bytes(script)
+              print('DIAG_RINGS_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_RINGS_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile rings_functional_r4.py
+          echo DIAG_RINGS_COMPILE_OK
+          safe_fetch_markers
+      - name: Prepare pinned standard-format parser tools before offline source execution
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          python3 -m venv "$RUNNER_TEMP/rings-functional-r4-venv"
+          "$RUNNER_TEMP/rings-functional-r4-venv/bin/python" -m pip --disable-pip-version-check install --only-binary=:all: Brotli==1.1.0 UnityPy==1.25.0 archspec==0.2.9 astc-encoder-py==0.1.12 attrs==26.1.0 etcpak==0.9.15 fmod_toolkit==0.1.3 fsspec==2026.9.0 lz4==4.4.5 pillow==13.0.0 pip==24.0 pyfmodex==0.7.2 texture2ddecoder==1.0.6 >/dev/null
+          "$RUNNER_TEMP/rings-functional-r4-venv/bin/python" -m pip check >/dev/null
+      - name: Prepare official pinned Godot engine before isolated run
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir -m700 -p "$RUNNER_TEMP/rings-canonical-functional-r4"
+          cd "$RUNNER_TEMP/rings-canonical-functional-r4"
+          curl --proto '=https' -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
+          unzip -qo engine.zip
+          chmod 700 Godot_v4.8-stable_linux.x86_64
+          rm engine.zip
+      - name: Fetch exact pinned private source and owner-provided archive only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/rings_functional_r4.py" fetch
+      - name: One isolated independent source world projection and real own fallback viewport route
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          folder="$RUNNER_TEMP/rings-canonical-functional-r4"
+          ns="rings-canonical-functional-r4-${GITHUB_RUN_ID}"
+          test -z "$(sudo ip netns list | grep -F "$ns" || true)"
+          sudo ip netns add "$ns"
+          inode="$(sudo stat -Lc '%i' "/run/netns/$ns")"
+          [[ "$inode" =~ ^[0-9]+$ ]]
+          cleanup_owned_empty_namespace() {
+            local rc=$? current pids
+            trap - EXIT
+            set +e
+            current="$(sudo stat -Lc '%i' "/run/netns/$ns")"
+            if [ "$current" != "$inode" ]; then echo PROBE_NAMESPACE_OWNERSHIP_MISMATCH; exit 1; fi
+            for j in {1..10}; do
+              pids="$(sudo ip netns pids "$ns")" || exit 1
+              [ -z "$pids" ] && break
+              sleep 1
+            done
+            if [ -n "$pids" ]; then echo PROBE_NAMESPACE_NONEMPTY_NO_SIGNAL; exit 1; fi
+            current="$(sudo stat -Lc '%i' "/run/netns/$ns")"
+            if [ "$current" != "$inode" ]; then echo PROBE_NAMESPACE_OWNERSHIP_MISMATCH; exit 1; fi
+            sudo ip netns del "$ns" || exit 1
+            if sudo test -e "/run/netns/$ns"; then exit 1; fi
+            exit "$rc"
+          }
+          trap cleanup_owned_empty_namespace EXIT
+          sudo ip -n "$ns" link set lo up
+          test "$(sudo ip -n "$ns" -o link show | wc -l)" = 1
+          test -z "$(sudo ip -n "$ns" -4 route show table main)"
+          test -z "$(sudo ip -n "$ns" -6 route show table main)"
+          host="$(readlink /proc/self/ns/net)"
+          mkdir -m700 "$folder/home"
+          if ! sudo ip netns exec "$ns" unshare --mount --propagation private bash -c '
+            set -eu
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3/home" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" GITHUB_ACTIONS=true GITHUB_REPOSITORY=DavideIT/BeginnerProject GITHUB_ACTOR=DavideIT GITHUB_TRIGGERING_ACTOR=DavideIT GITHUB_REF=refs/heads/qa/android-abi-lab-20261220 GITHUB_EVENT_NAME=push GITHUB_RUN_ATTEMPT=1 RUNNER_ENVIRONMENT=github-hosted GITHUB_RUN_ID="$6" GITHUB_SHA="$7" "$4/rings-functional-r4-venv/bin/python" "$4/rings_functional_r4.py" execute
+          ' _ "$(id -u)" "$(id -g)" "$folder" "$RUNNER_TEMP" "$host" "$GITHUB_RUN_ID" "$GITHUB_SHA" >"$folder/private-execute.log" 2>&1; then
+            echo PROBE_RINGS_CANONICAL_FUNCTIONAL_R4_HOLD
+            exit 1
+          fi
+          echo DIAG_RINGS_CANONICAL_FUNCTIONAL_R4_PASS_NOT_GOLD
+      - name: Preserve sanitized exact private source receipt or held negative
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/rings_functional_r4.py" store
+      - name: Remove disposable private source workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/rings-canonical-functional-r4" "$RUNNER_TEMP/rings-functional-r4-venv"
+          rm -f "$RUNNER_TEMP/rings_functional_r4.py" "$RUNNER_TEMP/rings-private-fetch.log"

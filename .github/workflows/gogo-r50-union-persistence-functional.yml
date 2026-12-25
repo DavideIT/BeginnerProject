@@ -1,0 +1,107 @@
+# Private inert local own-source visual diagnostic. No Android or original execution.
+name: GOGO R50 union own source real touch persistence diagnostic
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/gogo-r50-union-persistence-functional.yml']
+permissions: {}
+concurrency:
+  group: gogo-r50-union-persistence-functional
+  cancel-in-progress: false
+jobs:
+  local:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Evaluate exact GOGO R50 union own real touch persistence fault and recovery'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOGO_FUNCTIONAL_PIN: 5e2794d52b2760bb5130364f4e86e699636f977d
+    steps:
+      - name: Fetch exact private own visual diagnostic driver
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 -I - <<'PY'
+          import ast,hashlib,json,os,re,sys,urllib.request as h
+          from pathlib import Path
+          token=os.environ.pop('APK_READ','')
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=h.build_opener(NoRedirect)
+          def req(path='',raw=False):
+              q=h.Request('https://api.github.com/repos/DavideIT/reskin'+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'})
+              with opener.open(q,timeout=100) as r:return r.read()
+          try:
+              p=json.loads(req())
+              assert token and p['private'] and p['visibility']=='private' and p['id']==1478052763 and p['owner']['id']==19571992 and p['full_name']=='DavideIT/reskin' and not p['fork']
+              d=os.environ['GOGO_FUNCTIONAL_PIN'];assert re.fullmatch('[a-f0-9]{40}',d)
+              b=req('/contents/Factory3D/Orbita03/gogo-native-path-r46-20261224/r50-union-persistence-functional-draft-20261225/functional_probe.py?ref='+d,True)
+              assert len(b)<200000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='d58ac7622c017b231e2c6e7618b955b7d6f76d4a'
+              parsed=ast.parse(b,filename='gogo_functional_probe.py',mode='exec');compile(parsed,'gogo_functional_probe.py','exec');compile(b,'gogo_functional_probe.py','exec')
+              Path('gogo_functional_probe.py').write_bytes(b)
+          except Exception:sys.exit('GOGO_FUNCTIONAL_SCRIPT_PIN_HOLD')
+          PY
+          /usr/bin/python3 -m py_compile gogo_functional_probe.py
+      - name: Exact Godot engine and standard free renderer tools
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y xvfb xauth python3-pil python3-numpy unzip libgl1-mesa-dri
+          cd "$RUNNER_TEMP"
+          mkdir -p gogo-head-engine
+          curl --proto '=https' -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o gogo-head-engine/engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  gogo-head-engine/engine.zip" | sha256sum -c
+          unzip -qo gogo-head-engine/engine.zip -d gogo-head-engine
+          chmod 700 gogo-head-engine/Godot_v4.8-stable_linux.x86_64
+          rm gogo-head-engine/engine.zip
+      - name: Verify exact current own union source and static identity; no original
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/gogo_functional_probe.py" fetch
+      - name: Exercise three cold own scratch persistence phases through real scene touch in loopback-only namespace
+        shell: bash
+        run: |
+          set -eu
+          folder="$RUNNER_TEMP/gogo-r50-union-persistence-functional"
+          host_netns="$(readlink /proc/self/ns/net)"
+          mkdir -p "$folder/isolated-home"
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          timeout 700s sudo unshare --net --mount --pid --fork --kill-child=SIGKILL --mount-proc --propagation private bash -c '
+            set -eu
+            test "$$" = 1
+            test "$(readlink /proc/self/ns/net)" != "$5"
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" = 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            test ! -S /run/systemd/resolve/io.systemd.Resolve
+            test ! -S /run/dbus/system_bus_socket
+            test ! -S /var/run/nscd/socket
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" PATH=/usr/bin:/bin RUNNER_TEMP="$4" HOST_NETNS="$5" GODO_BIN="$4/gogo-head-engine/Godot_v4.8-stable_linux.x86_64" /usr/bin/python3 "$4/gogo_functional_probe.py" local
+          ' _ "$(id -u)" "$(id -g)" "$folder/isolated-home" "$RUNNER_TEMP" "$host_netns"
+      - name: Persist typed private scratch-only result and exact test source
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          /usr/bin/python3 "$RUNNER_TEMP/gogo_functional_probe.py" store
+      - name: Clean disposable source-render workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/gogo-r50-union-persistence-functional" "$RUNNER_TEMP/gogo-head-engine"
+          rm -f "$RUNNER_TEMP/gogo_functional_probe.py"

@@ -1,0 +1,115 @@
+# Private inert workflow template; isolated actual Godot functional diagnostic, no APK or original runtime.
+name: Pixel R58 exact isolated current quad native source logical route
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/pixel-r58-current-quad-native.yml']
+permissions: {}
+concurrency:
+  group: pixel-r58-current-quad-native
+  cancel-in-progress: false
+jobs:
+  verify-source:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Verify Pixel R58 isolated current quad source logical route and exact baseline'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - name: Fetch exact private script and authorized existing archive
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          try:
+              expected={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_ACTOR':'DavideIT','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','GITHUB_EVENT_NAME':'push','GITHUB_RUN_ATTEMPT':'1','RUNNER_ENVIRONMENT':'github-hosted'}
+              if not all(os.environ.get(k)==v for k,v in expected.items()) or not re.fullmatch('[0-9]+',os.environ.get('GITHUB_RUN_ID','')) or not re.fullmatch('[a-f0-9]{40}',os.environ.get('GITHUB_SHA','')):raise RuntimeError('HOST_IDENTITY')
+              token=os.environ.get('READ_TOKEN','')
+              if not token:raise RuntimeError('TOKEN')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with h.build_opener(NoRedirect).open(h.Request(api+path,headers=headers),timeout=120) as r:return r.read()
+              d=json.loads(pull(''))
+              if not (d['id']==1478052763 and d['owner']['id']==19571992 and d['private'] is True and d['visibility']=='private' and d['full_name']=='DavideIT/reskin' and d['fork'] is False):raise RuntimeError('PRIVATE_REPO')
+              raw=pull('/contents/android-qa/pixel/qa/source-r58-current-quad-native-draft-20261225/r58_current_native.py?ref=38776241371b5db6b4f9de115848d88c5ae9b34f',True)
+              if hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()!='724fe90fe94c02a0c26dbbaaa8deaad45e25dd9a':raise RuntimeError('SCRIPT_BLOB')
+              compile(raw,'r58_current_native.py','exec')
+              Path('r58_current_native.py').write_bytes(raw)
+              print('DIAG_R58_BOOTSTRAP',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_R58_BOOTSTRAP_'+reason,flush=True);sys.exit(1)
+          PY
+          /usr/bin/python3 "$RUNNER_TEMP/r58_current_native.py" fetch
+      - name: Prepare official pinned Godot engine and standard local visual tools before offline run
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null || ! /usr/bin/python3 -c 'import PIL,numpy' 2>/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y xvfb xauth python3-pil python3-numpy
+          fi
+          cd "$RUNNER_TEMP/pixel-r58-current-quad-native"
+          mkdir -m700 engine
+          curl --proto '=https' -fsSL --retry 2 https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o engine.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip" | sha256sum -c
+          unzip -qo engine.zip -d engine
+          chmod 700 engine/Godot_v4.8-stable_linux.x86_64
+          rm engine.zip
+      - name: Verify exact source fixture and isolated current Godot route in owned offline namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          folder="$RUNNER_TEMP/pixel-r58-current-quad-native"
+          test -f "$folder/pixel.xapk"
+          test -x /usr/bin/g++
+          mkdir -m 700 "$folder/home"
+          host_netns="$(readlink /proc/self/ns/net)"
+          test "$(readlink -f /var/run)" = /run
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*) exit 1;; esac
+          meta=("GITHUB_ACTIONS=$GITHUB_ACTIONS" "GITHUB_REPOSITORY=$GITHUB_REPOSITORY" "GITHUB_ACTOR=$GITHUB_ACTOR" "GITHUB_TRIGGERING_ACTOR=$GITHUB_TRIGGERING_ACTOR" "GITHUB_REF=$GITHUB_REF" "GITHUB_EVENT_NAME=$GITHUB_EVENT_NAME" "GITHUB_RUN_ATTEMPT=$GITHUB_RUN_ATTEMPT" "RUNNER_ENVIRONMENT=$RUNNER_ENVIRONMENT" "GITHUB_RUN_ID=$GITHUB_RUN_ID" "GITHUB_SHA=$GITHUB_SHA")
+          test "${#meta[@]}" = 10
+          timeout --signal=TERM --kill-after=10s 2700s sudo unshare --net --mount --pid --fork --kill-child=SIGKILL --mount-proc --propagation private bash -c '
+            set -eu
+            test "$$" = 1
+            test "$(readlink /proc/self/ns/net)" != "$5"
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" = 1
+            test -z "$(ip -4 route show table main)"
+            test -z "$(ip -6 route show table main)"
+            mount -t tmpfs -o mode=0755,nosuid,nodev,noexec tmpfs /run
+            mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
+            test ! -S /run/systemd/resolve/io.systemd.Resolve
+            test ! -S /run/dbus/system_bus_socket
+            test ! -S /var/run/nscd/socket
+            test ! -e /dev/snd
+            test "$#" = 15
+            exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i HOME="$3" PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$4" HOST_NETNS="$5" "${@:6}" /usr/bin/python3 "$4/r58_current_native.py" execute_native
+          ' _ "$(id -u)" "$(id -g)" "$folder/home" "$RUNNER_TEMP" "$host_netns" "${meta[@]}"
+      - name: Preserve sanitized exact receipt only, including HOLD
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test -f "$RUNNER_TEMP/r58_current_native.py"
+          /usr/bin/python3 "$RUNNER_TEMP/r58_current_native.py" store
+      - name: Remove disposable private source and solver bytes
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/pixel-r58-current-quad-native"
+          rm -f -- "$RUNNER_TEMP/r58_current_native.py"

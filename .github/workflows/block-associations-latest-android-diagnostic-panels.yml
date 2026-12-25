@@ -1,0 +1,69 @@
+# Inert review-only private diagnostic panel, no original execution or score.
+name: Block Blast and Associations latest Android diagnostic panels
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/block-associations-latest-android-diagnostic-panels.yml']
+permissions: {}
+concurrency:
+  group: block-associations-latest-android-diagnostic-panels
+  cancel-in-progress: false
+jobs:
+  panel:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Create private Block Blast and Associations latest Android diagnostic panels once'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Install host-only PNG library and caption font
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y python3-pil fonts-dejavu-core
+      - name: Fetch and compile exact private driver
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 - <<'PY'
+          import ast,hashlib,json,os,urllib.request as h
+          from pathlib import Path
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoRedirect)
+          token=os.environ.pop('APK_READ','')
+          assert token
+          api='https://api.github.com/repos/DavideIT/reskin'
+          def req(path,raw=False):
+              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+              with op.open(h.Request(api+path,headers=headers),timeout=120) as r:return r.read()
+          d=json.loads(req(''))
+          assert d['id']==1478052763 and d['owner']['id']==19571992 and d['private'] is True and d['visibility']=='private' and d['fork'] is False and d['archived'] is False and d['full_name']=='DavideIT/reskin'
+          b=req('/contents/android-qa/device/active-five/block-associations-latest-android-diagnostic-panels-draft-20261225/panel.py?ref=cc4640c1362403feb847cf5779ae921ee2c2cca8',True)
+          assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='5f2c616e1578e2f98ee5669c2c10b01b6be91a45'
+          compile(ast.parse(b),'panel.py','exec')
+          (Path(os.environ['RUNNER_TEMP'])/'block_associations_panel.py').write_bytes(b)
+          PY
+      - name: Combine four exact independently pinned PNGs into two unscaled panels
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/block_associations_panel.py" combine
+      - name: Store two private panels and one exact receipt, verify readback
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 "$RUNNER_TEMP/block_associations_panel.py" store
+      - name: Remove private panel scratch
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/block-associations-pair-diagnostic" "$RUNNER_TEMP/block_associations_panel.py"

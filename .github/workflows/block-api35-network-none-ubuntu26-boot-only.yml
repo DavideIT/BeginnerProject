@@ -1,0 +1,123 @@
+# Private inactive template: no APK/no app ARM64 boot-only capacity proof, no execution.
+name: Block distinct Ubuntu26 ARM64 host and API35 network-none direct OS boot capacity
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/block-api35-network-none-ubuntu26-boot-only.yml']
+permissions: {}
+concurrency:
+  group: block-api35-network-none-ubuntu26-boot-only
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Probe Block distinct free Ubuntu26 ARM64 host then API35 network-none boot'
+    environment: android-lab
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Verify standard public ARM runner only (no ADB)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY/$GITHUB_ACTOR/$GITHUB_TRIGGERING_ACTOR" = 'DavideIT/BeginnerProject/DavideIT/DavideIT'
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          test "$(uname -m)" = aarch64
+          /usr/bin/python3 - <<'PY'
+          import json,os
+          r=json.load(open(os.environ['GITHUB_EVENT_PATH']))['repository']
+          assert r['id']==59664237 and r['owner']['id']==19571992 and r['full_name']=='DavideIT/BeginnerProject' and r['private'] is False and r['fork'] is False
+          PY
+      - name: Fetch exact private boot-only driver (no APKs or app data)
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP"
+          /usr/bin/python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h
+          from pathlib import Path
+          expected={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_ACTOR':'DavideIT','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','GITHUB_EVENT_NAME':'push','GITHUB_RUN_ATTEMPT':'1','RUNNER_ENVIRONMENT':'github-hosted'}
+          def need(ok,reason):
+              if not ok:sys.exit('PROBE_BLOCK_API35_UBUNTU26_NONE_BOOTSTRAP_'+reason)
+          need(all(os.environ.get(k)==v for k,v in expected.items()) and re.fullmatch('[0-9]+',os.environ.get('GITHUB_RUN_ID','')) and re.fullmatch('[a-f0-9]{40}',os.environ.get('GITHUB_SHA','')),'HOST_IDENTITY')
+          token=os.environ.get('APK_READ','');need(bool(token),'TOKEN')
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          opener=h.build_opener(NoRedirect)
+          api='https://api.github.com/repos/DavideIT/reskin'
+          def pull(path,raw=False):
+              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+              with opener.open(h.Request(api+path,headers=headers),timeout=120) as r:return r.read()
+          try:
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'PRIVATE_REPO_IDENTITY')
+              def official(repo,path,ref):
+                  url="https://api.github.com/repos/"+repo+"/contents/"+path+"?ref="+ref
+                  with opener.open(h.Request(url,headers={"Accept":"application/vnd.github.raw+json"}),timeout=120) as r:return r.read()
+              doc=official("github/docs","data/reusables/actions/supported-github-runners.md","4810584fb4e8cbac9a162cda0bdcad0b35de0dea")
+              need(hashlib.sha1(("blob "+str(len(doc))+"\0").encode()+doc).hexdigest()=="f5e232c593ddf8c618f04f4c7d9ee098e8b07e29" and b"ubuntu-26.04-arm" in doc and b"free and unlimited on public repositories" in doc,"OFFICIAL_FREE_PUBLIC_ARM_LABEL")
+              host=official("actions/runner-images","images/ubuntu/Ubuntu2604-Arm64-Readme.md","fa7a9d160e17b56a5a86ba5d88dd47ac322ff137")
+              need(hashlib.sha1(("blob "+str(len(host))+"\0").encode()+host).hexdigest()=="e0d116d4279611cca28501687f6c4af6780c7a2f" and b"7.0.0-1024-azure" in host and b"Docker Server 29.4.2" in host,"OFFICIAL_DISTINCT_HOST_IMAGE")
+              q=pull('/contents/proof.json?ref=9668a16116ab4b9e88dfe2542227b5530ea97bde',True)
+              need(hashlib.sha1(('blob '+str(len(q))+'\0').encode()+q).hexdigest()=='ed7aaa3dcbe249eaa5e36715a8479edc2c2d3478','API31_NETWORK_NONE_ACTUAL_PROOF')
+              prior=json.loads(q)
+              need(prior['preboot_network_none_verified'] is True and prior['guest_network_before']['interfaces']==['lo'] and prior['guest']['properties']['ro.build.version.sdk']=='31' and prior['guest']['surfaceflinger_elf_machine']==183 and prior['guest']['package_manager_system_ready'] is True and prior['failure']=='OWN_ADB_SERVER_EXIT' and prior['input_apks_read']==prior['application_inputs']==0,'API31_DIRECT_OS_CAPACITY_ONLY')
+              b=pull('/contents/android-qa/block-independent-20261224/audit/api35-network-none-ubuntu26-boot-20261225/block_api35_ubuntu26_boot.py?ref=ef53705de56dc63a21ce97d811604025b3115a49',True)
+              need(hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='911ba09cbdc327eb40afac1959d328c13149f21e','DRIVER_BLOB')
+              compile(b,'block_api35_ubuntu26_boot.py','exec')
+              Path('block_api35_ubuntu26_boot.py').write_bytes(b)
+          except Exception:sys.exit('PROBE_BLOCK_API35_UBUNTU26_NONE_BOOTSTRAP_PRIVATE_FETCH')
+          print('DIAG_BLOCK_API35_UBUNTU26_NONE_BOOTSTRAP_PIN_VERIFIED')
+          PY
+      - name: Qualify distinct Ubuntu26 kernel/Docker/binder then one exact API35 network-none guest boot
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if /usr/bin/python3 "$RUNNER_TEMP/block_api35_ubuntu26_boot.py" boot >"$RUNNER_TEMP/block-api35-ubuntu26-none-private.log" 2>&1; then
+            echo DIAG_BLOCK_API35_UBUNTU26_NONE_BOOT_ONLY_PASS
+          else
+            echo PROBE_BLOCK_API35_UBUNTU26_NONE_BOOT_ONLY_HOLD
+            exit 1
+          fi
+      - name: Store only sanitized boot-only proof or HOLD
+        if: always()
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'])/'block-api35-network-none-ubuntu26-boot-only'/'proof.json'
+          stage='REPORT_MISSING';status='HOLD'
+          if p.is_file() and not p.is_symlink() and p.stat().st_size<=32768:
+              try:
+                  d=json.loads(p.read_bytes())
+                  s=d.get('stage','REPORT_UNKNOWN');q=d.get('status','HOLD')
+                  if isinstance(s,str) and re.fullmatch('[A-Z0-9_]{1,60}',s):stage=s
+                  if isinstance(q,str) and re.fullmatch('[A-Z0-9_]{1,80}',q):status=q
+              except Exception:stage='REPORT_UNREADABLE'
+          print('DIAG_BLOCK_API35_UBUNTU26_NONE_STORE_PRE_STAGE_'+stage+'_'+status,flush=True)
+          PY
+          test -f "$RUNNER_TEMP/block_api35_ubuntu26_boot.py" || { echo PROBE_BLOCK_API35_UBUNTU26_NONE_STORE_DRIVER_MISSING; exit 1; }
+          if /usr/bin/python3 "$RUNNER_TEMP/block_api35_ubuntu26_boot.py" store >"$RUNNER_TEMP/block-api35-ubuntu26-none-store.log" 2>&1; then
+            grep -Fxq DIAG_BLOCK_API35_UBUNTU26_NONE_PRIVATE_PROOF_STORED "$RUNNER_TEMP/block-api35-ubuntu26-none-store.log"
+            echo DIAG_BLOCK_API35_UBUNTU26_NONE_PRIVATE_STORE_VERIFIED
+          else
+            if grep -Fxq DIAG_BLOCK_API35_UBUNTU26_NONE_PRIVATE_PROOF_STORED "$RUNNER_TEMP/block-api35-ubuntu26-none-store.log"; then
+              echo PROBE_BLOCK_API35_UBUNTU26_NONE_PRIVATE_STORED_HOLD
+            else
+              echo PROBE_BLOCK_API35_UBUNTU26_NONE_PRIVATE_STORE_FAILED
+            fi
+            exit 1
+          fi
+      - name: Purge private metadata staging after owned guest cleanup
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/block-api35-network-none-ubuntu26-boot-only" "$RUNNER_TEMP/block_api35_ubuntu26_boot.py" "$RUNNER_TEMP/block-api35-ubuntu26-none-store.log" "$RUNNER_TEMP/block-api35-ubuntu26-none-private.log"

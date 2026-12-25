@@ -1,0 +1,68 @@
+# Inert review-only host diagnostic: no APK/lease access, no Android, no score.
+name: GOGO historical exact screenshot role OCR host diagnostic only
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/gogo-historical-role-ocr-diagnostic.yml']
+permissions: {}
+concurrency:
+  group: gogo-historical-role-ocr-diagnostic
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose retained GOGO historical role OCR only without original execution'
+    environment: android-lab
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 8
+    steps:
+      - name: Install same actual R2 OCR and pixel dependencies only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          test "$(uname -m)" = aarch64
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y tesseract-ocr=5.3.4-1build5 tesseract-ocr-eng=1:4.1.0-2 tesseract-ocr-osd=1:4.1.0-2 python3-pil=10.2.0-1ubuntu1.5 python3-numpy=1:1.26.4+ds-6ubuntu1
+      - name: Read exact private review-only host code and compile
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 - <<'PY'
+          import ast,hashlib,json,os,urllib.request as h
+          from pathlib import Path
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoRedirect)
+          token=os.environ.pop('APK_READ','')
+          assert token
+          api='https://api.github.com/repos/DavideIT/reskin'
+          def req(path,raw=False):
+              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+              with op.open(h.Request(api+path,headers=headers),timeout=120) as r:return r.read()
+          d=json.loads(req(''))
+          assert d['id']==1478052763 and d['owner']['id']==19571992 and d['private'] is True and d['full_name']=='DavideIT/reskin'
+          b=req('/contents/Factory3D/Orbita03/gogo-native-path-r46-20261224/gogo-historical-role-ocr-diagnostic-draft-20261225/historical_role_ocr.py?ref=740a96cdfa74f48e2b7cff8e83d54467fdc0c3b0',True)
+          assert hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()=='2dae74e581d45136b13a76f0e3c52b500711aed9'
+          compile(ast.parse(b),'historical_role_ocr.py','exec')
+          (Path(os.environ['RUNNER_TEMP'])/'historical_role_ocr.py').write_bytes(b)
+          PY
+      - name: Evaluate retained screenshot only, typed exact predicates
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/historical_role_ocr.py" analyze
+      - name: Persist private diagnostic only, never raw image or OCR
+        if: always()
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/gogo-static-role-diagnostic.json"
+          /usr/bin/python3 "$RUNNER_TEMP/historical_role_ocr.py" store

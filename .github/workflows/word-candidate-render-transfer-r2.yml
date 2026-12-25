@@ -1,0 +1,192 @@
+# Private inactive template: one desktop old/new pair, no Android, no game-original APK.
+name: Word Search own exact desktop to native effective render transfer
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/word-candidate-render-transfer-r2.yml']
+permissions: {}
+concurrency:
+  group: word-candidate-render-transfer
+  cancel-in-progress: false
+jobs:
+  pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.head_commit.message == 'Compare Word Search exact own desktop native endpoint render transfer R2 literal isolation'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      WORD_GRID_PIN: 27e4397a794e170c5e4466bfea9c5162c84815b1
+      WORD_GRID_BLOB: b848ddbe8c2ec60d2b5d6523a4db37c7fef2d722
+    steps:
+      - name: Fetch and compile immutable private paired regression driver only
+        id: bootstrap
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          exec 3>&1
+          cd "$RUNNER_TEMP"
+          exec >word-grid-private-fetch.log 2>&1
+          phase=BOOTSTRAP
+          safe_fetch_markers() {
+            grep -E '^(DIAG_WORD_GRID_(BOOTSTRAP_REPO_OK|BOOTSTRAP_PIN_OK|COMPILE_OK|FETCH_(GUARD|INDEX|REFERENCES|PARTS)_OK)|DIAG_PRIVATE_INPUT_VERIFIED|PROBE_[A-Z0-9_]{1,125})$' word-grid-private-fetch.log >&3 || true
+          }
+          fetch_failed() {
+            local rc=$?
+            printf '{"status":"HOLD","stage":"%s","rc":%s}\n' "$phase" "$rc" >"$RUNNER_TEMP/word-transfer-bootstrap-status.json"
+            safe_fetch_markers
+            echo "PROBE_WORD_GRID_FETCH_${phase}_FAILED" >&3
+            exit "$rc"
+          }
+          trap fetch_failed ERR
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys,urllib.request as h,urllib.error as e
+          from pathlib import Path
+          phase='TOKEN'
+          def need(ok,reason):
+              if not ok:raise RuntimeError(reason)
+          try:
+              token=os.environ.get('APK_READ','')
+              need(bool(token),'MISSING')
+              class NoRedirect(h.HTTPRedirectHandler):
+                  def redirect_request(self,*a):return None
+              opener=h.build_opener(NoRedirect)
+              api='https://api.github.com/repos/DavideIT/reskin'
+              def pull(path,raw=False):
+                  headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'}
+                  with opener.open(h.Request(api+path,headers=headers),timeout=100) as r:return r.read()
+              phase='REPO'
+              d=json.loads(pull(''))
+              need(d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and d['fork'] is False,'IDENTITY')
+              print('DIAG_WORD_GRID_BOOTSTRAP_REPO_OK',flush=True)
+              phase='PIN'
+              pin=os.environ['WORD_GRID_PIN']
+              blob=os.environ['WORD_GRID_BLOB']
+              need(re.fullmatch('[a-f0-9]{40}',pin) and re.fullmatch('[a-f0-9]{40}',blob),'BAD_PIN')
+              script=pull('/contents/android-qa/device/active-five/word-candidate-render-transfer-draft-20261225/word_transfer_driver.py?ref='+pin,True)
+              need(hashlib.sha1(('blob '+str(len(script))+'\0').encode()+script).hexdigest()==blob,'BLOB_HASH')
+              Path('word_transfer_driver.py').write_bytes(script)
+              print('DIAG_WORD_GRID_BOOTSTRAP_PIN_OK',flush=True)
+          except Exception as exc:
+              reason='HTTP_'+str(exc.code) if isinstance(exc,e.HTTPError) else str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__.upper()
+              if not re.fullmatch('[A-Z0-9_]{1,60}',reason):reason='ERROR'
+              print('PROBE_WORD_GRID_BOOTSTRAP_'+phase+'_'+reason,flush=True)
+              sys.exit(1)
+          PY
+          phase=COMPILE
+          /usr/bin/python3 -m py_compile word_transfer_driver.py
+          printf '{"status":"COMPILE_PASS","stage":"COMPILE","rc":0}\n' >"$RUNNER_TEMP/word-transfer-bootstrap-status.json"
+          echo DIAG_WORD_GRID_COMPILE_OK
+          safe_fetch_markers
+      - name: Fetch exact silent current source and own archived native frames only
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/word_transfer_driver.py" fetch
+      - name: Ensure proven desktop software renderer and numeric tools
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null || ! command -v tesseract >/dev/null || ! /usr/bin/python3 -c 'import numpy, PIL' 2>/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y xvfb xauth python3-numpy python3-pil tesseract-ocr tesseract-ocr-eng
+          fi
+          command -v xvfb-run >/dev/null
+          command -v xauth >/dev/null
+          command -v tesseract >/dev/null
+          /usr/bin/python3 -c 'import numpy, PIL'
+      - name: Fetch and verify exact official pinned engine on host
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          env -u APK_READ -u READ_TOKEN -u CAPTURE_WRITE /usr/bin/python3 "$RUNNER_TEMP/word_transfer_driver.py" engine
+      - name: Isolated exact current desktop fixture and own endpoint qualification/score
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          test "$RUNNER_TEMP" = "$(realpath -e "$RUNNER_TEMP")"
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*|/var/run|/var/run/*) exit 1;; esac
+          test ! -e /dev/snd
+          test -x /usr/sbin/ip
+          command -v unshare >/dev/null
+          command -v setpriv >/dev/null
+          host_net="$(readlink /proc/self/ns/net)"
+          host_mnt="$(readlink /proc/self/ns/mnt)"
+          cat >"$RUNNER_TEMP/word-transfer-isolated.sh" <<'SH'
+          set -eu
+          test "$(readlink /proc/self/ns/net)" != "$4"
+          test "$(readlink /proc/self/ns/mnt)" != "$5"
+          mount -t tmpfs -o mode=1777,nosuid,nodev,size=128m tmpfs /tmp
+          mount -t tmpfs -o mode=0755,nosuid,nodev,size=32m tmpfs /run
+          /usr/sbin/ip link set lo up
+          test "$(/usr/sbin/ip -o link show | wc -l)" = 1
+          test -z "$(/usr/sbin/ip -4 route show table main)"
+          test -z "$(/usr/sbin/ip -6 route show table main)"
+          test ! -e /dev/snd
+          exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i PATH="/usr/sbin:/usr/bin:/sbin:/bin" RUNNER_TEMP="$3" HOST_NETNS="$4" HOST_MOUNTNS="$5" GITHUB_ACTIONS="$6" GITHUB_REPOSITORY="$7" GITHUB_ACTOR="$8" GITHUB_TRIGGERING_ACTOR="$9" GITHUB_REF="${10}" GITHUB_EVENT_NAME="${11}" GITHUB_RUN_ATTEMPT="${12}" RUNNER_ENVIRONMENT="${13}" GITHUB_RUN_ID="${14}" GITHUB_SHA="${15}" /bin/bash -c 'set -eu; /usr/bin/python3 "$RUNNER_TEMP/word_transfer_driver.py" render; /usr/bin/python3 "$RUNNER_TEMP/word_transfer_driver.py" score'
+          SH
+          chmod 700 "$RUNNER_TEMP/word-transfer-isolated.sh"
+          env -u APK_READ -u READ_TOKEN -u CAPTURE_WRITE sudo unshare --net --mount --propagation private /bin/bash "$RUNNER_TEMP/word-transfer-isolated.sh" "$(id -u)" "$(id -g)" "$RUNNER_TEMP" "$host_net" "$host_mnt" "$GITHUB_ACTIONS" "$GITHUB_REPOSITORY" "$GITHUB_ACTOR" "$GITHUB_TRIGGERING_ACTOR" "$GITHUB_REF" "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ATTEMPT" "$RUNNER_ENVIRONMENT" "$GITHUB_RUN_ID" "$GITHUB_SHA"
+      - name: Preserve own render diagnostic or held negative
+        if: always() && !cancelled() && steps.bootstrap.outcome == 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 "$RUNNER_TEMP/word_transfer_driver.py" store
+      - name: Independently preserve bounded bootstrap HOLD even if driver cannot compile
+        if: always() && !cancelled() && steps.bootstrap.outcome != 'success'
+        env:
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 - <<'PY'
+          import base64,hashlib,json,os,re,urllib.request as h
+          from pathlib import Path
+          assert os.environ['GITHUB_REPOSITORY']=='DavideIT/BeginnerProject' and os.environ['GITHUB_REF']=='refs/heads/qa/android-abi-lab-20261220' and os.environ['GITHUB_ACTOR']==os.environ['GITHUB_TRIGGERING_ACTOR']=='DavideIT' and os.environ['GITHUB_RUN_ATTEMPT']=='1' and os.environ['GITHUB_EVENT_NAME']=='push' and os.environ['RUNNER_ENVIRONMENT']=='github-hosted'
+          run=os.environ['GITHUB_RUN_ID'];assert re.fullmatch('[0-9]+',run)
+          token=os.environ.pop('CAPTURE_WRITE','');assert token
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoRedirect);root='https://api.github.com/repos/DavideIT/reskin'
+          def api(path='',data=None,raw=False):
+              headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json','Content-Type':'application/json'}
+              with op.open(h.Request(root+path,data=None if data is None else json.dumps(data).encode(),headers=headers),timeout=60) as r:b=r.read()
+              return b if raw else json.loads(b)
+          def guard():
+              d=api();assert d['id']==1478052763 and d['owner']['id']==19571992 and d['private'] is True and d['visibility']=='private' and d['full_name']=='DavideIT/reskin' and not d['fork']
+          guard()
+          stage='BOOTSTRAP_STATUS_UNAVAILABLE';rc=None
+          p=Path(os.environ['RUNNER_TEMP'])/'word-transfer-bootstrap-status.json'
+          if p.is_file() and p.stat().st_size<256:
+              x=json.loads(p.read_bytes())
+              if x.get('status')=='HOLD' and x.get('stage') in ('BOOTSTRAP','COMPILE') and type(x.get('rc')) is int and 0<x['rc']<=255:stage=x['stage'];rc=x['rc']
+          row={'schema':'word-own-transfer-bootstrap-hold-v1','run_id':run,'status':'HOLD','stage':stage,'rc':rc,'driver_commit':'27e4397a794e170c5e4466bfea9c5162c84815b1','driver_blob':'b848ddbe8c2ec60d2b5d6523a4db37c7fef2d722','prior_compile_failure_run':51700566041,'source_fetch':False,'engine_fetch':False,'desktop_render':False,'android_launches':0,'original_launches':0,'strict_original_ssim':None,'own_transfer_ssim':None,'gold_credit':0,'certified_paths':0}
+          raw=json.dumps(row,sort_keys=True).encode()
+          b=api('/git/blobs',{'content':base64.b64encode(raw).decode(),'encoding':'base64'})['sha']
+          assert b==hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()
+          tree=api('/git/trees',{'tree':[{'path':'bootstrap-hold.json','mode':'100644','type':'blob','sha':b}]})['sha']
+          commit=api('/git/commits',{'message':'[skip ci] Independent Word transfer bootstrap HOLD','tree':tree,'parents':[]})['sha']
+          ref='heads/qa/word-candidate-render-transfer-bootstrap-'+run+'-1'
+          api('/git/refs',{'ref':'refs/'+ref,'sha':commit});assert api('/git/ref/'+ref)['object']['sha']==commit
+          assert api('/contents/bootstrap-hold.json?ref='+commit,raw=True)==raw
+          guard();print('DIAG_WORD_TRANSFER_BOOTSTRAP_NEGATIVE_PRIVATE_READBACK')
+          PY
+      - name: Remove disposable private local renderer workspace
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/word-candidate-render-transfer"
+          rm -f "$RUNNER_TEMP/word_transfer_driver.py" "$RUNNER_TEMP/word-grid-private-fetch.log" "$RUNNER_TEMP/word-transfer-isolated.sh" "$RUNNER_TEMP/word-transfer-bootstrap-status.json"

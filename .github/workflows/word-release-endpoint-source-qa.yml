@@ -1,0 +1,194 @@
+name: Word Search exact source endpoint transaction regression
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/word-release-endpoint-source-qa.yml']
+permissions: {}
+concurrency:
+  group: word-release-endpoint-source-qa
+  cancel-in-progress: false
+jobs:
+  source-regression:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Test Word exact release endpoint transaction'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch exact own logic and synthetic fixture only
+        id: fetch
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir -m700 "$RUNNER_TEMP/word-endpoint"
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,json,os,urllib.request as h
+          from pathlib import Path
+          token=os.environ.pop("READ_TOKEN","");assert token
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoRedirect);base="https://api.github.com/repos/DavideIT/reskin"
+          def get(path="",raw=False):
+              q=h.Request(base+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with op.open(q,timeout=60) as r:b=r.read()
+              return b if raw else json.loads(b)
+          def guard():
+              d=get()
+              assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"]
+          try:
+              guard();root=Path(os.environ["RUNNER_TEMP"])/"word-endpoint"
+              def file(name,ref,blob):
+                  b=get("/contents/android-qa/wordsearch/"+name+"?ref="+ref,True)
+                  assert len(b)<20000 and hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()==blob
+                  return b
+              base_logic=file("logic.gd","eecdaa9ca9d294c86307070ad1095ff7a9463a12","e5fcc7dba1ae9f4a7f68f2507d2d2998c9b3aabe")
+              variant=file("logic.gd","1b84ec9079c3dabfd1115001048ed36d9a22813f","b7a3329fe86539bca0f7b3710106a85df376f711")
+              fixture=file("qa_release_endpoint.gd","cb47055b8556dd675984ecb522b734e3dc073b90","31024d51869ae07fc5e9c4e4276e4edca1a06520")
+              for name,logic in (("baseline",base_logic),("variant",variant)):
+                  d=root/name;d.mkdir(mode=0o700)
+                  (d/"logic.gd").write_bytes(logic);(d/"qa_release_endpoint.gd").write_bytes(fixture)
+                  (d/"project.godot").write_text('config_version=5\n[application]\nconfig/name="Own logic QA only"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
+              guard();print("WORD_ENDPOINT_EXACT_SOURCE_READY")
+          except Exception:raise SystemExit("WORD_ENDPOINT_SOURCE_HOLD")
+          PY
+      - name: Fetch exact previously pinned official Godot host engine
+        id: engine
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/word-endpoint"
+          test "$(uname -m)" = x86_64
+          curl --proto '=https' -fsSL --retry 2 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o engine.zip
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,zipfile
+          from pathlib import Path
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          z=Path("engine.zip");assert sha(z.read_bytes())=="df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893"
+          with zipfile.ZipFile(z) as f:b=f.read("Godot_v4.8-stable_linux.x86_64")
+          assert sha(b)=="282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a"
+          p=Path("godot");p.write_bytes(b);p.chmod(0o700);z.unlink()
+          print("WORD_ENDPOINT_ENGINE_EXACT")
+          PY
+      - name: Run actual baseline and variant in nonroot loopback-only silent headless namespace
+        id: measure
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          root="$RUNNER_TEMP/word-endpoint"
+          host_net="$(readlink /proc/self/ns/net)"
+          host_mnt="$(readlink /proc/self/ns/mnt)"
+          cat >"$root/run.py" <<'PY'
+          import hashlib,json,os,re,subprocess
+          from pathlib import Path
+          root=Path(os.environ["ROOT"])
+          r={"schema":"word-own-release-endpoint-v1","status":"HOLD","baseline":None,"variant":None,"original_reads":0,"original_launches":0,"android_launches":0,"asset_reads":0,"audio_accessed":False,"strict_original_ssim":None,"gold_credit":0}
+          def save():
+              (root/"result.json").write_text(json.dumps(r,sort_keys=True))
+          def hold(stage):
+              r["stage"]=stage;save()
+          try:
+              hold("ISOLATION")
+              assert os.getuid()>0 and os.getuid()==os.geteuid()
+              assert os.readlink("/proc/self/ns/net")!=os.environ["HOST_NET"] and os.readlink("/proc/self/ns/mnt")!=os.environ["HOST_MNT"]
+              status=Path("/proc/self/status").read_text()
+              assert re.search(r"(?m)^NoNewPrivs:\s+1$",status) and re.search(r"(?m)^CapEff:\s+0+$",status) and re.search(r"(?m)^CapPrm:\s+0+$",status)
+              def ip(*a):return json.loads(subprocess.check_output(["/usr/sbin/ip","-j",*a],timeout=10))
+              links=ip("link","show");assert len(links)==1 and links[0]["ifname"]=="lo" and "UP" in links[0]["flags"]
+              for fam in ("-4","-6"):
+                  assert not ip(fam,"route","show","table","main")
+                  assert not any(x.get("dst")=="default" or x.get("dev") not in (None,"lo") for x in ip(fam,"route","show","table","all"))
+              assert not Path("/dev/snd").exists()
+              assert not any(k in os.environ for k in ("APK_READ","READ_TOKEN","WRITE_TOKEN","GITHUB_TOKEN","GH_TOKEN","SSH_AUTH_SOCK","DBUS_SESSION_BUS_ADDRESS","PULSE_SERVER","HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","XDG_RUNTIME_DIR"))
+              engine=root/"godot";assert hashlib.sha256(engine.read_bytes()).hexdigest()=="282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a"
+              r["isolation_verified"]=True
+              keys={"OFFBOARD_REJECT_STALE_VALID","OFFAXIS_REJECT_STALE_VALID","FORWARD_ACCEPT_HINT_CLEAR_SAVE","DUPLICATE_REVERSE_NO_REWARD","REVERSE_COMPLETE_REWARD_SAVE","EMPTY_RELEASE_NOOP"}
+              for name in ("baseline","variant"):
+                  hold(name.upper());d=root/name;home=root/(name+"-home");home.mkdir(mode=0o700)
+                  env={"PATH":"/usr/bin:/bin","HOME":str(home),"LANG":"C.UTF-8","XDG_DATA_HOME":str(home/"data"),"XDG_CONFIG_HOME":str(home/"config"),"XDG_CACHE_HOME":str(home/"cache")}
+                  assert {q.name for q in d.iterdir()}=={"logic.gd","qa_release_endpoint.gd","project.godot"}
+                  p=subprocess.run([str(engine),"--headless","--audio-driver","Dummy","--path",str(d),"--script","res://qa_release_endpoint.gd"],env=env,cwd=d,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=90,check=False)
+                  r[name]={"rc":p.returncode,"log_sha256":hashlib.sha256(p.stdout).hexdigest()};save()
+                  assert len(p.stdout)<64000 and not re.search(rb"SCRIPT ERROR|Parse Error|ERROR:",p.stdout,re.I)
+                  lines=[x[len(b"WORD_ENDPOINT_RESULT "):] for x in p.stdout.splitlines() if x.startswith(b"WORD_ENDPOINT_RESULT ")]
+                  assert len(lines)==1;q=json.loads(lines[0])
+                  assert set(q)=={"cases","passed","total"} and set(q["cases"])==keys and all(type(v) is bool for v in q["cases"].values()) and q["total"]==6 and q["passed"]==sum(q["cases"].values())
+                  r[name]["actual"]=q;save()
+              negatives={"OFFBOARD_REJECT_STALE_VALID","OFFAXIS_REJECT_STALE_VALID"}
+              assert r["baseline"]["rc"]==1 and {k for k,v in r["baseline"]["actual"]["cases"].items() if not v}==negatives and r["baseline"]["actual"]["passed"]==4
+              assert r["variant"]["rc"]==0 and r["variant"]["actual"]["passed"]==6
+              r["stage"]="COMPLETE";r["status"]="SOURCE_ENDPOINT_REGRESSION_PASS";save()
+              print("WORD_ENDPOINT_BASE4_VARIANT6_PASS")
+          except Exception as exc:
+              r["failure_category"]=type(exc).__name__;save()
+              raise SystemExit("WORD_ENDPOINT_REGRESSION_HOLD")
+          PY
+          cat >"$root/isolate.sh" <<'SH'
+          set -eu
+          test "$(readlink /proc/self/ns/net)" != "$4"
+          test "$(readlink /proc/self/ns/mnt)" != "$5"
+          mount -t tmpfs -o mode=1777,nosuid,nodev,size=128m tmpfs /tmp
+          mount -t tmpfs -o mode=0755,nosuid,nodev,size=32m tmpfs /run
+          /usr/sbin/ip link set lo up
+          test "$(/usr/sbin/ip -o link show | wc -l)" = 1
+          test -z "$(/usr/sbin/ip -4 route show table main)"
+          test -z "$(/usr/sbin/ip -6 route show table main)"
+          test ! -e /dev/snd
+          exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i PATH="/usr/sbin:/usr/bin:/sbin:/bin" ROOT="$3" HOST_NET="$4" HOST_MNT="$5" /usr/bin/python3 "$3/run.py"
+          SH
+          chmod 700 "$root/isolate.sh"
+          sudo unshare --net --mount --propagation private /bin/bash "$root/isolate.sh" "$(id -u)" "$(id -g)" "$root" "$host_net" "$host_mnt"
+      - name: Preserve bounded actual source regression proof or negative stage journal privately
+        id: store
+        if: always() && !cancelled()
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+          FETCH_STATUS: ${{ steps.fetch.outcome }}
+          ENGINE_STATUS: ${{ steps.engine.outcome }}
+          MEASURE_STATUS: ${{ steps.measure.outcome }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 -I - <<'PY'
+          import base64,hashlib,json,os,re,urllib.request as h
+          from pathlib import Path
+          token=os.environ.pop("WRITE_TOKEN","");assert token
+          class NoRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoRedirect);base="https://api.github.com/repos/DavideIT/reskin"
+          def api(path="",data=None,raw=False):
+              q=h.Request(base+path,data=None if data is None else json.dumps(data).encode(),headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json","Content-Type":"application/json"})
+              with op.open(q,timeout=60) as r:b=r.read()
+              return b if raw else json.loads(b)
+          def guard():
+              d=api()
+              assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["private"] is True and d["visibility"]=="private" and d["full_name"]=="DavideIT/reskin" and not d["fork"]
+          try:
+              assert os.environ["GITHUB_REPOSITORY"]=="DavideIT/BeginnerProject" and os.environ["GITHUB_REF"]=="refs/heads/qa/android-abi-lab-20261220" and os.environ["GITHUB_ACTOR"]==os.environ["GITHUB_TRIGGERING_ACTOR"]=="DavideIT" and os.environ["GITHUB_RUN_ATTEMPT"]=="1" and os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["RUNNER_ENVIRONMENT"]=="github-hosted"
+              run=os.environ["GITHUB_RUN_ID"];assert re.fullmatch(r"[0-9]+",run)
+              guard();p=Path(os.environ["RUNNER_TEMP"])/"word-endpoint"/"result.json"
+              stages={k:os.environ[k+"_STATUS"] if os.environ.get(k+"_STATUS") in ("success","failure","cancelled","skipped") else "unknown" for k in ("FETCH","ENGINE","MEASURE")}
+              q=None
+              if p.is_file():
+                  assert p.stat().st_size<12000;q=json.loads(p.read_bytes())
+                  assert q["schema"]=="word-own-release-endpoint-v1" and q["original_reads"]==q["original_launches"]==q["android_launches"]==q["asset_reads"]==q["gold_credit"]==0 and q["audio_accessed"] is False
+              r={"status":"SOURCE_ENDPOINT_REGRESSION_PASS" if q and q["status"]=="SOURCE_ENDPOINT_REGRESSION_PASS" and all(v=="success" for v in stages.values()) else "HOLD","workflow":os.environ["GITHUB_SHA"],"run_id":run,"stages":stages,"baseline_ref":"eecdaa9ca9d294c86307070ad1095ff7a9463a12","baseline_blob":"e5fcc7dba1ae9f4a7f68f2507d2d2998c9b3aabe","variant_ref":"1b84ec9079c3dabfd1115001048ed36d9a22813f","variant_blob":"b7a3329fe86539bca0f7b3710106a85df376f711","fixture_ref":"cb47055b8556dd675984ecb522b734e3dc073b90","fixture_blob":"31024d51869ae07fc5e9c4e4276e4edca1a06520","engine_zip_sha256":"df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893","engine_binary_sha256":"282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a","actual":q,"gold_credit":0,"strict_original_ssim":None}
+              raw=json.dumps(r,sort_keys=True,indent=2).encode()
+              v=api("/git/blobs",{"encoding":"base64","content":base64.b64encode(raw).decode()})["sha"];assert v==hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()
+              tree=api("/git/trees",{"tree":[{"path":"receipt.json","mode":"100644","type":"blob","sha":v}]})["sha"]
+              c=api("/git/commits",{"message":"[skip ci] Word own endpoint source regression receipt","tree":tree,"parents":[]})["sha"]
+              ref="heads/qa/word-release-endpoint-source-qa-"+run+"-1"
+              api("/git/refs",{"ref":"refs/"+ref,"sha":c});assert api("/git/ref/"+ref)["object"]["sha"]==c
+              assert api("/contents/receipt.json?ref="+c,raw=True)==raw
+              guard();print("WORD_ENDPOINT_PRIVATE_READBACK")
+          except Exception:raise SystemExit("WORD_ENDPOINT_PRIVATE_STORE_HOLD")
+          if r["status"]!="SOURCE_ENDPOINT_REGRESSION_PASS":raise SystemExit("WORD_ENDPOINT_MEASURE_HOLD")
+          PY
+      - name: Purge private scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/word-endpoint"

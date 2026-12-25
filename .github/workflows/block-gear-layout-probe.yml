@@ -1,0 +1,173 @@
+name: Block Blast exact role layout metadata probe
+on:
+  push:
+    branches: ['qa/android-abi-lab-20261220']
+    paths: ['.github/workflows/block-gear-layout-probe.yml']
+permissions: {}
+concurrency:
+  group: block-gear-layout-probe
+  cancel-in-progress: false
+jobs:
+  local-pair:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.head_commit.message == 'Diagnose Block Blast exact gear role layout without full variant'
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch and compile only exact private diagnostic source
+        id: bootstrap
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          mkdir -m700 "$RUNNER_TEMP/block-gear-layout-tools"
+          cd "$RUNNER_TEMP/block-gear-layout-tools"
+          python3 -I - <<'PY'
+          import hashlib,json,os,urllib.request as h
+          from pathlib import Path
+          token=os.environ.pop("APK_READ","")
+          class NoneRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoneRedirect)
+          base="https://api.github.com/repos/DavideIT/reskin"
+          def get(path,raw=False):
+              q=h.Request(base+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github.raw+json" if raw else "application/vnd.github+json"})
+              with op.open(q,timeout=100) as r:return r.read()
+          try:
+              d=json.loads(get(""))
+              assert d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and d["fork"] is False
+              rows=[("e377a18f5e0a4ea455f73ebb56052f0fc4996a31","android-qa/block-independent-20261224/audit/gameplay-score-only-20261225/measure.py","prior_render.py","be73bfe203b0e5364948a0fbe44d77561a9513b6"),("7c217bf7a4e3149fb948d27d75607c5cf6b59f8b","android-qa/block-independent-20261224/audit/gameplay-gear-role-layout-proof-20261225/probe_layout.py","probe_layout.py","dab90e807e1926d1ba9594e3a6bedbd9afef7462"),("50ee6986858f9e9383d3d5f4b7e5ff6efef1ee35","android-qa/device/active-five/block-arm-retry/transport.py","transport.py","8c30030b4dc47b5c202a68c1b61193ad28b718f9")]
+              for ref,path,name,blob in rows:
+                  raw=get("/contents/"+path+"?ref="+ref,True)
+                  assert hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest()==blob
+                  compile(raw,name,"exec");Path(name).write_bytes(raw)
+          except Exception:raise SystemExit("PROBE_BLOCK_GEAR_LAYOUT_BOOTSTRAP_HOLD")
+          print("PROBE_BLOCK_GEAR_LAYOUT_BOOTSTRAP_PASS")
+          PY
+      - name: Fetch only exact own runtime source and QA layout probes
+        id: fetch
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-gear-layout-tools"
+          /usr/bin/python3 -S probe_layout.py fetch
+      - name: Prepare official pinned renderer on host, no originals
+        id: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/block-gear-layout-tools"
+          exec 3>&1
+          phase=APT
+          trap 'echo "PROBE_BLOCK_GEAR_LAYOUT_$phase" >&3' ERR
+          exec >private-tools.log 2>&1
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y xvfb xauth libgl1-mesa-dri libglx-mesa0 python3-pil python3-numpy unzip
+          phase=ENGINE
+          curl --proto '=https' -fsSL --retry 3 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip' -o engine.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  engine.zip' | sha256sum -c
+          unzip -qo engine.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  godot' | sha256sum -c
+          chmod 700 godot
+          echo PROBE_BLOCK_GEAR_LAYOUT_ENGINE_PASS >&3
+      - name: Isolated source primitive layout probes only; no full game replay
+        id: measure
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          case "$RUNNER_TEMP" in /tmp|/tmp/*|/run|/run/*|/var/run|/var/run/*) exit 1;; esac
+          test ! -e /dev/snd
+          host_net="$(readlink /proc/self/ns/net)"
+          host_mnt="$(readlink /proc/self/ns/mnt)"
+          tools="$RUNNER_TEMP/block-gear-layout-tools"
+          cat >"$tools/isolated.sh" <<'NS'
+          set -eu
+          test "$(readlink /proc/self/ns/net)" != "$4"
+          test "$(readlink /proc/self/ns/mnt)" != "$5"
+          mount -t tmpfs -o mode=1777,nosuid,nodev,size=128m tmpfs /tmp
+          mount -t tmpfs -o mode=0755,nosuid,nodev,size=32m tmpfs /run
+          /usr/sbin/ip link set lo up
+          test "$(/usr/sbin/ip -o link show | wc -l)" = 1
+          test -z "$(/usr/sbin/ip -4 route show table main)"
+          test -z "$(/usr/sbin/ip -6 route show table main)"
+          test ! -e /dev/snd
+          exec setpriv --reuid "$1" --regid "$2" --init-groups --no-new-privs env -i PATH="/usr/sbin:/usr/bin:/sbin:/bin" LANG=C.UTF-8 RUNNER_TEMP="$3" HOST_NETNS="$4" HOST_MNTNS="$5" GITHUB_ACTIONS="$6" GITHUB_REPOSITORY="$7" GITHUB_ACTOR="$8" GITHUB_TRIGGERING_ACTOR="$9" GITHUB_REF="${10}" GITHUB_EVENT_NAME="${11}" GITHUB_RUN_ATTEMPT="${12}" RUNNER_ENVIRONMENT="${13}" /usr/bin/python3 "$3/block-gear-layout-tools/probe_layout.py" measure
+          NS
+          bash -n "$tools/isolated.sh"
+          chmod 700 "$tools/isolated.sh"
+          env -u APK_READ -u READ_TOKEN -u CAPTURE_WRITE sudo unshare --net --mount --propagation private /bin/bash "$tools/isolated.sh" "$(id -u)" "$(id -g)" "$RUNNER_TEMP" "$host_net" "$host_mnt" "$GITHUB_ACTIONS" "$GITHUB_REPOSITORY" "$GITHUB_ACTOR" "$GITHUB_TRIGGERING_ACTOR" "$GITHUB_REF" "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ATTEMPT" "$RUNNER_ENVIRONMENT"
+      - name: Preserve sanitized layout geometry metadata only
+        id: persist
+        if: always()
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          cd "$RUNNER_TEMP/block-gear-layout-tools"
+          /usr/bin/python3 -S probe_layout.py store
+      - name: Independently preserve bounded negative stage journal on primary store failure
+        if: always() && steps.persist.outcome != 'success'
+        env:
+          WRITE_TOKEN: ${{ secrets.APK_READ }}
+          BOOTSTRAP_STATUS: ${{ steps.bootstrap.outcome }}
+          FETCH_STATUS: ${{ steps.fetch.outcome }}
+          ENGINE_STATUS: ${{ steps.engine.outcome }}
+          MEASURE_STATUS: ${{ steps.measure.outcome }}
+          STORE_STATUS: ${{ steps.persist.outcome }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          /usr/bin/python3 -I - <<'PY'
+          import hashlib,base64,json,re,os,urllib.request as h,urllib.error as e
+          token=os.environ.pop("WRITE_TOKEN","")
+          class NoneRedirect(h.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          op=h.build_opener(NoneRedirect);base="https://api.github.com/repos/DavideIT/reskin"
+          def ask(path,obj=None):
+              req=h.Request(base+path,data=json.dumps(obj).encode() if obj is not None else None,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"})
+              with op.open(req,timeout=100) as r:return json.load(r)
+          def need(ok,msg):
+              if not ok:raise RuntimeError(msg)
+          try:
+              need(bool(token) and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REPOSITORY")=="DavideIT/BeginnerProject" and os.environ.get("GITHUB_ACTOR")==os.environ.get("GITHUB_TRIGGERING_ACTOR")=="DavideIT" and os.environ.get("GITHUB_REF")=="refs/heads/qa/android-abi-lab-20261220" and os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted","RUNNER")
+              run=os.environ["GITHUB_RUN_ID"];need(re.fullmatch(r"[0-9]+",run),"RUN_ID")
+              d=ask("");need(d["id"]==1478052763 and d["owner"]["id"]==19571992 and d["full_name"]=="DavideIT/reskin" and d["private"] is True and d["visibility"]=="private" and d["fork"] is False,"PRIVATE_REPO")
+              stages={}
+              for k in ("BOOTSTRAP","FETCH","ENGINE","MEASURE","STORE"):
+                  v=os.environ.get(k+"_STATUS","")
+                  stages[k]=v if v in ("success","failure","cancelled","skipped") else "unknown"
+              prior=None
+              try:
+                  q=ask("/git/ref/heads/qa/block-gear-layout-probe-"+run+"-1")
+                  v=q["object"]["sha"];need(re.fullmatch(r"[0-9a-f]{40}",v),"PRIMARY_REF")
+                  prior=v
+              except e.HTTPError as ex:
+                  if ex.code!=404:raise
+              rec={"schema":"block-gameplay-gear-stroke-independent-stage-journal-v1","status":"HOLD_PRIMARY_STORE_OUTCOME","workflow":os.environ["GITHUB_SHA"],"run_id":run,"driver_ref":"7c217bf7a4e3149fb948d27d75607c5cf6b59f8b","driver_blob":"dab90e807e1926d1ba9594e3a6bedbd9afef7462","stages":stages,"primary_ref_if_exists":prior,"primary_artifacts_verified_by_journal":False,"render_executed":False if stages["MEASURE"]=="skipped" else None,"original_launch":False,"android":False,"strict_original_ssim":None,"gold_credit":0,"certified_paths":0}
+              raw=json.dumps(rec,indent=2,sort_keys=True).encode()
+              v=ask("/git/blobs",{"encoding":"base64","content":base64.b64encode(raw).decode()})["sha"]
+              need(v==hashlib.sha1(("blob "+str(len(raw))+"\0").encode()+raw).hexdigest(),"JOURNAL_BLOB")
+              tree=ask("/git/trees",{"tree":[{"path":"journal.json","mode":"100644","type":"blob","sha":v}]})["sha"]
+              c=ask("/git/commits",{"message":"[skip ci] Independent Block gameplay gear stage HOLD journal","tree":tree,"parents":[]})["sha"]
+              ref="heads/qa/block-gear-layout-probe-stroke-stage-hold-"+run+"-1"
+              ask("/git/refs",{"ref":"refs/"+ref,"sha":c})
+              need(ask("/git/ref/"+ref)["object"]["sha"]==c,"JOURNAL_REF")
+              read=ask("/git/blobs/"+v);need(read["encoding"]=="base64" and base64.b64decode(read["content"])==raw,"JOURNAL_READBACK")
+              print("PROBE_BLOCK_GEAR_LAYOUT_INDEPENDENT_HOLD_STORED",flush=True)
+          except Exception:raise SystemExit("PROBE_BLOCK_GEAR_LAYOUT_INDEPENDENT_HOLD_FAILED")
+          PY
+      - name: Cleanup private scratch
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/block-gear-layout-tools" "$RUNNER_TEMP/block-gear-layout-work"

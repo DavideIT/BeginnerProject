@@ -1,0 +1,75 @@
+name: Android 35 display qualification
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/android35-display-qualification.yml']
+permissions: {}
+concurrency:
+  group: android-lab-block-original-exclusive
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.run_attempt == '1' && github.event.before == 'd24ed98372eaa73bf9ad486544f57d85de1d6b8d' && github.event.after == github.sha && github.event.head_commit.id == github.sha && github.event.head_commit.message == 'Validate Android 35 unprivileged display capture once' && !github.event.forced && !github.event.deleted && !github.event.created
+    environment: android-lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - name: Boot stock Android and verify shell-only capture without application inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir display-check
+          cd display-check
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          img='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install "emulator" "platform-tools" "$img" >sdk.log 2>&1 || { tail -n 8 sdk.log; exit 1; }
+          echo no | avdmanager create avd --force -n display35 -k "$img" >avd.log 2>&1
+          export ANDROID_SERIAL=emulator-5554
+          adb start-server
+          emulator -avd display35 -port 5554 -accel on -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim -camera-back none -camera-front none >emu.log 2>&1 &
+          pid=$!
+          trap 'timeout 6 adb emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$pid" || { tail -n 8 emu.log; exit 1; }
+            if [[ "$(timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          test "$(adb shell id -u | tr -d '\r')" = 2000
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+          echo API35_SHELL_READY
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell input keyevent KEYCODE_HOME
+          sleep 5
+          adb exec-out screencap -p > home.png
+          adb shell am start -W -a android.settings.SETTINGS >/dev/null
+          sleep 3
+          adb exec-out screencap -p > settings.png
+          python3 - <<'PY'
+          import pathlib,struct
+          def read(name):
+              data=pathlib.Path(name).read_bytes()
+              assert data.startswith(b'\x89PNG\r\n\x1a\n') and data[-8:-4]==b'IEND' and len(data)>4096
+              return struct.unpack('>II',data[16:24]),data
+          a,x=read('home.png')
+          b,y=read('settings.png')
+          assert a==b and min(a)>=320 and x!=y
+          print('API35_TWO_DISTINCT_PNG_PASS',*a)
+          PY
+          adb shell input keyevent KEYCODE_BACK
+          adb shell screenrecord --size 480x800 --time-limit 3 /data/local/tmp/probe.mp4
+          adb pull /data/local/tmp/probe.mp4 probe.mp4 >/dev/null
+          python3 - <<'PY'
+          from pathlib import Path
+          v=Path('probe.mp4').read_bytes()
+          assert len(v)>4096 and v[4:8]==b'ftyp' and b'moov' in v and b'mdat' in v
+          print("API35_MP4_CONTAINER_PASS")
+          PY
+          adb shell rm -f /data/local/tmp/probe.mp4
+          rm -f home.png settings.png probe.mp4

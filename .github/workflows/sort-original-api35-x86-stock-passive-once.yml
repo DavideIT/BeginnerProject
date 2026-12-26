@@ -1,0 +1,241 @@
+# SOURCE-ONLY TEMPLATE. Root must replace all __...__ values and independently
+# verify exact current public parent, event, one-shot CAS lease, secret scope,
+# budget zero, private immutable source and recipient public DER.
+name: Sort original stock API35 translated passive one-shot
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/sort-original-api35-x86-stock-passive-once.yml]
+permissions:
+  contents: read
+concurrency:
+  group: android-lab-block-original-exclusive
+  cancel-in-progress: false
+jobs:
+  protected-original-once:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == '55e345211bb1394603fd0602b79bfc5c89e2b78f' && github.event.after == github.sha && github.event.head_commit.id == github.sha && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once' && !github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    environment: android-lab
+    timeout-minutes: 45
+    steps:
+      - name: Verify root one-shot dual ledger and exact private source pins
+        id: pins
+        shell: bash
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I -B - <<'PY'
+          import os,json,base64,hashlib,urllib.request as http,pathlib,re,concurrent.futures as cf,sys
+          from datetime import datetime,timezone
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def blob(b):return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          def canonical(x):return json.dumps(x,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
+          def unique(pairs):
+              d={}
+              for k,v in pairs:
+                  assert k not in d
+                  d[k]=v
+              return d
+          def j(b):return json.loads(b,object_pairs_hook=unique,parse_constant=lambda x:(_ for _ in ()).throw(ValueError()))
+          def local_write(p,b):
+              fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+              with os.fdopen(fd,'wb') as f:f.write(b);f.flush();os.fsync(f.fileno())
+          def main():
+              token=os.environ.pop('READ_TOKEN','');assert token and not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN','CAPTURE_WRITE','LEASE_READ'))
+              base='https://api.github.com/repos/DavideIT/reskin';opener=http.build_opener(NoRedirect(),http.ProxyHandler({}))
+              ref='/git/ref/heads/archive/android-runner-supervisor-20261225'
+              ledger_path='android-qa/replica-registry/android-runner-supervisor-20261225/RUNNER-LEASES.json'
+              host_ref='88e08b671c71e41b3a290359b0d5e3b090392560'
+              host_path='android-qa/replica-registry/sort-original-api35-stock-passive-wrapper-20261226'
+              pub_ref='536257296f6deca40b478946a76f09855b4b8015'
+              pub_path='android-qa/replica-registry/sort-original-api35-cipher-publisher-20261226/publish_cipher.py'
+              manifest_sha='2987d213c6377648e84d75bf9c02977352878f015e85ecfb963fc4e419606cd6'
+              manifest_blob='9396d535b39bc5e4e0511571b0eb1e587aad40f0'
+              publisher_sha='e1077542c373c2952ecb8f42a334715625b2cc1ed1a0daaa3a97b00bce702f18'
+              publisher_blob='4d0d1ffa61de11568262e07b0f3ae428eba15927'
+              orig='a4e9f21b172815dc73f71184047f273ca43eeda08d7b9435d14eabaab0aa83c3'
+              cat='0a8c889ac5c11150194bbed854357698b666b892c066b12363ef0411f01260f3'
+              purpose='sort-original-api35-x86-stock-r9-arm64-ndk-cold-owner-observation-r1-one-shot'
+              profile='ubuntu-24.04-x86_64-api35-google-apis-r9-arm64-ndk-translation'
+              target='com.oakever.sortparade:1.1.0:884'
+              bind=j(base64.b64decode('eyJhcHByb3ZhbF9tZXNzYWdlX2lkIjoiU2VudGluZWxfYWRhMjQ5MjE2YTE4ODE5MTkzYjIwMGQxOTI5MWZkOGQiLCJjb21taXRfbWVzc2FnZSI6IkNvbXBhcmUgZnJlc2ggY3VycmVudCBBbmRyb2lkIHBvcnRmb2xpbyBzY3JlZW5zaG90IHBhaXJzIG9uY2UiLCJkZXNjcmlwdG9yIjp7ImFydGlmYWN0X3BpbnMiOlsiMDEwM2U2ZGFiMjEyOTBjNGI5ZDE2NTUwYTNjZTk5NDc2Zjg4NGVlZiIsIjAxZDJkMzI4NTljZDQwMTEyMDg4MWY5ZmNiODE2Mjg2ODQ0YWI4YTUzMTYxMmE1YzJmYmFkZWI5ZTdjOGY2YTQiLCIwMzVlZDczNzE4NGM3YWFjYmFhYjNiM2I2NjllZDlhMWZmYzEyMDkxIiwiMDc4YjY1NDViZDZlNjA2YTllMzlkZWU0Yjk2YzJlYWMyYzkxNmQwZiIsIjBhOGM4ODlhYzVjMTExNTAxOTRiYmVkODU0MzU3Njk4YjY2NmI4OTJjMDY2YjEyMzYzZWYwNDExZjAxMjYwZjMiLCIxMjUyYjEwMGU4Y2IzZGZjNzRhNWM1MjkzMmFmOWY3YWUzMDgwMTA0ZjU4YzM3OTBlZmY3YmNjMzE4YjU5ODc1IiwiMThmNDRmYWI5MDY1MjE3ZjNiYTYxZDBlZWY4YTdiNWYzYzM3MTNhYTcyOTMwMDFiMGQ0YWMxMGVkZTM4NTBmMCIsIjFiYzYzZjFlYTBiZjExMjhhZjc3ZDUyMTM3OGZlOWE5MWZkYzYxZDcwODYwMmYxMGVlNGZhMWJjYzk0MDRlMTMiLCIxZDIxMGJkMTIyYjIxZTFjMjFjYWEyMzM5NGNlODUwZDAxNDE5YjZhIiwiMWUwYzMzN2UyMjljZWZkNTFjOGUzZGRhMWMyNTJjNzRjZDcyMjM2OSIsIjIzODM3YWVmMTllZmNhOTZiODA0NTljZGY1ZGE5NTE5MjEzYmFmY2Q1YzI3M2QxYjMxYjQ3ZmE2NjRlYTcwMTUiLCIyNmRiNGY4Nzk1YjliZmM4YmZkOGFhNWI2OGZlNzk3ZDk3ZmJkNDlkNWFjMzhiYTcxODVhYjM4N2Q1OTcyNzMwIiwiMjk4N2QyMTNjNjM3NzY0OGU4NGQ3NWJmOWMwMjk3NzM1Mjg3OGYwMTVlODVlY2ZiOTYzZmM0ZTQxOTYwNmNkNiIsIjJiMzdjYzY1YTQ1MzRlZTRiMTUyYzdiYzQxMjQxMWRhNzM3MjJjMjA5N2JjOWZhOGMzMmI5ZTEyNDJlMzNjZGEiLCIyYzRhZmE4ZDgxYTdiNDQzY2Q2ZGM3OTViYmNkMTllZmMxNTM4NzYxYWViODdjNWVkYTIzMTIwMmM0NGQ3MzczIiwiMmQ5Njc2NzkxYzVkOGQ2OGQ3YzQ4ZjA3Y2VhNTlkMGIzYTA4YjBmYWY5MzJkMWU4Yzc0Zjk4ZDdjNzk3NzRkZiIsIjM0Y2EwOTE3MGU0M2FhMDI5NDE2MTJjYTNhOTJkOWI0MDNlNDdiNDRiZWRlYTU2MGU0MjA3Mjc3YzljNzgwZDIiLCIzNmI1MWYyOTdjYzY4MWM3MzAwZmVlOTkyYjFlMDEyZDMxMDYyZTRkIiwiM2JjOGNiYjNlMTgyNWJjNjE2MjU5NjE3OTI4NmJmOTFmMzQwMmUxZiIsIjNjODIyNDY1YjQ0N2VjNGQ3MjEwOTI0MGQ0NGY0YTQ4ODAzMjU5NzciLCIzY2Q0N2M5MDUzNDI1NTNjMzFhZjZkOTFiYjNhNTA2NDg0M2JjZWQwODZlOTE0YzFkOGQ4OTJjM2I0NWJlNzgwIiwiM2Q2MzU4ZGU2ZTU3MmEzMTVhNWE3ZGIyOGI1MjdjNTBiYmVhYTMzOTk5NjhlZjAxOTI0MjkyZDgyOTkyYjg1MCIsIjNlOGE0ZGFhMzJlMzM0YzM5NmRjMGYwODJiZjQ0ZjRhODRkN2QyNmIiLCI0NDI3ZDE5YzllMjYzNTg4YjJkZjc0MGQ4M2Q3NzcwMjcxYWQ3MDlhOWFiZWQ2MzFjMTMxZDQwYjAxYjY2NTAyIiwiNDhkOGUxN2Y5MWEzNGU0YWI1NDU0ZTA5YzQyMjc5MDg4ZDRmZGE5YmVkZTU4ZWM4YmY4MmM3ZjEwNGEzMjJiMSIsIjQ5NjFmYmZiZTM0MTc1MWE5YzgxZjQyMzIyNGNiODFhNjViYzRjZTUiLCI0ZDBkMWZmYTYxZGUxMTU2ODI2MmUwN2IwZjNhZTQyOGViYTE1OTI3IiwiNTExZGIxYjk3OGIxMWY4ZDMwMjc3MjcxZjk0NWRhOWNlMDBmZjJkNGM0ODVkOTUzMmJhZGY4NTVmMWFlODc5OCIsIjUyYmQ1N2QzMmJhMDUxM2U0YWJkZjc5Njc4MjZkYmEwYjQwNzU5ZGIiLCI1MzYyNTcyOTZmNmRlY2E0MGI0Nzg5NDZhNzZmMDk4NTViNGI4MDE1IiwiNWVkNDQwYjY2MWQ4ZTljMDQ2Y2U0ZmM0ZDA5ODFjMDRkYjMzYTg4ZTYyM2IzNzQ5ZDFhZDQ2YjE1YzhlZWNhZSIsIjVmNzMxNDM2OGZjNmMwNWM5MzdmNjk5MWJiNDEwNjIxNGRjMzg5ZTciLCI2MWI3YjBlMTQ3MWNhYmRiYzNjZjI3ZWI4YjM5Yjg3NTdlZDQ0NjZlNjFlODY1YjI3MjczNjI1Nzg4MWNjMDcwIiwiNmNjYmVkODgwZWMyY2Q3YmUyMjg1YzU1MWVlODgxYTY2OWE1MDc5ZSIsIjZjZjk3YzEyN2EzMWRjMDc0OTFiNDMwZTgxYzQ0YjE4MDhjMTM1MmEiLCI2ZTViMjkyMjZkYTU1MmEyNWM0YTI4MTAwNjIxZDQyODg4NmRiMmI1IiwiNmY1MDg4ZDIyY2VhNDkxNjdkZmI3YWRiYzlmZTI4NzQ4ZDUxMmI3OWU1YjEyZDNkYTUyNGE1NjMxODc5MmJjYSIsIjcxZTE4YWRmNzMzZjVlMTEyZDFmMDYyZGJlNmIwYzJlYjQzOWE0ZDdjNzczZDA4M2M0MmE3MDNjNjZmNTZkZjEiLCI3NDI5ZTc3ZTFmMDNmZWFmMTNjYzQ0NmZmN2Y1ZmJjYWViMDJkYzk3NGNkNGNhNjNiNDEzZDgwMGY1NjllODg1IiwiNzU0NWRlOWQ1ZDhhZjkxZTJjOTRhNjJlZGRkYjM4NzcxYTY1ZjY5NTZhMDNiZDQ2NjM5ODlhYTlhYzBkNTc2ZiIsIjc1NmM1OTNlNGJmYmRkZmY0OWU3YzA1YTM4NDhkYWNjMWM0ZDk1ZmQiLCI3ZGYxZWY0NDk3MDJmM2Y3NTM5MzJkZTFkN2U4ZWY3ZmU3ZWJmZGE1OTRhZWYyZDIwZjI4YzJjYzU3YTU4YTJiIiwiODBmNmM1YzdiMmQ1NmZhYjMxZGM3MWM0NDAxNDAwYzFkYTk1OWZmYiIsIjg1NjdiMTdiODA4MTQ4ZTYyYjAzODgwZmYzZWQ5Yjk5YTE0NjUyM2ZjZTdjNTJkMDU4NGQ4ZDJkY2Q1YjI2ZDgiLCI4OGUwOGI2NzFjNzFlNDFiM2EyOTAzNTliMGQ1ZTNiMDkwMzkyNTYwIiwiOGZjNjE3ZWY1YWY2YTQ2NTUzNzA2OGQ2YWIzNGFjN2U3NDRlNTkwN2IzZWVmMTAzNzkxZmVkZmY5ODQ3OGE1NCIsIjkwMDdiNGRmOTE1Y2JlZWQzNDU0ZTg1ZmNiZjkyOGQyNmEwZjhhNTg5OTE1NDE2M2NjMmJhNTc2OGFkMjJmMzIiLCI5MzZhMGQ2YmQ1YWUzZTIxMThhNzU2N2RkZGJjOTVmZjY3ZWQ0NmU5IiwiOTM5NmQ1MzViMzliYzVlNGUwNTExNTcxYjBlYjFlNTg3YWFkNDBmMCIsIjk1ZmY5MzRiNDNmY2IwYjExZTk2NWY4MGU2NGMxY2FjNmJkNTdlMzU2MzE3Zjk1NTc5OWJkMjZlNTkxNzJmYjEiLCJhMGY2YzljZjEyYmJkZmE2YmExMGMyYzA4NzQyNGVmZjI0ZjBlYTg5IiwiYTJmMWZjYWZlMmE2NTNiYTcwYzg2YjU5YzI3NGUzNDU0M2M0N2Y2YyIsImE0ZTlmMjFiMTcyODE1ZGM3M2Y3MTE4NDA0N2YyNzNjYTQzZWVkYTA4ZDdiOTQzNWQxNGVhYmFhYjBhYTgzYzMiLCJhNjE5OWNmOTA5NGI0MWM3N2I3ZTNkNzVhOGE2MmJkZWZlYTBjNWViIiwiYTdiNTg4OWU0YTc5ZmNmM2IwOTc2YmVmNDBkNDAxZjQyNDBmYjFlZWQ4OTFkOWQ5MTE2OWRhMTExMWUxMWQ3OCIsImE4YzkyNTc5YTJmNmVjNTJkYTM4NjBkMjVkZWM4YTNkNjdiZmFkMjAiLCJiMmM5M2FiZDA3MWVkOGViYmVhMDMwMGQ2Yjk0ZWU1OWM5NDA5YjJiIiwiYjc2NGFmZTBmNmI3ZTI1YjUwYzAxMmQ5YTMyMmEyMGJiNDI5MDU5YiIsImMyYmQ4NjE3MTkyZWJhNjRkNmRhNjAyMWUyYTVjNmZlOGM2NDIwMDRjODYzYWQ5MjYyZTA2NWNkY2JkNTIzZWUiLCJjOGVmZTNjYWNiZTA1MGE1MjNmMzdkMjViMDRlZmVjOTQ5NTcyMzk3IiwiY2RmYjk5YWQ1YjYxNmEyZmUyMGQ5NWI0ZmI1YjFhODVhOTEzNzYxYTkzZGQ4ZjIyOTk5MTY5M2ZhYTIyNjEzOSIsImQxZmY4M2U4ZjM4ODJhZGE1ZWY2YjM1Nzc5NmVhNGI4ZjJkMWFiNmMiLCJkMjMyOTcwOWJlMGUyZjY5OTg0ZmZiMWM2OGVlZGZjNzBjZDY2NTY5IiwiZDkzYjU3NDczMGU3ZDliMDU3MDE3NGQwNDM4ZTMyYWFjOWJiNjEwYyIsImUxMDc3NTQyYzM3M2MyOTUyZWNiOGY0MmEzMzQ3MTU2MjViMmNjMWVkMWEwZGFhYTNhOTdiMDBiY2U3MDJmMTgiLCJlMTU3OWIyODhhN2FlNGU5YmMyOGRlZGVjNmExNTRkNzhiM2MwNGVkIiwiZTQ5NWRiOGM5YzAyNmM0OGM2MDljOWUyNTE3MmVlZjc0ZDBmMGQ2ZiIsImU1NjQzMDhmMWU2MjRiZmJhMTBmZDZjYTY2Y2I4ZmMwMDhhZTJlYzUyYjJkNTcwYzExNjhlNTU5MmM2MzU5YWMiLCJlY2RiNDk0NDE4OThhZjc5OGVkMDkwZThiM2Q3Zjc4MTc4NGZjNDE4IiwiZWRmM2YxYTExYTgxNGMxYjdmYjZiYjliZGE3Y2I0OWY1NTJmM2YxYmUyNWNlYWM2OWFjNDA2MmFjNGZhNDRlMSIsImVmMDcwZWU1YWIyZTkyMzQ4N2JlY2FiNTI1NzlkNzgwODVmYmY1ODkiLCJmMzJlZWNlZjY0ZmZhNWQyNzcxNzMyY2I0NTk0MTNmZDc2MzIzZWFhIiwiZjgwY2E4MGM3MzVhYWY5NjBiZTU5NDAwZTIzZjhjOGQ3YzM3ZjhjYSIsImZhZjczZmY4ODQ4OWFkM2E5Zjc1YWRiZWFmZDY1ZGYyY2ZlMGI4YzciLCJmZThjZjAxNTdmZDU5MzZmMzU4MDViYjRjMzFkMjQzZmM2ZjM1YzI4Il0sInByb2ZpbGUiOiJ1YnVudHUtMjQuMDQteDg2XzY0LWFwaTM1LWdvb2dsZS1hcGlzLXI5LWFybTY0LW5kay10cmFuc2xhdGlvbiIsInB1cnBvc2UiOiJzb3J0LW9yaWdpbmFsLWFwaTM1LXg4Ni1zdG9jay1yOS1hcm02NC1uZGstY29sZC1vd25lci1vYnNlcnZhdGlvbi1yMS1vbmUtc2hvdCIsInRhcmdldCI6ImNvbS5vYWtldmVyLnNvcnRwYXJhZGU6MS4xLjA6ODg0In0sImV4cGlyZXNfYXQiOiIyMDI2LTEyLTI2VDEzOjAwOjMxLjMzMloiLCJsZWFzZV9pZCI6IlNPUlQtT1JJR0lOQUwtWDg2LUFQSTM1LTIwMjYxMjI2VDExMDAzMVotMGU1MDcwOTE4YzNlIiwicHVibGljX3BhcmVudF9zaGEiOiI1NWUzNDUyMTFiYjEzOTQ2MDNmZDA2MDJiNzliZmM1Yzg5ZTJiNzhmIiwicmVjaXBpZW50X3Nwa2lfc2hhMjU2IjoiM2Q2MzU4ZGU2ZTU3MmEzMTVhNWE3ZGIyOGI1MjdjNTBiYmVhYTMzOTk5NjhlZjAxOTI0MjkyZDgyOTkyYjg1MCIsIndvcmtfaWQiOiIwZTUwNzA5MThjM2U5MDUyMDM5NzY2ODZlMTZkMmZjZGM2MjUzMzI5M2MxOGQ5NmExZjhmZmNiNWMyNzljOTllIn0=',validate=True));der=base64.b64decode('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAnvfuBGukJQooaG4iPEv8TQdCmhx6CH6us4v22eDbdb/vGXi4rQF9nWEjDSjkMQTq89pOrMgXLCw7gzFCzmdr/wRKS20B7JaKWR28LQaruecBnoM01Of0ogMkU2vmQ2+1JwMTT54frRetTO/i/o2mBws4LrhvuIjIUwfr8BNPMtjJlv0bcvWaXeWaiwiIWGL3fiueibS60W6qVhqDHS/d/hhgpT9zLq5Yg0nH+jADq1b2A3f1VPF6U8OO5LK0Z25HyP5W4o+dPrP/WivlxK4thHhy2wxbmbVAhCwl5C2fbwmBa99b7W6xDPM9+edwFd40i21tXVlKo0TCdn7PS3aAuqxvdddoflrufnn1KhAzKd8HCLM+prCMlqA6xLGz1Y4vnYDQNQcVOr9KgSrNx8Zf3whseYCRGSMkVj+PnxeY3dUqGn+if9sAXNRrMObwLgkFmbMX/vOFEzczGkMsK50MJ/1u2YyjU2nxLVG9hHJAOvDLxoCNkR6cSf7S1hqqFB+jAgMBAAE=',validate=True)
+              assert set(bind)=={'work_id','lease_id','approval_message_id','expires_at','descriptor','public_parent_sha','commit_message','recipient_spki_sha256'}
+              assert len(der)==422 and sha(der)==bind['recipient_spki_sha256']
+              assert bind['public_parent_sha']=='55e345211bb1394603fd0602b79bfc5c89e2b78f' and bind['commit_message']=='Compare fresh current Android portfolio screenshot pairs once'
+              descriptor=bind['descriptor'];pins=descriptor['artifact_pins']
+              assert descriptor=={'target':target,'profile':profile,'purpose':purpose,'artifact_pins':pins}
+              assert pins==sorted(set(pins)) and all(re.fullmatch('[a-f0-9]{40}|[a-f0-9]{64}',p) for p in pins)
+              assert set((host_ref,manifest_sha,manifest_blob,pub_ref,publisher_sha,publisher_blob,orig,cat,bind['recipient_spki_sha256'],'f80ca80c735aaf960be59400e23f8c8d7c37f8ca'))<=set(pins)
+              work=bind['work_id'];assert work==sha(canonical(descriptor))
+              assert re.fullmatch('SORT-ORIGINAL-X86-API35-[A-Za-z0-9-]{8,100}',bind['lease_id']) and re.fullmatch('Sentinel_[a-f0-9]{32}',bind['approval_message_id'])
+              want={'GITHUB_ACTIONS':'true','RUNNER_OS':'Linux','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_REPOSITORY_ID':'59664237','GITHUB_ACTOR':'DavideIT','GITHUB_ACTOR_ID':'19571992','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_RUN_ATTEMPT':'1','GITHUB_EVENT_NAME':'push','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','RUNNER_ENVIRONMENT':'github-hosted','RUNNER_ARCH':'X64'}
+              assert all(os.environ.get(k)==v for k,v in want.items())
+              assert re.fullmatch('[1-9][0-9]{0,13}',os.environ['GITHUB_RUN_ID']) and re.fullmatch('[a-f0-9]{40}',os.environ['GITHUB_SHA'])
+              run=int(os.environ['GITHUB_RUN_ID']);commit=os.environ['GITHUB_SHA'];workflow='.github/workflows/sort-original-api35-x86-stock-passive-once.yml'
+              assert os.environ['GITHUB_WORKFLOW_REF']=='DavideIT/BeginnerProject/'+workflow+'@refs/heads/qa/android-abi-lab-20261220'
+              event=pathlib.Path(os.environ['GITHUB_EVENT_PATH']);assert event.is_file() and not event.is_symlink() and 0<event.stat().st_size<=2097152
+              event=j(event.read_bytes());assert event['repository']['id']==59664237 and event['repository']['private'] is False and event['sender']['id']==19571992 and event['ref']==want['GITHUB_REF'] and event['before']==bind['public_parent_sha'] and event['after']==commit and event['head_commit']['id']==commit and event['head_commit']['message']==bind['commit_message'] and all(event[k] is False for k in ('created','deleted','forced'))
+              intent={'public_repository':'DavideIT/BeginnerProject','public_repository_id':59664237,'public_branch':'qa/android-abi-lab-20261220','workflow_path':workflow,'public_commit_sha':commit,'public_parent_sha':bind['public_parent_sha'],'commit_message':bind['commit_message'],'allowed_attempts':1}
+              def req(path='',raw=False,cap=1048576):
+                  assert path in ('',ref) or re.fullmatch('/contents/[A-Za-z0-9._/-]+[?]ref=[a-f0-9]{40}',path) and '..' not in path.split('/')
+                  assert 0<cap<=1048576
+                  q=http.Request(base+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'})
+                  with opener.open(q,timeout=60) as h:b=h.read(cap+1)
+                  assert len(b)<=cap;return b if raw else j(b)
+              r=req();assert r['id']==1478052763 and r['owner']['id']==19571992 and r['full_name']=='DavideIT/reskin' and r['private'] is True and r['visibility']=='private' and not r['fork']
+              head=req(ref)['object']['sha'];assert re.fullmatch('[a-f0-9]{40}',head)
+              def ledger_file(path):
+                  u='/contents/'+path+'?ref='+head;meta=req(u);raw=req(u,True)
+                  assert meta['type']=='file' and meta['path']==path and meta['size']==len(raw) and 0<len(raw)<=1048576 and meta['sha']==blob(raw)
+                  return j(raw)
+              led=ledger_file(ledger_path);video=ledger_file(ledger_path+'.video')
+              assert req(ref)['object']['sha']==head and led['owner']==video['owner']=='DOT_SUPERVISOR' and led['schema']=='android-runner-supervisor-ledger-v1' and not set(led['leases']).intersection(video['leases'])
+              entries={**led['leases'],**video['leases']};x=entries[work]
+              assert x['owner']=='DOT_SUPERVISOR' and x['work_id']==work and x['lease_id']==bind['lease_id'] and x['allowed_attempts']==1 and x['user_approval_message_id']==bind['approval_message_id'] and x['expires_at']==bind['expires_at'] and x['descriptor']==descriptor and datetime.now(timezone.utc)<datetime.fromisoformat(x['expires_at'].replace('Z','+00:00')) and all(x['dispatch_intent'].get(k)==v for k,v in intent.items())
+              assert (x['state']=='DISPATCH_INTENT' and x['run_id'] is None) or (x['state']=='RUNNING' and x['run_id']==run and x['events'][-1]['state']=='RUNNING' and x['events'][-1]['run_id']==run)
+              assert not any(k!=work and v.get('descriptor',{}).get('target') in (target,'it.davide.internal.sortstreak.r3:0.3-native-authored-fallback:3') and v.get('state')!='TERMINAL' for k,v in entries.items())
+              prev=entries['b97d0ad6802b43332f6b5e98d1b99cc940c93c5f92e0dcd9166311d7022ccae8'];assert prev['state']=='TERMINAL' and prev['run_id']==51845417496 and prev['outcome']=='HOLD_OTHER_FOCUS_WINDOW_SESSION_FORMAT_AFTER_EXACT_INSTALL_LAUNCH' and prev['receipt_commit']=='d1ff83e8f3882ada5ef6b357796ea4b8f2d1ab6c' and prev['allowed_attempt_consumed'] is True and prev['terminal']['cleanup_pass'] is True
+              path='/contents/'+host_path+'/SOURCE-MANIFEST.json?ref='+host_ref
+              raw=req(path,True,65536);assert sha(raw)==manifest_sha and blob(raw)==manifest_blob
+              man=j(raw);assert man['schema']=='sort-original-api35-source-manifest-v1' and man['profile']==profile and man['source_only'] is True and man['android_runs']==0 and man['tests']==21 and man['cipher_publisher_separate'] is True and len(man['files'])==24
+              root=pathlib.Path(os.environ['RUNNER_TEMP']);assert root==root.resolve() and root.is_dir() and not root.is_symlink() and not str(root).startswith(('/tmp/','/run/','/var/run/'))
+              source=root/'sort-original-x86-source';source.mkdir(mode=0o700,exist_ok=False)
+              def get_file(row):
+                  n,p=row;assert re.fullmatch('[A-Za-z0-9_.-]+',n) and n not in ('SOURCE-MANIFEST.json','publish_cipher.py','root-binding.json') and set(p)=={'bytes','sha256','blob_sha1'} and 0<p['bytes']<=65536 and p['sha256'] in pins and p['blob_sha1'] in pins
+                  b=req('/contents/'+host_path+'/'+n+'?ref='+host_ref,True,p['bytes']);assert len(b)==p['bytes'] and sha(b)==p['sha256'] and blob(b)==p['blob_sha1'];return n,b
+              with cf.ThreadPoolExecutor(4) as pool:
+                  for n,b in pool.map(get_file,sorted(man['files'].items())):local_write(source/n,b)
+              local_write(source/'SOURCE-MANIFEST.json',raw)
+              b=req('/contents/'+pub_path+'?ref='+pub_ref,True,65536);assert sha(b)==publisher_sha and blob(b)==publisher_blob;local_write(source/'publish_cipher.py',b)
+              marker={'work_id':work,'lease_id':bind['lease_id'],'approval_message_id':bind['approval_message_id'],'expires_at':bind['expires_at'],'descriptor':descriptor,'dispatch_intent':intent,'run_id':run,'recipient_spki_sha256':bind['recipient_spki_sha256']}
+              local_write(source/'root-binding.json',canonical(marker));local_write(source/'recipient.der',der)
+              print('ROOT_DUAL_LEDGER_EXACT_SOURCE_PINS_PASS')
+          try:main()
+          except Exception:print('HOLD_EXACT_ROOT_SOURCE_PINS');sys.exit(2)
+          PY
+      - name: Independent source fixture and syntax preflight
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          s="$RUNNER_TEMP/sort-original-x86-source"
+          test -d "$s" && ! test -L "$s"
+          /usr/bin/python3 -I -B -c 'import sys,unittest;sys.path.insert(0,sys.argv[1]);r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromNames(["test_translation_gate","test_active_sources"]));raise SystemExit(0 if r.wasSuccessful() and r.testsRun==21 else 2)' "$s"
+          bash -n "$s/x86_namespace.sh"
+      - name: Bounded live RUNNING barrier before no-secret vendor
+        id: running
+        shell: bash
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I -B - "$RUNNER_TEMP/sort-original-x86-source" <<'PY'
+          import hashlib,os,pathlib,sys
+          source=pathlib.Path(sys.argv[1]);assert source==source.resolve() and source.is_dir() and not source.is_symlink()
+          assert hashlib.sha256((source/'lease_gate.py').read_bytes()).hexdigest()=='8567b17b808148e62b03880ff3ed9b99a146523fce7c52d0584d8d2dcd5b26d8'
+          sys.path.insert(0,str(source))
+          from sort_original_fetch import Reader
+          import lease_gate as lg
+          token=os.environ.pop('READ_TOKEN','');assert token and not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN','CAPTURE_WRITE','LEASE_READ'))
+          try:
+              m=lg.marker(source);reader=Reader(token);reader.repo();lg.barrier(reader,m)
+              print('ROOT_DUAL_RUNNING_BARRIER_PASS')
+          except Exception:print('HOLD_EXACT_RUNNING_BARRIER');sys.exit(2)
+          PY
+      - name: Host-only official stock API35 rev9 and measured capacity
+        id: vendor
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          s="$RUNNER_TEMP/sort-original-x86-source"
+          r="$RUNNER_TEMP/sort-original-x86-api35-$GITHUB_RUN_ID"
+          rc=0; /usr/bin/python3 -I -B "$s/vendor_cli.py" "$r" || rc=$?
+          /usr/bin/python3 -I -B - "$RUNNER_TEMP/sort-original-api35-vendor-receipt-$GITHUB_RUN_ID.json" <<'PY'
+          import json,sys,pathlib,re
+          p=pathlib.Path(sys.argv[1]);assert p.is_file() and not p.is_symlink() and p.stat().st_size<=65536
+          j=json.loads(p.read_bytes());assert j['schema']=='sort-api35-vendor-typed-v1' and j['status'] in ('HOLD','VENDOR_PASS') and j['original_installs']==0
+          reason=j.get('reason');assert reason is None or re.fullmatch('[A-Z0-9_]{2,100}',reason)
+          print('ORIGINAL_VENDOR_TYPED',j['status'],reason)
+          PY
+          test "$rc" = 0
+          install -m 600 "$s/root-binding.json" "$r/root-binding.json"
+          install -m 600 "$s/recipient.der" "$r/recipient.der"
+      - name: Exact one protected original install and bounded cold observation
+        id: host
+        shell: bash
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          umask 077
+          s="$RUNNER_TEMP/sort-original-x86-source"
+          r="$RUNNER_TEMP/sort-original-x86-api35-$GITHUB_RUN_ID"
+          /usr/bin/python3 -I -B "$s/original_host.py" "$r"
+      - name: Private ciphertext exact readback only
+        if: steps.host.outcome == 'success'
+        id: cipher
+        shell: bash
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          umask 077
+          s="$RUNNER_TEMP/sort-original-x86-source"
+          /usr/bin/python3 -I -B "$s/publish_cipher.py"
+      - name: Final exact erase and truthful cleanup
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I -B - <<'PY'
+          import os,pathlib,re,stat,subprocess,shutil,json,sys
+          base=pathlib.Path(os.environ['RUNNER_TEMP']);run=os.environ['GITHUB_RUN_ID']
+          assert re.fullmatch('[1-9][0-9]{0,13}',run) and base==base.resolve() and not base.is_symlink() and base.is_dir()
+          source=base/'sort-original-x86-source';root=base/('sort-original-x86-api35-'+run)
+          intent=base/('sort-original-x86-namespace-launch-intent-'+run)
+          ok=True
+          def erase(p):
+              assert p.parent==base and not p.is_symlink()
+              if p.is_dir():
+                  assert p.stat().st_uid==os.getuid() and shutil.rmtree.avoids_symlink_attacks
+                  shutil.rmtree(p)
+              elif p.exists():assert p.is_file() and p.stat().st_uid==os.getuid();p.unlink()
+              assert not p.exists() and not p.is_symlink()
+          if not root.exists() and intent.exists():
+              try:
+                  rp=base/('sort-original-x86-host-receipt-'+run+'.json');assert rp.is_file() and not rp.is_symlink() and 0<rp.stat().st_size<=65536
+                  rj=json.loads(rp.read_bytes());ij=json.loads(intent.read_bytes());assert rj['schema']=='sort-original-api35-typed-host-receipt-v1' and rj['run_id']==ij['run_id']==int(run) and rj['work_id']==ij['work_id'] and rj['cleanup_verified'] is True
+              except Exception:ok=False
+          if root.exists():
+              try:
+                  assert not root.is_symlink() and root.stat().st_uid==os.getuid()
+                  marker=root/'owned-namespace.json'
+                  if marker.is_file() and not marker.is_symlink():
+                      m=json.loads(marker.read_bytes());assert m['schema']=='sort-x86-owned-namespace-v1' and m['uid']==os.getuid() and m['pid1'] is True and re.fullmatch('net:\\[[0-9]+\\]',m['netns']) and re.fullmatch('pid:\\[[0-9]+\\]',m['pidns']) and m['netns']!=os.readlink('/proc/self/ns/net') and m['pidns']!=os.readlink('/proc/self/ns/pid')
+                      helper=source/'host_helpers.py';assert helper.is_file() and not helper.is_symlink()
+                      import hashlib
+                      assert hashlib.sha256(helper.read_bytes()).hexdigest()=='edf3f1a11a814c1b7fb6bb9bda7cb49f552f3f1be25ceac69ac4062ac4fa44e1'
+                      q=subprocess.run(['/usr/bin/sudo','-n','/usr/bin/python3','-I','-B',str(helper),'reap-exact-namespace',m['netns'],m['pidns']],capture_output=True,timeout=20,env={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C'})
+                      assert q.returncode==0 and q.stdout==b'X86_OWNED_NAMESPACE_ABSENT\n' and not q.stderr
+                  else:assert not intent.exists() and not any((root/n).exists() for n in ('source','input','payload-ready.json','guest-driver-started.json','boot-qualification.json'))
+                  erase(root)
+              except Exception:ok=False
+          for p in (base/('sort-original-x86-host-private-'+run),base/('sort-original-x86-cipher-'+run)):
+              try:erase(p)
+              except Exception:ok=False
+          # Never remove evidence of an unresolved namespace before the supervisor sees HOLD.
+          if ok:
+              for p in (source,intent,base/('sort-original-api35-vendor-receipt-'+run+'.json'),base/('sort-original-api35-crypto-receipt-'+run+'.json'),base/('sort-original-x86-host-receipt-'+run+'.json')):
+                  try:erase(p)
+                  except Exception:ok=False
+          print('ORIGINAL_FINAL_CLEANUP_'+('PASS' if ok else 'HOLD'))
+          sys.exit(0 if ok else 2)
+          PY

@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   qualify:
-    if: github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.run_attempt == '1' && github.event.before == 'd24ed98372eaa73bf9ad486544f57d85de1d6b8d' && github.event.after == github.sha && github.event.head_commit.id == github.sha && github.event.head_commit.message == 'Validate Android 35 unprivileged display capture once' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.run_attempt == '1' && github.event.before == 'f6c6a9bc69080355818f20393b4ab1f7b00c88fb' && github.event.after == github.sha && github.event.head_commit.id == github.sha && github.event.head_commit.message == 'Qualify explicit Android 35 AVD paths and shell display capture' && !github.event.forced && !github.event.deleted && !github.event.created
     environment: android-lab
     runs-on: ubuntu-24.04
     timeout-minutes: 16
@@ -28,10 +28,19 @@ jobs:
           sudo chmod g+rw /dev/kvm
           img='system-images;android-35;google_apis;x86_64'
           sdkmanager --install "emulator" "platform-tools" "$img" >sdk.log 2>&1 || { tail -n 8 sdk.log; exit 1; }
-          echo no | avdmanager create avd --force -n display35 -k "$img" >avd.log 2>&1
+          export ANDROID_USER_HOME="$PWD/profile"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          dest="$ANDROID_AVD_HOME/display35.avd"
+          avdmanager create avd --force -n display35 -p "$dest" -k "$img" >avd.log 2>&1 <<< no || { tail -n 10 avd.log; exit 1; }
+          test -s "$dest/config.ini" || { tail -n 10 avd.log; exit 1; }
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$dest" > "$ANDROID_AVD_HOME/display35.ini"
+          emulator -list-avds | grep -Fx display35
+          echo API35_AVD_PATH_PASS
           export ANDROID_SERIAL=emulator-5554
           adb start-server
-          emulator -avd display35 -port 5554 -accel on -gpu swiftshader_indirect -no-window -no-audio -no-snapshot -no-boot-anim -camera-back none -camera-front none >emu.log 2>&1 &
+          emulator -avd display35 -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -camera-back none -camera-front none >emu.log 2>&1 &
           pid=$!
           trap 'timeout 6 adb emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true' EXIT
           for i in {1..120}; do

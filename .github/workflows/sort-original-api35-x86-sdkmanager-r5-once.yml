@@ -1,0 +1,283 @@
+# SOURCE-ONLY TEMPLATE. Root must replace all __...__ values and independently
+# verify exact current public parent, event, one-shot CAS lease, secret scope,
+# budget zero, private immutable source and recipient public DER.
+name: Sort original stock API35 SDK-manager ADB bootstrap R5
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: [.github/workflows/sort-original-api35-x86-sdkmanager-r5-once.yml]
+permissions:
+  contents: read
+concurrency:
+  group: android-lab-block-original-exclusive
+  cancel-in-progress: false
+jobs:
+  protected-original-once:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == '023b719c29d5d11e58028496cb2c768a52b27e69' && github.event.after == github.sha && github.event.head_commit.id == github.sha && github.event.head_commit.message == 'Compare fresh current Android portfolio screenshot pairs once' && !github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    environment: android-lab
+    timeout-minutes: 45
+    steps:
+      - name: Verify root one-shot dual ledger and exact private source pins
+        id: pins
+        shell: bash
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I -B - <<'PY'
+          import os,json,base64,hashlib,urllib.request as http,pathlib,re,concurrent.futures as cf,sys
+          from datetime import datetime,timezone
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          def blob(b):return hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          def canonical(x):return json.dumps(x,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
+          def unique(pairs):
+              d={}
+              for k,v in pairs:
+                  assert k not in d
+                  d[k]=v
+              return d
+          def j(b):return json.loads(b,object_pairs_hook=unique,parse_constant=lambda x:(_ for _ in ()).throw(ValueError()))
+          def local_write(p,b):
+              fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+              with os.fdopen(fd,'wb') as f:f.write(b);f.flush();os.fsync(f.fileno())
+          def main():
+              token=os.environ.pop('READ_TOKEN','');assert token and not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN','CAPTURE_WRITE','LEASE_READ'))
+              base='https://api.github.com/repos/DavideIT/reskin';opener=http.build_opener(NoRedirect(),http.ProxyHandler({}))
+              ref='/git/ref/heads/archive/android-runner-supervisor-20261225'
+              ledger_path='android-qa/replica-registry/android-runner-supervisor-20261225/RUNNER-LEASES.json'
+              host_ref='1c089e23ba13f60f7e9db399e3afca63c78fb050'
+              host_path='android-qa/replica-registry/sort-original-api35-sdkmanager-adb-r5-source-20261226'
+              pub_ref='536257296f6deca40b478946a76f09855b4b8015'
+              pub_path='android-qa/replica-registry/sort-original-api35-cipher-publisher-20261226/publish_cipher.py'
+              manifest_sha='4c784f4ec799341b90cccf3da02fc53929149c98864e773b411ea85c0e64eccd'
+              manifest_blob='14dce0c87c906171786ec1964587a246ed46f409'
+              publisher_sha='e1077542c373c2952ecb8f42a334715625b2cc1ed1a0daaa3a97b00bce702f18'
+              publisher_blob='4d0d1ffa61de11568262e07b0f3ae428eba15927'
+              orig='a4e9f21b172815dc73f71184047f273ca43eeda08d7b9435d14eabaab0aa83c3'
+              cat='0a8c889ac5c11150194bbed854357698b666b892c066b12363ef0411f01260f3'
+              tools_cat='352f67bfc17d846b95cd794866e6d13ee234ea20a2f4b37370471b78794f5665'
+              purpose='sort-original-api35-x86-stock-r9-arm64-ndk-sdkmanager-adb-bootstrap-r5-one-shot'
+              profile='ubuntu-24.04-x86_64-api35-google-apis-r9-arm64-ndk-translation'
+              target='com.oakever.sortparade:1.1.0:884'
+              bind=j(base64.b64decode('eyJhcHByb3ZhbF9tZXNzYWdlX2lkIjoiU2VudGluZWxfYWRhMjQ5MjE2YTE4ODE5MTkzYjIwMGQxOTI5MWZkOGQiLCJjb21taXRfbWVzc2FnZSI6IkNvbXBhcmUgZnJlc2ggY3VycmVudCBBbmRyb2lkIHBvcnRmb2xpbyBzY3JlZW5zaG90IHBhaXJzIG9uY2UiLCJkZXNjcmlwdG9yIjp7ImFydGlmYWN0X3BpbnMiOlsiMDA4NmMwMjIyMGUzN2U5MmMyMzMyN2UwN2FjNTQ5ZTFmZWJhMTRlYiIsIjAxMDNlNmRhYjIxMjkwYzRiOWQxNjU1MGEzY2U5OTQ3NmY4ODRlZWYiLCIwMTVkMmM1NzQ5MmIyNWJlZWM5YTliYWM0YmU2NzMxYzEwOTE3ZGM5OGY0NjhiMmU3MDdhYzEwNWZkNmI2Mjg1IiwiMDJiZjlkMzYxYjZmMWM2ZjA2MGYxNjUyMjg3MjVkZDdlYjEzOWExY2FkNTAwM2VhNzI5MWIzMzFmNDFmMmYyYyIsIjAyZGY5MmFkMDk4MjBlYWI2MzE5MmI4NjJjYWFkNDkxNDAwYTVlNjciLCIwMzVlZDczNzE4NGM3YWFjYmFhYjNiM2I2NjllZDlhMWZmYzEyMDkxIiwiMDVhZDBjYzcxZDVlZjM2OWE4YjM2ZGVhZTNkOTY3ZTVhNjBjYjFmMTljNmM4MDE2NzBkN2JlMmFiM2YyZWJhNyIsIjA3OGI2NTQ1YmQ2ZTYwNmE5ZTM5ZGVlNGI5NmMyZWFjMmM5MTZkMGYiLCIwODZjZTIxZGY2ZDFkNzdiMjk0OGRkNTQyMjdlMjFiYmZlNTgzNDNhZGU0MjVlZDY4Y2FjNWJkOTFjZmYxMDc3IiwiMDk4ODgxZTA3YzQ4NzE5ZDUyNjYyZmRjM2VkNzgzYWY5N2NmNDRjNjhhM2Y1ZmNkYjc2MjYwNWE3NTZkNTNmMSIsIjA5OTc4MjZiMmI5ZjgxNTU1OGFmNTY3ZjQ2MjMxZjgwMGIxZjUxNmNmZWRlYTVhNWFkZDk4N2M4NDgyZTIwNzYiLCIwYThjODg5YWM1YzExMTUwMTk0YmJlZDg1NDM1NzY5OGI2NjZiODkyYzA2NmIxMjM2M2VmMDQxMWYwMTI2MGYzIiwiMGIxN2ZjYTdmNWVkYTAxZjQzN2RlNWQ5MzIyZmU4Njc3NDQ5YTJhYzAzMDRiNWE3NmFiMDgwMDQ5ODBkNDUyMCIsIjBjMmM1MzUyZTJiZjAzYzM2ZWZkYmIwOTcxNmZlNTAyOGI2OWQ1N2QiLCIwZDU5ZGRhZDhhYTYwMWEwMGRjMTc2ZGM4MzMyYzYwZThjYWUyYWMxYTg1ZTk0OWU2N2FiZTExMzEzYWJkMGFhIiwiMGRhNTk0NjdhY2MwMDBmZjZkYjVlZTE1OTJmM2JkYmIwYTcyNDA4YSIsIjBlMDUzZWU1MTM1YTM2YTc0YWUyNGQzNjNhN2VhNmIzNzQ1YmJkZmUiLCIwZTUwNzA5MThjM2U5MDUyMDM5NzY2ODZlMTZkMmZjZGM2MjUzMzI5M2MxOGQ5NmExZjhmZmNiNWMyNzljOTllIiwiMGVhM2VmNTAwOWRlNzI5Y2ViNjQxMmE0MzNjNjg1NGIwMGY2N2Y5NCIsIjBmOTU2YWJlOWNhOTM2NmQ1MmMyYmNhY2EzNmM5NzY5N2Y4NzkzMmYiLCIxMjUyYjEwMGU4Y2IzZGZjNzRhNWM1MjkzMmFmOWY3YWUzMDgwMTA0ZjU4YzM3OTBlZmY3YmNjMzE4YjU5ODc1IiwiMTRkY2UwYzg3YzkwNjE3MTc4NmVjMTk2NDU4N2EyNDZlZDQ2ZjQwOSIsIjE4MTUxM2Q2Mjk5NjM2NWViMmI1Yzk0OTIxYzI2YTBhYjU1YjJhZjNiNjcxNzNjMGM5M2NiZTNhNTFjMzA4MmUiLCIxYmJhODZkMjM3MjUxN2Y2ZTI2YTIwMjNkODY5NzliZjQzMDJmMGI4IiwiMWJjNjNmMWVhMGJmMTEyOGFmNzdkNTIxMzc4ZmU5YTkxZmRjNjFkNzA4NjAyZjEwZWU0ZmExYmNjOTQwNGUxMyIsIjFjMDg5ZTIzYmExM2Y2MGY3ZTlkYjM5OWUzYWZjYTYzYzc4ZmIwNTAiLCIxYzlhNzE5ZTMxMGY2NDdhZjEwYzQzNWI3YjMwMmIxOGRjN2ZmOTY5IiwiMWQyMTBiZDEyMmIyMWUxYzIxY2FhMjMzOTRjZTg1MGQwMTQxOWI2YSIsIjFlMGMzMzdlMjI5Y2VmZDUxYzhlM2RkYTFjMjUyYzc0Y2Q3MjIzNjkiLCIxZWEzMzg3NGRjMWQzYzAwYWFlMmNmMWNlMTk3YTNmNTM5NDc2YzM0IiwiMjEzMmM1Mjk5YjJhNDA2YzRkYjAxYWM4MDk2NWY4NTQ1OTFlODIyMiIsIjIxYTgwY2E0ZjEzNDUxZjY0NDAxNGE5ZGVhNDIzNDBhNDBkYzdjNDEiLCIyNGI2ZGI1MmYwODgxMDA0ZmYyZmE2YmY0ZTlhM2JkMTkzZTQwN2NkZmQwNGFjOWJkN2ZlMjVjYzg4MDc3ZjdmIiwiMjU3Y2RhNDA3MWY1ZmQ5NTBkYmExMzA1NTQ0Y2NhZTQ3MWFmYWQyZWNkODA4MzY2YTllMGQ2ZWI2YmU2MGVmNCIsIjI1ZTJjNzg2YzQwNmUwZmE0ZDMzYzVmZGRkNGI3ZjA2ODYwOTU1YTUxZDkxOWE1ZmVlYTE0NjNlMWJkNTZhMTUiLCIyNmI5ZDFhN2NiNTViZjY5NWI5ZDFkZGFhMzAwYmI4NmRkNGFlMDBmIiwiMjc1OWYxZWE5ZTkyNGZhNDUyYWFhNDJjMzYzMDE5YmFlYWIzNzI1NWEzN2FhOWUzYWNhMTZkZTI3ZWJmNmJmOCIsIjJjNGFmYThkODFhN2I0NDNjZDZkYzc5NWJiY2QxOWVmYzE1Mzg3NjFhZWI4N2M1ZWRhMjMxMjAyYzQ0ZDczNzMiLCIyYzViNDI3OGVhOTliMTljMzkwMjdhM2FjYTM0NGU2YzFhOWU2Yzg0IiwiMmM2YTI0MDZhZDUyZTJkOWE5ZWQxY2FkZTllZTI0M2RkY2EzNzkzZCIsIjJkNDcyNzZlYmQ2NmNhNzZiZmNlNDBhYWIxOTJjMDA3MGI5YmU5MTgiLCIyZDdhYzU5YTAwNjA0N2M5ZDI3NTlhOGFlMDA1NTk4YWE3YWI2ZDFhOGU2Njk0YmZkMGQ0MWEwMzNhZTI4MGRkIiwiMmQ5Njc2NzkxYzVkOGQ2OGQ3YzQ4ZjA3Y2VhNTlkMGIzYTA4YjBmYWY5MzJkMWU4Yzc0Zjk4ZDdjNzk3NzRkZiIsIjJkZDE3ZjU1YzkyMjgzNWQxN2YyYzMyYWNmMzNiNjMxODkxZGE4YjUiLCIzMGVlNWVkZWQwOWRiMzZkYTk2NzFlNTM0YzFhMDVjZDcxOGI1NTljNGQyNmQ4NGY3ZGUyMzJmZTIzZjQ0YmNjIiwiMzM3ZjE1ZWMzODBiMjg2MmFjODZiZWRmYTc5MjQ5NmE5Y2I4YWQwNCIsIjM0YzhmOTg0NTIwMDQ3YWJkMWYzNmUxMTFjZmRkOTk1YmUzMTliMWEiLCIzNGNhMDkxNzBlNDNhYTAyOTQxNjEyY2EzYTkyZDliNDAzZTQ3YjQ0YmVkZWE1NjBlNDIwNzI3N2M5Yzc4MGQyIiwiMzUyZjY3YmZjMTdkODQ2Yjk1Y2Q3OTQ4NjZlNmQxM2VlMjM0ZWEyMGEyZjRiMzczNzA0NzFiNzg3OTRmNTY2NSIsIjM2YWZkMDJiNjQ5ZjFjMWY4MDdhOWJhMWU5MzI1YTMyYmNmNTM1Njk5ZDkwNjhkYzhjMWYxYmNlNDcyODM2MDQiLCIzNmI1MWYyOTdjYzY4MWM3MzAwZmVlOTkyYjFlMDEyZDMxMDYyZTRkIiwiMzhiZGNiZWI2YTdiNmU2NWQyNTFiODNkZTllMzA5MmM4NjM3YTkzMyIsIjNhMGIyYzQzOTdjNzA2ZTMzZGM3ZGFlMDg1NTM5ZTY4YTUzNzc2YzI5ODc1ZGFiN2EyZjJlODIyYWZjZmI1MWYiLCIzY2Q0N2M5MDUzNDI1NTNjMzFhZjZkOTFiYjNhNTA2NDg0M2JjZWQwODZlOTE0YzFkOGQ4OTJjM2I0NWJlNzgwIiwiM2U4Nzg1NmIwYzQyMDQwODZiN2Y3N2Y2YjJkNmY3MGY5NmUyNTE5YSIsIjQ0YTkwMjUxYzA5MGU2Y2YxM2YwMjgwMTZiMjY2YzFmNDM5MjE4Y2NmNTAxZTI3ZTdlNWY1Y2NiNTdkMTFmMTUiLCI0Yzc4NGY0ZWM3OTkzNDFiOTBjY2NmM2RhMDJmYzUzOTI5MTQ5Yzk4ODY0ZTc3M2I0MTFlYTg1YzBlNjRlY2NkIiwiNGQwZDFmZmE2MWRlMTE1NjgyNjJlMDdiMGYzYWU0MjhlYmExNTkyNyIsIjRkYmMyM2JmYjljNWM4NGFiMDhjNjE5NTc2OTYyNzhiODdhNDVhY2MiLCI0ZTUxMzY2NWE2NzJmNThiNjI3NTIwNjQ2YzgyY2U4MjY5YmY4NDlhIiwiNTEyNzcyMmFjN2U4ZGQyNWYzM2RiM2QyYTRiYzQ0ZmQ4MDc4MTMzMDlhMDZjNGNlZmY4NWNlNDliZjVhMzY4ZiIsIjUyYmQ1N2QzMmJhMDUxM2U0YWJkZjc5Njc4MjZkYmEwYjQwNzU5ZGIiLCI1MzYyNTcyOTZmNmRlY2E0MGI0Nzg5NDZhNzZmMDk4NTViNGI4MDE1IiwiNTU2YzIwZWE2ZmUyNjlhM2IxYTE1YWZlOTk1OWE1OGZkMzdhZWI5YiIsIjU3NmFhYjZhYTkxMzUxZjhmMGE4NDM2NTUxYWU1MDNkNzdlYzYzY2MiLCI1ODM2ZmQyY2JhMmI0OGZmNzQ3NTkyNGYzYmJkNWY1ZThjMTU1OGFjIiwiNThiNmIwYjBmMzZkYTcyYWQ2OTYyN2U3OTU0OTRmNDJiMjkxM2RmMCIsIjU4ZDgxNzZhNmY5NGE0NDVlZmFmOWQ0ZjJlYTVkYWQ1MmM0MmU2NDkiLCI1YjFmNzc0ZGJmZGQxODUxMjkzZjUxOGI5ZjkxNDVmYjQ0NDE4MDQ4IiwiNWVmNTU2MmVlMDMxMmI4MzJmMjI1ZTE5MmIxODAyM2QyNjAwMzgwZSIsIjVmNzMxNDM2OGZjNmMwNWM5MzdmNjk5MWJiNDEwNjIxNGRjMzg5ZTciLCI2MDU2NTgyZjdkODNhZGQ4OGJkYWZiZmZkMjgyODJhOGE2ZTczNWRmNGM4NDNhZTVkN2Y3YjQ0YWZjZjkyMWYyIiwiNjI2YWQ4ZTlkZmZkNTIzZjZjN2Q3MWI4ODlmNDg2ZTc3MTgxM2FlN2MxNGU1ZTg5YzUxODA4ZDc3NDNjMWQzZCIsIjY3ZmIwY2YzM2JkMGZkNDUzM2QxN2I2MjgyNTk0MWZmODk5NWVkNmU3MmViYzAyZTUzNWI2NWEyOTdlNzczNzciLCI2Y2NiZWQ4ODBlYzJjZDdiZTIyODVjNTUxZWU4ODFhNjY5YTUwNzllIiwiNmQ1YWQyMmFhNjYyYzAxNWI5ZDU3ZTAxYzM5MWVhYzFiMzc0MTIxOSIsIjZlNDg1N2YxZDNmNmFlMzI2MTI0ZDcxNGZiYjNiMjdmNzgxZDgxMjgiLCI2ZTViMjkyMjZkYTU1MmEyNWM0YTI4MTAwNjIxZDQyODg4NmRiMmI1IiwiNmY1MDg4ZDIyY2VhNDkxNjdkZmI3YWRiYzlmZTI4NzQ4ZDUxMmI3OWU1YjEyZDNkYTUyNGE1NjMxODc5MmJjYSIsIjcwMjI4ZWNmMmU4YjQ5MTJmMzk3Y2IzODRkYTg1YmUzNDZhYjRmM2VhMjliYTVmNjNhMzkwMDE5YTQ0ZTdhNzMiLCI3MTI5YzgyMTYyMDY4ZjNiMWIzNDEyN2M4MzE2YzZhZjQ2MGY0OTg1IiwiNzEzYWI4OTYwNGUzZjZhYWIwZGU0NGMzZjFjMTUzZDc0M2U4YmE0OSIsIjcxNzMzY2RmNDhhYWQ3NTg3YjM3YzRjM2U1NTY1N2NjMDU3YTllMWYiLCI3MWUxOGFkZjczM2Y1ZTExMmQxZjA2MmRiZTZiMGMyZWI0MzlhNGQ3Yzc3M2QwODNjNDJhNzAzYzY2ZjU2ZGYxIiwiNzNkNmU5ZWU2YTcxYmMzNmI0YjY3OWE4Zjc5YzZjMWMxZjA1ZjhhNCIsIjc0MjllNzdlMWYwM2ZlYWYxM2NjNDQ2ZmY3ZjVmYmNhZWIwMmRjOTc0Y2Q0Y2E2M2I0MTNkODAwZjU2OWU4ODUiLCI3NTQ1ZGU5ZDVkOGFmOTFlMmM5NGE2MmVkZGRiMzg3NzFhNjVmNjk1NmEwM2JkNDY2Mzk4OWFhOWFjMGQ1NzZmIiwiNzU2YzU5M2U0YmZiZGRmZjQ5ZTdjMDVhMzg0OGRhY2MxYzRkOTVmZCIsIjc3ZWEyOWRhMzE5ZmQ0N2M5YWJhYjY0Zjc4YjVmYWViMDQwOThlYjEiLCI3N2Y4ODE4MjNkZmM0MzdmN2Q0MjI3ZDQ1NDZjZmQ3OWRmNTlmNDI1IiwiNzg2N2M2NzZkNjM0N2U4MjhlMTIzNzIzYzEyNzMwN2FiYmMxMDc0NGJlZjQyZWFmMTczNWJhYmY3MDE3NjJkZCIsIjc4YmY1MGFmMDY3YjY4ZmUzMDU0ZDhkODA1NThhNTlmMmQ0M2QxMGM5MTc4ZmRiZTgzMDA5OTU3NmQ3MjhjMDMiLCI3OTQxYTM0MjZkNGE5ODMzMmMwNmI4OTA3NmJmNmEyNTcwYWQwN2Q4YzM0OWZiMDY2YTBmZWY5YmE3YWRhOGZkIiwiNzk4YzE4MTY4MWQwMGU5MDY0ZDRiODc1NTBjMzAyY2FiNjFjYjYyNyIsIjdhOGY2NmU4NThkNzZlMjVjOThkZTE0MDdlNGQ4N2VjNjdiYmM0ODY2OTJlYWZjZjQ4ZTBhMWExY2FkZGRlYzkiLCI3YjczYzllMzBiZmNlYWY3ZTQ2Y2I5ZWNmMzE1NzUzYzE2YWUyZDMzNzA1YmIwYzEwYjcxMmQ0ZWJmZWE3MTA1IiwiN2M0N2VjOTgwN2Q5NTMxMTFmMTNhYjQxM2EzZDk1YWY5ZjkwMzAxOWFmMGExOWM2ZjZkZjk5YTdhODE4YzhjMyIsIjdkZjFlZjQ0OTcwMmYzZjc1MzkzMmRlMWQ3ZThlZjdmZTdlYmZkYTU5NGFlZjJkMjBmMjhjMmNjNTdhNThhMmIiLCI3ZWMxYmQyY2I3OTI5MDE0Y2M5ZjM5ZGZiZjkyMWM2OWEzMTM3YmZlYjdkN2M3ZWRhNDRkYTgwOGEyMzUxZGU5IiwiODA5NGUyNGExMjRkY2UxYjJjNWRkYzc5ZTI2MjE4YjNkNTZhMjM3MTRhYTU2NTYzNjA5YWFmNDQyOWRmZGYzZCIsIjgwOTk1YzY4ODM2MzBlYjNlM2M0YWFiN2FkZWZhOWVkMjAyMzY5NDAwN2JkZDdlZDMwNzg4M2Q2YTNlOGVjNjMiLCI4MGY2YzVjN2IyZDU2ZmFiMzFkYzcxYzQ0MDE0MDBjMWRhOTU5ZmZiIiwiODE3OWY2ODY0NjY0ZThlZjU4N2U0NDE0ODAyOWNhNDQzZWQ2ZjgxYyIsIjgyOGViNDIzN2UwYmU2MmEzOTZhNjJjZWJjNDUzNTRlZTNmOWJmODIiLCI4NjVkODU5NDEyMjM3MTBkN2JkMDgxYmZlMGY5NGIxYjVmNTk4MTg4IiwiODlkN2JmZjI1ZWJhY2FiNWZkNzE2Y2Q2ZGZiMTMwMmNmMDc3ZjU4ZDg4NjRhNzc5Y2ZhNmViMzhjZmE2NDAxNyIsIjhjOTJlZGU4NTJmMWIwYTgxOTMzNzBkZTk5MzlkZGY1ODk5M2VhODYiLCI4ZDRhNDg1NzEwY2MxN2FmMTg3ZGVjYWE1M2Y1N2ZmNWMzNGI5Mzc1IiwiOGU2ZDdmOTdlN2Q1NDE0NmExMzQyMDM4MzA2NDA5YmYyNjAzYTUxZDQ4ZjAzOWRkZjlkMTc0ODY2ZTkyN2M4ZSIsIjkwMDdiNGRmOTE1Y2JlZWQzNDU0ZTg1ZmNiZjkyOGQyNmEwZjhhNTg5OTE1NDE2M2NjMmJhNTc2OGFkMjJmMzIiLCI5MTIxMWNiYzNkOTdmNmI1ZGY3YTNlM2Q0MjkxNDA2NzNhZTE4YzVlOGEyNTZkMTRhNDY3NGU4YmJkYmM0YWZmIiwiOTM2YTBkNmJkNWFlM2UyMTE4YTc1NjdkZGRiYzk1ZmY2N2VkNDZlOSIsIjk1YjQyNmQxOWZmNDBjMjJhYjhmOWY1NGMyY2VjZGE0NWRiNGJlMTgwZmI3M2NlMTgzMTFhMGM2ZDNjNTVkNjIiLCI5Y2MyODVkNjdhYzYyZGIyMzgzYjg3YWE5YjFiYzc1ZGE4ZmQwYjJjNzZhYjlmZDZjOTFjNDI5NzZiMmUzYTUxIiwiOWNkMDI1YWMxZDgxNTc5YTYwMGQyNWVhYzc5YjY2ZDdmZDYyZGRlZiIsIjlkZTE4YTBhNjQ2ZmRjOGI5ZDdiZTJmNTBiNTU1M2NkOWIwYTJiYzU2MjQxZDdlMGI0ZTExYjNjMjAzYjZhMzgiLCI5ZjlhNjE4ZjAyOGMxNjFmNjg0ZWE4ODcyNWNlNDk0ZjcwODUzYjIyNGU3OWE5ZDgyZTczZjBhMGY0ZDMyMmQ3IiwiYTE1NjhjYmMwYTJhMWY0Y2M4MjM0YTQyOTViOWQ0MTFhNDVjMmExMTMxMDIzYjVjYmQ3Njk3ZTk5YmQwOWE5NSIsImEyOGUzZTJhNzQ0MDEyNDc0ZDkzMzQ1MmQwMjQ0NWUwNDdhOTQ5ODIyNTc3NzIzMGUwYWE3MTIyMzNmZjUxY2QiLCJhNGI5NzljMzAyZWRkNDMzMzUyMDVlNTQxM2YyY2EyNzc1YzliYTAxZGY1ZWI3ZGZkNmMwMWIxODdlMjkzOWNiIiwiYTRlOWYyMWIxNzI4MTVkYzczZjcxMTg0MDQ3ZjI3M2NhNDNlZWRhMDhkN2I5NDM1ZDE0ZWFiYWFiMGFhODNjMyIsImE2ZjYwZmE0MjM1YWYwMjgwMWM4NzkyYzU2ODUzY2RlYzdkNmZmYWYiLCJhN2I1ODg5ZTRhNzlmY2YzYjA5NzZiZWY0MGQ0MDFmNDI0MGZiMWVlZDg5MWQ5ZDkxMTY5ZGExMTExZTExZDc4IiwiYThjOTI1NzlhMmY2ZWM1MmRhMzg2MGQyNWRlYzhhM2Q2N2JmYWQyMCIsImFkYzIxMDQ5MjFhYWU0ZDJkM2UzNThkNzNlOTQ5OTQwNTlkN2M4ZjUiLCJiMmM5M2FiZDA3MWVkOGViYmVhMDMwMGQ2Yjk0ZWU1OWM5NDA5YjJiIiwiYjNkNzJlY2Q1N2IwMGZjNjU4MjcxMzZmYzJiYzM3Y2IyNjBkNGRmMTViZTZjZDc4NmYwOGRiMWU4ZGE5NzNmZiIsImI5YmYwYzVlMWExOWY4ZjFhMWM0YjhiNjY4NTQ1YTIzYTE3YjdmNmQ1ZWQxN2QzOWUzM2IzNzVhNjMwOWI5YmQiLCJiZTYzOGQyY2Y1NGI0MzNhZjlhNWNjYWVjNGQxYzJjYzRhZDZlNGU0IiwiYzA5NjhjZDliZWU0ZGZlZjg2OTIxMDdiZThmMGFlYzRhNjUyMjUwZCIsImMwZjA0ODNlM2U5YzNiZGQyZWY0ZDUxNDg4MTU0MzY0NDcyMjE1MjExYmM3MDkwYmMwOWMyMDYxY2JmM2MxYjEiLCJjMmJkODYxNzE5MmViYTY0ZDZkYTYwMjFlMmE1YzZmZThjNjQyMDA0Yzg2M2FkOTI2MmUwNjVjZGNiZDUyM2VlIiwiYzNkMWNlNGI1NTM3Y2VkMGQ5NDc2MWIxYWM5NDdlYWFhMDYyNDEyMmYzODNmZGZhOTEyZmMxZDgwNmIzZjhkMCIsImM0YmJhNzc1OWUzYmU5NTIxZWJiODk0OGUxZDAzNWI1ZWE4MGYwODAiLCJjNTk3NTkwZjQ4YTExYWJkOGEyYjgxNGVlNTE1M2NlZWZlZTM4ZDBhM2I5ZGZkNDQwNzBmMWM3NWVmZGM4NjNlIiwiYzZmYjMwNzgyZjI0NWY5ODVkNDljMWIwYjQwNTRhMjgxMmVlYWNhNCIsImM4YTczMGU2OWJhZGRiNDQ4ZGJjZTVjMDI5NzdhMDBiOWNjOWYyNDkiLCJjYTcyNjk1ZjY0ZTQ3MjJmODRlMWUzZjExNzU4MzYwZjU2MGE5N2RjIiwiY2FlNDg3MGVmZDQ2ZjFkMGYxNmFmODNkMjFkMWU0MGNkZTIwMzQ1MiIsImNkMTQ3OTBhMTYyYTZkODczYzdhZTlmYTk5ZjBkZDUxNWE3ZTBjYzA5ZDhkZTAwOGNhYzY4ZjVmYmY0ZGRkOWUiLCJjZmQyYmNiODlkNWFmNDJiNzJlNzAxMWE0ZWUzZDg0M2NkZWUwOTE0MDMyNmY0Y2E0YzgyNGM2YTM1NDQzY2Q0IiwiZDFmZjgzZThmMzg4MmFkYTVlZjZiMzU3Nzk2ZWE0YjhmMmQxYWI2YyIsImQ1NTEzOTQzMjc5ZDAxNTlhMjMyNDE3MTc2Y2Q4MTkyYzdiNTdkNGRiZjM2ZDI4YTBmNjE4M2U1ZGEyZmE5MWEiLCJkNjZiMmZjNzQzNjZlMjMzZDhjMmNiZDBiY2RjYWI2MWFmMGEyODE4YzhiMWNlNjY3MTk1NmRiMTkzMWI0ODU3IiwiZDY3OTZmN2ZmMjFlYTlhZTM3MjgxODhkODAxYThlNTJkYzhkZWYzMSIsImRiZjNiZTE2MTFmYzA4MzkwMmRjYmRmNjkxNGM4MTY5MmJhZTAwNzIxMDJiZjc5YTk0OTE4N2FmMTk3ZDI4YmMiLCJkYzNiNzhkODcwN2IyMTYzYTUxMGJjNmE0NzE1MzE1ZTc3MzVkZjcxMjgyZDUxMTI1NDRmY2VlYjk2YWQ5ZWM4IiwiZGNkMDE1OWM5NTEwOGI1ZGJlN2YxMjA2YjY1YjNhZmZhMjg1OGRmN2ExNWI0OGZlYzhlNDVhNWFhNjExYmI2YyIsImRkOTBlNDlmZDk3ZTIwMWFhODFlMDMzMDU1MzRkODE0ODU2OWU5YjM0ZWE5OTZjYzY4YjU1ODBhZTZkYTI5NmYiLCJlMTA3NzU0MmMzNzNjMjk1MmVjYjhmNDJhMzM0NzE1NjI1YjJjYzFlZDFhMGRhYWEzYTk3YjAwYmNlNzAyZjE4IiwiZTE1NzliMjg4YTdhZTRlOWJjMjhkZWRlYzZhMTU0ZDc4YjNjMDRlZCIsImUyYTNhODQ0NGEwZTI5ZTMxMmVhNjA2NTJlMmYzNTk4NzEyNDQ5YWQiLCJlMmU0YTI5ZjAwNmM1ZTY2ZmFjNjRjNmZlMTkxMWE0OGU1ZTE0MzkwIiwiZTQyMzU0ZjMyMWU4YTBjYzMzOWYzYjFhMGQ0ODViM2M4MzliY2QxMjcwMWMyMmMyODg3OTAwNTgwYTliNTkyNyIsImU1NjQzMDhmMWU2MjRiZmJhMTBmZDZjYTY2Y2I4ZmMwMDhhZTJlYzUyYjJkNTcwYzExNjhlNTU5MmM2MzU5YWMiLCJlOTM4OTFjZTg2ZDQ4NTdjOGU1Mzc4NmNmZDQ0OWNjYWFiNjBjMDZkIiwiZWE0N2NiMDJjODNjNjE5NDk1N2Q2MThmZTYyYzNkNjhiY2NkN2YzOCIsImVhOTdkMjE1N2E2NmVhNTEzZWJjNzZjYjkxY2Y5ZGZhZTU5ZjA0ZmQiLCJlY2ExODcwZDE5ZDU4ODAwMjk2ZmIyYTljOWM3MDNjYjViOTUyOThiMTk0OWNlNDI1Y2RmZjUwZjViYzUzOGU2IiwiZWNkYjQ5NDQxODk4YWY3OThlZDA5MGU4YjNkN2Y3ODE3ODRmYzQxOCIsImVmMDcwZWU1YWIyZTkyMzQ4N2JlY2FiNTI1NzlkNzgwODVmYmY1ODkiLCJmMTEwNWI4NzgxYTAwNmM1YzcxYzkwMzk1MjU3ZTM4YjI1M2MzMmRhOWQ2NjBjOTI2MTE3MDkwMDk5MjE1OTQ3IiwiZjIyYTViNjYzMWIyZTI2YTdiZDY4YTkyMjA4ZjY0NWU1NzIxMDRjNiIsImYyZDljNTJmNGY1NDE0YWYxYmUxZGUyY2Y2M2ZhOThmMjI3ZWM3M2M4OGUyZjc0MzZjMjcwMTQ2N2MzNTY4MzEiLCJmMzJlZWNlZjY0ZmZhNWQyNzcxNzMyY2I0NTk0MTNmZDc2MzIzZWFhIiwiZjU4NThhMGUxNzg4ZTFkYWQ1ODRlNmZjYmE2M2NmODRiYjMyZDdhNjIzMTE5YTU2MDBlNGU1MWVlNWM4M2M3NiIsImY3MjMxZDY4MGFhYzA3YjRmNjE1Yjc2ODIzMjFjMWFiNmI1MzU3MDkiLCJmODBjYTgwYzczNWFhZjk2MGJlNTk0MDBlMjNmOGM4ZDdjMzdmOGNhIiwiZmEwYTI1ZmYzODg5OTFmZTEyNGJjZTNiYzRiZDBhYzM3OTdkYmVmYyIsImZhM2Q2MWZhM2M3Mzc2NTY1MjM0YWZkNjFmZjUxMDI1ZjFmMTZjOWUiLCJmYTk0MjRhYTc0ZmQ1ZTFiNWIxMjg5OTczNjJhOGExYWYxMDk5Njk3IiwiZmE5YWVjN2EwMzlmZjQ5OTkyOGM0MGQ0OWFiYzBiODhlNTRkM2Y5ZCIsImZhY2E3OTYyMmMwNWY4NWU1YTE1ZTA5YTQxYzA1YTk5ZjE3NWUzYzMiLCJmZWQ1NDk2N2VjMjQ2ZjBhOThiMGNjOTU3NTBmN2NlMmZiM2JiOGQ5NDY0Y2EyMGI4Yzk4ODNlY2YwOTAwMDRhIiwiZmYwMzM3YzRhY2VkZDBhZjRiZDk3MThjMzk3MjI1NjgyMWExMzYzZTFmYzNjNGEwYTY3ZmI0MzdkMzA5M2M4NiIsImZmMjllYThkYTAyYmI4OTRkOGViYzFmMTY1NmVjYTk4NTg1M2FjNDIiXSwicHJvZmlsZSI6InVidW50dS0yNC4wNC14ODZfNjQtYXBpMzUtZ29vZ2xlLWFwaXMtcjktYXJtNjQtbmRrLXRyYW5zbGF0aW9uIiwicHVycG9zZSI6InNvcnQtb3JpZ2luYWwtYXBpMzUteDg2LXN0b2NrLXI5LWFybTY0LW5kay1zZGttYW5hZ2VyLWFkYi1ib290c3RyYXAtcjUtb25lLXNob3QiLCJ0YXJnZXQiOiJjb20ub2FrZXZlci5zb3J0cGFyYWRlOjEuMS4wOjg4NCJ9LCJleHBpcmVzX2F0IjoiMjAyNi0xMi0yNlQxNDowNToyOC4wMDVaIiwibGVhc2VfaWQiOiJTT1JULU9SSUdJTkFMLVg4Ni1BUEkzNS1SNS0yMDI2MTIyNlQxMjA1MjhaLTU2YmYxOWM1ZjlhNCIsInB1YmxpY19wYXJlbnRfc2hhIjoiMDIzYjcxOWMyOWQ1ZDExZTU4MDI4NDk2Y2IyYzc2OGE1MmIyN2U2OSIsInJlY2lwaWVudF9zcGtpX3NoYTI1NiI6IjA4NmNlMjFkZjZkMWQ3N2IyOTQ4ZGQ1NDIyN2UyMWJiZmU1ODM0M2FkZTQyNWVkNjhjYWM1YmQ5MWNmZjEwNzciLCJ3b3JrX2lkIjoiNTZiZjE5YzVmOWE0NjYyYjI1OTcxNTYxZDBkYWNmNzEzZDIxMDllNDFmNTVkN2UyNWRhNDAyNTcxNmQ1OWI2YSJ9',validate=True));der=base64.b64decode('MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAsOEE/Tuu4W+BwSf4v7kgHxFmMAXe4g1s0nLIuE/JdsZWeIIY1DMxfDtWZNZ4QGV2tRsHOmCOtd1xGKLxmO3BRnYrtJnHExcrll+4iFK1rAnc58L37EpdasOPuWZurgT9jdS+xzQ/jspCB8ii4LEAzTAfp1zPaQ3dmeie0aGJDmRwcEwbU86X12R6q6s2EqZ8pNsYkVP6yZe6QZKVTWgnmver87EtixZ87dBp7HXhLskSrDd20J92VzqtpdFjQanl2zdFACHi03HFk+gvGS9/aRqaKKC9g+qhIb8dfDBNfM7QHtmXNuSRybmcuTEX6botKqZt+EkV32VgvPovJSheujnpA6vRpZrn87slKr8jxrFz0/5ybd+6XNR/DN6yU7Yse30CA5SFM6dU6RG/zkbuYn2JzqCBtk0rGqdpOyEyPhpYHOKMKS+aNi+wDPuZSoTEUbWIV5xsy/NKNGiMoBytA1eAtOPEwmFxXsgSewIhTIBLA48rXQc0kcilR77L+DUFAgMBAAE=',validate=True)
+              assert set(bind)=={'work_id','lease_id','approval_message_id','expires_at','descriptor','public_parent_sha','commit_message','recipient_spki_sha256'}
+              assert len(der)==422 and sha(der)==bind['recipient_spki_sha256']
+              assert bind['public_parent_sha']=='023b719c29d5d11e58028496cb2c768a52b27e69' and bind['commit_message']=='Compare fresh current Android portfolio screenshot pairs once'
+              descriptor=bind['descriptor'];pins=descriptor['artifact_pins']
+              assert descriptor=={'target':target,'profile':profile,'purpose':purpose,'artifact_pins':pins}
+              assert pins==sorted(set(pins)) and all(re.fullmatch('[a-f0-9]{40}|[a-f0-9]{64}',p) for p in pins)
+              assert set((host_ref,manifest_sha,manifest_blob,pub_ref,publisher_sha,publisher_blob,orig,cat,tools_cat,bind['recipient_spki_sha256'],'f80ca80c735aaf960be59400e23f8c8d7c37f8ca'))<=set(pins)
+              work=bind['work_id'];assert work==sha(canonical(descriptor))
+              assert re.fullmatch('SORT-ORIGINAL-X86-API35-[A-Za-z0-9-]{8,100}',bind['lease_id']) and re.fullmatch('Sentinel_[a-f0-9]{32}',bind['approval_message_id'])
+              want={'GITHUB_ACTIONS':'true','RUNNER_OS':'Linux','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_REPOSITORY_ID':'59664237','GITHUB_ACTOR':'DavideIT','GITHUB_ACTOR_ID':'19571992','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_RUN_ATTEMPT':'1','GITHUB_EVENT_NAME':'push','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','RUNNER_ENVIRONMENT':'github-hosted','RUNNER_ARCH':'X64'}
+              assert all(os.environ.get(k)==v for k,v in want.items())
+              assert re.fullmatch('[1-9][0-9]{0,13}',os.environ['GITHUB_RUN_ID']) and re.fullmatch('[a-f0-9]{40}',os.environ['GITHUB_SHA'])
+              run=int(os.environ['GITHUB_RUN_ID']);commit=os.environ['GITHUB_SHA'];workflow='.github/workflows/sort-original-api35-x86-sdkmanager-r5-once.yml'
+              assert os.environ['GITHUB_WORKFLOW_REF']=='DavideIT/BeginnerProject/'+workflow+'@refs/heads/qa/android-abi-lab-20261220'
+              event=pathlib.Path(os.environ['GITHUB_EVENT_PATH']);assert event.is_file() and not event.is_symlink() and 0<event.stat().st_size<=2097152
+              event=j(event.read_bytes());assert event['repository']['id']==59664237 and event['repository']['private'] is False and event['sender']['id']==19571992 and event['ref']==want['GITHUB_REF'] and event['before']==bind['public_parent_sha'] and event['after']==commit and event['head_commit']['id']==commit and event['head_commit']['message']==bind['commit_message'] and all(event[k] is False for k in ('created','deleted','forced'))
+              intent={'public_repository':'DavideIT/BeginnerProject','public_repository_id':59664237,'public_branch':'qa/android-abi-lab-20261220','workflow_path':workflow,'public_commit_sha':commit,'public_parent_sha':bind['public_parent_sha'],'commit_message':bind['commit_message'],'allowed_attempts':1}
+              def req(path='',raw=False,cap=1048576):
+                  assert path in ('',ref) or re.fullmatch('/contents/[A-Za-z0-9._/-]+[?]ref=[a-f0-9]{40}',path) and '..' not in path.split('/')
+                  assert 0<cap<=1048576
+                  q=http.Request(base+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json' if raw else 'application/vnd.github+json'})
+                  with opener.open(q,timeout=60) as h:b=h.read(cap+1)
+                  assert len(b)<=cap;return b if raw else j(b)
+              r=req();assert r['id']==1478052763 and r['owner']['id']==19571992 and r['full_name']=='DavideIT/reskin' and r['private'] is True and r['visibility']=='private' and not r['fork']
+              head=req(ref)['object']['sha'];assert re.fullmatch('[a-f0-9]{40}',head)
+              def ledger_file(path):
+                  u='/contents/'+path+'?ref='+head;meta=req(u);raw=req(u,True)
+                  assert meta['type']=='file' and meta['path']==path and meta['size']==len(raw) and 0<len(raw)<=1048576 and meta['sha']==blob(raw)
+                  return j(raw)
+              led=ledger_file(ledger_path);video=ledger_file(ledger_path+'.video')
+              assert req(ref)['object']['sha']==head and led['owner']==video['owner']=='DOT_SUPERVISOR' and led['schema']=='android-runner-supervisor-ledger-v1' and not set(led['leases']).intersection(video['leases'])
+              entries={**led['leases'],**video['leases']};x=entries[work]
+              assert x['owner']=='DOT_SUPERVISOR' and x['work_id']==work and x['lease_id']==bind['lease_id'] and x['allowed_attempts']==1 and x['user_approval_message_id']==bind['approval_message_id'] and x['expires_at']==bind['expires_at'] and x['descriptor']==descriptor and datetime.now(timezone.utc)<datetime.fromisoformat(x['expires_at'].replace('Z','+00:00')) and all(x['dispatch_intent'].get(k)==v for k,v in intent.items())
+              assert (x['state']=='DISPATCH_INTENT' and x['run_id'] is None) or (x['state']=='RUNNING' and x['run_id']==run and x['events'][-1]['state']=='RUNNING' and x['events'][-1]['run_id']==run)
+              assert not any(k!=work and v.get('descriptor',{}).get('target') in (target,'it.davide.internal.sortstreak.r3:0.3-native-authored-fallback:3') and v.get('state')!='TERMINAL' for k,v in entries.items())
+              prev=entries['b97d0ad6802b43332f6b5e98d1b99cc940c93c5f92e0dcd9166311d7022ccae8'];assert prev['state']=='TERMINAL' and prev['run_id']==51845417496 and prev['outcome']=='HOLD_OTHER_FOCUS_WINDOW_SESSION_FORMAT_AFTER_EXACT_INSTALL_LAUNCH' and prev['receipt_commit']=='d1ff83e8f3882ada5ef6b357796ea4b8f2d1ab6c' and prev['allowed_attempt_consumed'] is True and prev['terminal']['cleanup_pass'] is True
+              direct=entries['0e5070918c3e905203976686e16d2fcdc62533293c18d96a1f8ffcb5c279c99e'];assert direct['state']=='TERMINAL' and direct['run_id']==51938310486 and direct['job_id']==160582834634 and direct['outcome']=='HOLD_PRE_PRIVATE_PAYLOAD_VENDOR_TOOL_COMMAND' and direct['receipt_commit'] is None and direct['allowed_attempt_consumed'] is True and direct['terminal']['cleanup_pass'] is True and direct['terminal']['failure']=='HOLD_VENDOR_TOOL_COMMAND'
+              second=entries['c0f0483e3e9c3bdd2ef4d51488154364472215211bc7090bc09c2061cbf3c1b1'];t=second['terminal']
+              assert second['state']=='TERMINAL' and second['run_id']==51940830385 and second['job_id']==160590764042 and second['outcome']=='HOLD_PRE_PRIVATE_PAYLOAD_VENDOR_CLI_ROOT_NAME_ATTRIBUTE' and second['receipt_commit'] is None and second['allowed_attempt_consumed'] is True and t['cleanup_pass'] is True and t['failure']=='VENDOR_HOLD_UNCLASSIFIED_HOLD_WRAPPER_ASSERTION' and t['root_cause']=='INDEPENDENT_REPRODUCED_ATTRIBUTE_ERROR_X86_VENDOR_ROOT_NAME_NOT_REEXPORTED' and t['source_pins_passed'] is True and t['offline_tests_passed'] is True and t['running_barrier_passed'] is True and t['vendor_qualified'] is False and t['install_command_attempted'] is False and t['original_installs']==t['original_launch_count']==t['frames']==t['public_artifacts']==0 and t['no_automatic_retry'] is True
+              third=entries['dbf3be1611fc083902dcbdf6914c81692bae0072102bf79a949187af197d28bc'];t=third['terminal']
+              assert third['state']=='TERMINAL' and third['run_id']==51942070563 and third['job_id']==160594632764 and third['outcome']=='HOLD_PRE_PRIVATE_PAYLOAD_VENDOR_EMULATOR_VERSION_NONZERO' and third['receipt_commit'] is None and third['allowed_attempt_consumed'] is True and t['cleanup_pass'] is True and t['failure']=='HOLD_VENDOR_EMULATOR_VERSION_NONZERO' and t['root_cause']=='UNDETERMINED_ACTUAL_COMMAND_NONZERO' and t['source_pins_passed'] is True and t['offline_tests_passed'] is True and t['running_barrier_passed'] is True and t['vendor_qualified'] is False and t['install_command_attempted'] is False and t['original_installs']==t['original_launch_count']==t['frames']==t['public_artifacts']==0 and t['no_automatic_retry'] is True
+              fourth=entries['5127722ac7e8dd25f33db3d2a4bc44fd807813309a06c4ceff85ce49bf5a368f'];t=fourth['terminal']
+              assert fourth['state']=='TERMINAL' and fourth['run_id']==51943370579 and fourth['job_id']==160598783123 and fourth['outcome']=='HOLD_PRE_PRIVATE_PAYLOAD_BOOT_ADB_START' and fourth['receipt_commit'] is None and fourth['allowed_attempt_consumed'] is True and t['cleanup_pass'] is True and t['failure']=='HOLD_X86_ADB_START' and t['root_cause']=='UNDETERMINED_ACTUAL_ADB_START_GATE' and t['source_pins_passed'] is True and t['offline_tests_passed'] is True and t['running_barrier_passed'] is True and t['vendor_qualified'] is True and t['counts_known'] is True and t['install_command_attempted'] is False and t['original_installs']==t['original_launch_count']==t['frames']==t['public_artifacts']==0 and t['no_automatic_retry'] is True
+              path='/contents/'+host_path+'/SOURCE-MANIFEST.json?ref='+host_ref
+              raw=req(path,True,65536);assert sha(raw)==manifest_sha and blob(raw)==manifest_blob
+              man=j(raw);assert man['schema']=='sort-original-api35-sdkmanager-adb-r5-source-manifest-v1' and man['profile']==profile and man['source_only'] is True and man['android_runs']==0 and man['tests']==42 and man['cipher_publisher_separate'] is True and len(man['files'])==30
+              root=pathlib.Path(os.environ['RUNNER_TEMP']);assert root==root.resolve() and root.is_dir() and not root.is_symlink() and not str(root).startswith(('/tmp/','/run/','/var/run/'))
+              source=root/'sort-original-x86-source';source.mkdir(mode=0o700,exist_ok=False)
+              def get_file(row):
+                  n,p=row;assert re.fullmatch('[A-Za-z0-9_.-]+',n) and n not in ('SOURCE-MANIFEST.json','publish_cipher.py','root-binding.json') and set(p)=={'bytes','sha256','blob_sha1'} and 0<p['bytes']<=65536 and p['sha256'] in pins and p['blob_sha1'] in pins
+                  b=req('/contents/'+host_path+'/'+n+'?ref='+host_ref,True,p['bytes']);assert len(b)==p['bytes'] and sha(b)==p['sha256'] and blob(b)==p['blob_sha1'];return n,b
+              with cf.ThreadPoolExecutor(4) as pool:
+                  for n,b in pool.map(get_file,sorted(man['files'].items())):local_write(source/n,b)
+              local_write(source/'SOURCE-MANIFEST.json',raw)
+              b=req('/contents/'+pub_path+'?ref='+pub_ref,True,65536);assert sha(b)==publisher_sha and blob(b)==publisher_blob;local_write(source/'publish_cipher.py',b)
+              marker={'work_id':work,'lease_id':bind['lease_id'],'approval_message_id':bind['approval_message_id'],'expires_at':bind['expires_at'],'descriptor':descriptor,'dispatch_intent':intent,'run_id':run,'recipient_spki_sha256':bind['recipient_spki_sha256']}
+              local_write(source/'root-binding.json',canonical(marker));local_write(source/'recipient.der',der)
+              print('ROOT_DUAL_LEDGER_EXACT_SOURCE_PINS_PASS')
+          try:main()
+          except Exception:print('HOLD_EXACT_ROOT_SOURCE_PINS');sys.exit(2)
+          PY
+      - name: Independent source fixture and syntax preflight
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          s="$RUNNER_TEMP/sort-original-x86-source"
+          test -d "$s" && ! test -L "$s"
+          /usr/bin/python3 -I -B -c 'import sys,unittest;sys.path.insert(0,sys.argv[1]);r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromNames(["test_translation_gate","test_active_sources"]));raise SystemExit(0 if r.wasSuccessful() and r.testsRun==42 else 2)' "$s"
+          bash -n "$s/x86_namespace.sh"
+      - name: Bounded live RUNNING barrier before no-secret vendor
+        id: running
+        shell: bash
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I -B - "$RUNNER_TEMP/sort-original-x86-source" <<'PY'
+          import hashlib,os,pathlib,sys
+          source=pathlib.Path(sys.argv[1]);assert source==source.resolve() and source.is_dir() and not source.is_symlink()
+          assert hashlib.sha256((source/'lease_gate.py').read_bytes()).hexdigest()=='05ad0cc71d5ef369a8b36deae3d967e5a60cb1f19c6c801670d7be2ab3f2eba7'
+          sys.path.insert(0,str(source))
+          from sort_original_fetch import Reader
+          import lease_gate as lg
+          token=os.environ.pop('READ_TOKEN','');assert token and not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN','CAPTURE_WRITE','LEASE_READ'))
+          try:
+              m=lg.marker(source);reader=Reader(token);reader.repo();lg.barrier(reader,m)
+              print('ROOT_DUAL_RUNNING_BARRIER_PASS')
+          except Exception:print('HOLD_EXACT_RUNNING_BARRIER');sys.exit(2)
+          PY
+      - name: Host-only official SDK manager stock API35 rev9 and measured capacity
+        id: vendor
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          s="$RUNNER_TEMP/sort-original-x86-source"
+          r="$RUNNER_TEMP/sort-original-x86-api35-$GITHUB_RUN_ID"
+          /usr/bin/python3 -I -B - "$s/root-binding.json" "$RUNNER_TEMP/sort-original-api35-vendor-launch-intent-$GITHUB_RUN_ID.json" <<'PY'
+          import json,os,sys,pathlib,re
+          p=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2]);m=json.loads(p.read_bytes());run=int(os.environ['GITHUB_RUN_ID'])
+          assert m['run_id']==run and re.fullmatch('[a-f0-9]{64}',m['work_id'])
+          f=os.open(out,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+          with os.fdopen(f,'w') as q:json.dump({'schema':'sort-api35-vendor-launch-intent-v3','run_id':run,'work_id':m['work_id']},q,sort_keys=True,separators=(',',':'));q.flush();os.fsync(q.fileno())
+          PY
+          rc=0; /usr/bin/python3 -I -B "$s/vendor_cli.py" "$r" || rc=$?
+          /usr/bin/python3 -I -B - "$RUNNER_TEMP/sort-original-api35-vendor-launch-intent-$GITHUB_RUN_ID.json" "$RUNNER_TEMP/sort-original-api35-vendor-exit-$GITHUB_RUN_ID.json" "$rc" <<'PY'
+          import json,os,sys,pathlib
+          p=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2]);m=json.loads(p.read_bytes());run=int(os.environ['GITHUB_RUN_ID']);rc=int(sys.argv[3])
+          assert m['schema']=='sort-api35-vendor-launch-intent-v3' and m['run_id']==run and 0<=rc<=255
+          f=os.open(out,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+          with os.fdopen(f,'w') as q:json.dump({'schema':'sort-api35-vendor-exit-v3','run_id':run,'work_id':m['work_id'],'rc':rc},q,sort_keys=True,separators=(',',':'));q.flush();os.fsync(q.fileno())
+          PY
+          /usr/bin/python3 -I -B "$s/vendor_receipt_gate.py" "$RUNNER_TEMP/sort-original-api35-vendor-receipt-$GITHUB_RUN_ID.json" "$rc"
+          test "$rc" = 0
+          install -m 600 "$s/root-binding.json" "$r/root-binding.json"
+          install -m 600 "$s/recipient.der" "$r/recipient.der"
+      - name: Exact one protected original install and bounded cold observation
+        id: host
+        shell: bash
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          umask 077
+          s="$RUNNER_TEMP/sort-original-x86-source"
+          r="$RUNNER_TEMP/sort-original-x86-api35-$GITHUB_RUN_ID"
+          /usr/bin/python3 -I -B "$s/original_host.py" "$r"
+      - name: Private ciphertext exact readback only
+        if: steps.host.outcome == 'success'
+        id: cipher
+        shell: bash
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+          CAPTURE_WRITE: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          umask 077
+          s="$RUNNER_TEMP/sort-original-x86-source"
+          /usr/bin/python3 -I -B "$s/publish_cipher.py"
+      - name: Final exact erase and truthful cleanup
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I -B - <<'PY'
+          import os,pathlib,re,stat,subprocess,shutil,json,sys
+          base=pathlib.Path(os.environ['RUNNER_TEMP']);run=os.environ['GITHUB_RUN_ID']
+          assert re.fullmatch('[1-9][0-9]{0,13}',run) and base==base.resolve() and not base.is_symlink() and base.is_dir()
+          source=base/'sort-original-x86-source';root=base/('sort-original-x86-api35-'+run)
+          intent=base/('sort-original-x86-namespace-launch-intent-'+run)
+          ok=True
+          def erase(p):
+              assert p.parent==base and not p.is_symlink()
+              if p.is_dir():
+                  assert p.stat().st_uid==os.getuid() and shutil.rmtree.avoids_symlink_attacks
+                  shutil.rmtree(p)
+              elif p.exists():assert p.is_file() and p.stat().st_uid==os.getuid();p.unlink()
+              assert not p.exists() and not p.is_symlink()
+          # A vendor command group or preflight tool cleanup may still be unresolved.
+          vr=base/('sort-original-api35-vendor-receipt-'+run+'.json')
+          vl=base/('sort-original-api35-vendor-launch-intent-'+run+'.json')
+          ve=base/('sort-original-api35-vendor-exit-'+run+'.json')
+          hr=base/('sort-original-x86-host-receipt-'+run+'.json')
+          if vl.exists() or ve.exists() or vr.exists():
+              try:
+                  assert all(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=65536 for p in (vl,ve,vr))
+                  l=json.loads(vl.read_bytes());e=json.loads(ve.read_bytes())
+                  assert set(l)=={'schema','run_id','work_id'} and l['schema']=='sort-api35-vendor-launch-intent-v3' and set(e)=={'schema','run_id','work_id','rc'} and e['schema']=='sort-api35-vendor-exit-v3' and l['run_id']==e['run_id']==int(run) and l['work_id']==e['work_id'] and re.fullmatch('[a-f0-9]{64}',l['work_id'])
+                  binding=source/'root-binding.json';assert binding.is_file() and not binding.is_symlink()
+                  b=json.loads(binding.read_bytes());assert b['work_id']==l['work_id'] and b['run_id']==int(run)
+                  import hashlib
+                  gate=source/'vendor_receipt_gate.py';assert gate.is_file() and not gate.is_symlink() and hashlib.sha256(gate.read_bytes()).hexdigest()=='0b17fca7f5eda01f437de5d9322fe8677449a2ac0304b5a76ab08004980d4520'
+                  sys.path.insert(0,str(source))
+                  from vendor_receipt_gate import validate
+                  j=validate(vr,e['rc'])
+                  if j['status']=='HOLD' and (j.get('cleanup_verified') is not True or j.get('reason')=='HOLD_VENDOR_COMMAND_CLEANUP'):ok=False
+              except Exception:ok=False
+          elif root.exists():ok=False
+          if hr.exists():
+              try:
+                  assert hr.is_file() and not hr.is_symlink() and 0<hr.stat().st_size<=65536
+                  h=json.loads(hr.read_bytes());assert h['schema']=='sort-original-api35-typed-host-receipt-v1' and h['run_id']==int(run)
+                  if h['stage']=='HOST_PREFLIGHT' and h['status']=='HOLD' and h.get('cleanup_verified') is not True:ok=False
+              except Exception:ok=False
+          if not root.exists() and intent.exists():
+              try:
+                  rp=base/('sort-original-x86-host-receipt-'+run+'.json');assert rp.is_file() and not rp.is_symlink() and 0<rp.stat().st_size<=65536
+                  rj=json.loads(rp.read_bytes());ij=json.loads(intent.read_bytes());assert rj['schema']=='sort-original-api35-typed-host-receipt-v1' and rj['run_id']==ij['run_id']==int(run) and rj['work_id']==ij['work_id'] and rj['cleanup_verified'] is True
+              except Exception:ok=False
+          if root.exists() and ok:
+              try:
+                  assert not root.is_symlink() and root.stat().st_uid==os.getuid()
+                  marker=root/'owned-namespace.json'
+                  if marker.is_file() and not marker.is_symlink():
+                      m=json.loads(marker.read_bytes());assert m['schema']=='sort-x86-owned-namespace-v1' and m['uid']==os.getuid() and m['pid1'] is True and re.fullmatch('net:\\[[0-9]+\\]',m['netns']) and re.fullmatch('pid:\\[[0-9]+\\]',m['pidns']) and m['netns']!=os.readlink('/proc/self/ns/net') and m['pidns']!=os.readlink('/proc/self/ns/pid')
+                      helper=source/'host_helpers.py';assert helper.is_file() and not helper.is_symlink()
+                      import hashlib
+                      assert hashlib.sha256(helper.read_bytes()).hexdigest()=='015d2c57492b25beec9a9bac4be6731c10917dc98f468b2e707ac105fd6b6285'
+                      q=subprocess.run(['/usr/bin/sudo','-n','/usr/bin/python3','-I','-B',str(helper),'reap-exact-namespace',m['netns'],m['pidns']],capture_output=True,timeout=20,env={'PATH':'/usr/bin:/bin','LANG':'C','LC_ALL':'C'})
+                      assert q.returncode==0 and q.stdout==b'X86_OWNED_NAMESPACE_ABSENT\n' and not q.stderr
+                  else:assert not intent.exists() and not any((root/n).exists() for n in ('source','input','payload-ready.json','guest-driver-started.json','boot-qualification.json'))
+                  erase(root)
+              except Exception:ok=False
+          for p in (base/('sort-original-x86-host-private-'+run),base/('sort-original-x86-cipher-'+run)):
+              try:erase(p)
+              except Exception:ok=False
+          # Never remove evidence of an unresolved namespace before the supervisor sees HOLD.
+          if ok:
+              for p in (source,intent,vl,ve,base/('sort-original-api35-vendor-receipt-'+run+'.json'),base/('sort-original-api35-crypto-receipt-'+run+'.json'),base/('sort-original-x86-host-receipt-'+run+'.json')):
+                  try:erase(p)
+                  except Exception:ok=False
+          print('ORIGINAL_FINAL_CLEANUP_'+('PASS' if ok else 'HOLD'))
+          sys.exit(0 if ok else 2)
+          PY

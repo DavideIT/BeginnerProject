@@ -1,0 +1,217 @@
+# Protected one-level capture. Requires an exact live reservation.
+name: Android native L1 private session v5
+on:
+  push:
+    branches: [qa/android-abi-lab-20261220]
+    paths: ['.github/workflows/sort-own-x86-api34-video-l1-v5-once.yml']
+permissions:
+  contents: read
+jobs:
+  sort-own-x86-api34-video-l1-v5-once:
+    if: github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == 'e50ed24ec671aeba1c5f08ad5c3e506269b11fa7' && github.event.head_commit.id == github.sha && github.event.after == github.sha && github.event.head_commit.message == 'Capture a native Android level privately v5'
+    environment: android-lab
+    concurrency:
+      group: android-lab-block-original-exclusive
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Verify live one-shot lease and fetch pinned private source only
+        id: pins
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I - <<'PY'
+          import os,json,hashlib,urllib.request as http,pathlib,re
+          from datetime import datetime,timezone
+          class NoRedirect(http.HTTPRedirectHandler):
+              def redirect_request(self,*a):return None
+          token=os.environ.pop('READ_TOKEN','');assert token and not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN','CAPTURE_WRITE','LEASE_READ'))
+          base='https://api.github.com/repos/DavideIT/reskin';opener=http.build_opener(NoRedirect(),http.ProxyHandler({}))
+          ledger_ref='/git/ref/heads/archive/android-runner-supervisor-20261225'
+          ledger_path='android-qa/replica-registry/android-runner-supervisor-20261225/RUNNER-LEASES.json'
+          def req(path='',accept='application/vnd.github+json',limit=262144):
+              is_ledger=re.fullmatch(r'/contents/'+re.escape(ledger_path)+r'\?ref=[a-f0-9]{40}',path) is not None
+              assert path in ('',ledger_ref) or re.fullmatch(r'/contents/[A-Za-z0-9._/-]+\?ref=[a-f0-9]{40}',path) is not None and '..' not in path.split('/')
+              assert 0<limit<=(1048576 if is_ledger else 262144)
+              q=http.Request(base+path,headers={'Authorization':'Bearer '+token,'Accept':accept})
+              with opener.open(q,timeout=60) as h:b=h.read(limit+1)
+              assert len(b)<=limit;return b
+          d=json.loads(req());assert d['id']==1478052763 and d['owner']['id']==19571992 and d['full_name']=='DavideIT/reskin' and d['private'] is True and d['visibility']=='private' and not d['fork']
+          head=json.loads(req(ledger_ref))['object']['sha'];assert re.fullmatch('[a-f0-9]{40}',head)
+          url='/contents/'+ledger_path+'?ref='+head
+          meta=json.loads(req(url,limit=1048576));raw=req(url,'application/vnd.github.raw+json',limit=1048576)
+          assert type(meta) is dict and meta.get('type')=='file' and meta.get('path')==ledger_path and type(meta.get('size')) is int and meta['size']==len(raw) and 0<len(raw)<=1048576 and meta.get('sha')==hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()
+          ledger=json.loads(raw);assert json.loads(req(ledger_ref))['object']['sha']==head and ledger['schema']=='android-runner-supervisor-ledger-v1' and ledger['owner']=='DOT_SUPERVISOR'
+          work_id='ebb62b9e956b7b457797e71675051783ac961b5efeae5068d4176ad073e70430';approval_id='Sentinel_ada249216a18819193b200d19291fd8d';lease_id='SORT-OWN-X86-V5-20261226-ebb62b9e956b';expires='2026-12-26T10:43:54.630672+00:00'
+          artifact_pins=json.loads('["040e121664f32a3d2a8ff97747c714eb0d4e6e30","08017448c0f6f30382a2997ce68ca90ef95b2930f8c0ea9ca836313b2a859dea","118550e527b0037b0d74a286a3e2fa7e50d5da09a8dc193b24e99baf5dc7cfb6","14f580b95ec35884261b94ccac657b28c89d569c","17f62043277fe9a435ca435efc331cefa0e3fae3d2b4009dc9b62d63475bbefd","18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0","22916a70289e9759c50693667ea481b239c3614f","2305f76e96a00941c94f93786b20dc518dd472eabbe0e1d4e48a16d70645e36a","24e7f735131de97e89993f2c949bd8e8ca857d22","2ac63ae8cbc5f0add3907134cfe05b522422bef4c849d974642b7f8d95b39ed5","2b06b1f8f43f22d236238d5d1a11d5bd25e74015","2c4afa8d81a7b443cd6dc795bbcd19efc1538761aeb87c5eda231202c44d7373","34bf2be1efbf0024fded6b4be3f07cdce1e81fb8","36b714c27db732c64a38394e109f1e0f745820bd","3b133271cdb7985f43949b581b4245955d28bea0","3c831297fbf0ed3189cd5904ea81f82636fca9bc","3d7210cce7c993977cd84c49936b082d1e32b721","4158624fd438e73c43923992e3818c80ccfaf3f8","4c087ddfca7fce0175919e1e49b1ee217147037c","4c1ba866ccb7efa1d1f7c94a5e8d6a12518bebed6a6a541aed6bb19bafe76f9b","53b17e6c07dbcfde66fdc79934e17d2a435e019c620dabbcd7b4c1249592761b","53bfba41be49adfeef6a53e7b0068cefdb8f69b40aca9b3affc0ad558a4d2a2b","5576603d177097e7ae4f159fac23850f1e129099c557b259c012085bd89b7c1b","56f8f06e2d3ba4d5673adf9641bbb4b218a5d1b83ecb028102c8b33c803156a5","57fd6bfea0a7c1c9a89b2e13d30759eb2669eb29","5a1bf51e12c08d648d8e3dead1eb3c4fda416ab440a2a4dcd1ee933460ca6c22","5c9b3ac25ad3641eb9268d84ab945f9174cc2c1b","630a776ff6c0937d65f6a46cdcc919ebd7a58afb","63f341071bf0d9841a66793496255e5ff50eddba","6503a08fd3b82f7d04e79b2fd39cadac0efb5935","6558f7139276af2643b48bf5484b39395b1e2f8f","66474641ddc2bd71a3a2a0bb21f58a82f96259b9","6849f602c5f17736fa67cb63aee58d33d4a3aeba","69db343e8286b26102ef5cb6e64f65113dd265f8","6cabac1688249e5ac6a2e88939fae694873b869f","6e5032f6e15a7a62660cba5e88664600b9be6d04","71e18adf733f5e112d1f062dbe6b0c2eb439a4d7c773d083c42a703c66f56df1","7269aff97c64eae7818f4f7ab178fe2f897452d9","72e5f3210755483287fdccf69e1a6e3aa8e067c5d3430ceafe7c06a28ede8c9e","75de923700d416fdb65fed3c971af91a3847b06f","767eb87cdd52b25b146630218ca52da5e569314dea5b49062cd6f34ce5f7ffcf","794e50d1ec509fee2eb2e4108847e37ac83328890c1b915c83209a7de82acf64","7a6e0e5992f7b6b2b1c08c60d6323c447b72d43a","7eaa4419bae9a74bd99fa057dd003404028c5ce667c0504ace80f31aa3f0e67a","7f3cbe7e8fdaf5b00a57533e720569c4777a0e5e","802867c7a66aff72b372c8dcdd10c02556c321f6","83720de7d2423e6c4a1265eef1ba4596414ec834","84d19620efa8a98af7f2f57146628a67efe82140","87dfa874ce759ae4d90392f8b86bb5a98e43d528dd471aa239f3b9abd28b1568","914eaa080e041d775186b43dbb29608ad1f08de5cab1058a488df2277bf34f26","94b86af8e3da4fcd38b19dd091f896fafe9a2840","975d9a69526faa2140d5cfad9ff56ccc18862f16","97af37ad7620dda3132d86d41d6f90416e002de5","983e4a8191f1a7224b494f7b5d3553f638fb3d6c6a6b0155630c19299bf352bd","9b64f973eb9745485a88b3154e3a327d5292fd98","9c17b5b3fccde10e1c055fedafa46efee502c618","9e5e71859abe2f0970a9fe5c1a2c87969dd2ba43","9ec2e47d40580c2b981d0b8ce903ff8f3568cbb0","9efb536d77d7b2c305fc6b892acb69475f3c8e964210cea616f265a430446e7c","a8c92579a2f6ec52da3860d25dec8a3d67bfad20","a9b64246d5f87ce72d0f1919660c1b54693efb3e","aa5245c1271c5384ecea18faf56b8f312096567adb5e5165b834b5c7b50b00c0","ab722cda0c11f10be16130b4bd83d20c04fa82cb","ad1db5c0f0dff230424710e21359f5076b113fa3","b05ebd8a287dd50c9d21a014cbe08ae9278d6ec4e76d22d2148b7aa0775ca67e","b1b7a689584d47dca757f54d25a76a88618c95d40fbd89aef6818a21d31c219d","b231faf9264942aea43a0e9bc17596fadc45d92f","b517f470af9bb0ba3fe1f7d1accb778bb11af865","b9fd857be7a1480314060c96fc429973405674793651c9766b719b02cbbf5b67","ba9bb4e40bc96df53ae49013eab7eeda8815250e","beccde5e8959d690a51cb383bf6c6f1834bda046","c2bd8617192eba64d6da6021e2a5c6fe8c642004c863ad9262e065cdcbd523ee","c6d4495ff590cd712fd0b50f14e30d5585cbeb50","c6e678a1a84f89b230e6174c265ade4c3184a5b8","c9e799764e7f53b9035f34476b8133f2aadb0345","ca0ad21715eb4d5ad964d7a950f1adc8a116bdd1e0b709daefd947ace4792fc9","cb1bfeab2d11df31fd578cb72664ed17b20f4b23","cc9bcd0a1a6e70104074bbea5395a50c8f05e9f676477e8951750e1617a2a311","ccaa5f8b1c6dc9753adedfe0f72a5edd2e529547","ccca1c9c4e65eb3d766e5c9d2d71f6fd776c31bf","d2386c191e9cb49d3461d4181f83a978c244b8da","d4959ac60f2045b4ec49973c38b7f6b54283a974","d4c8c656479f6f1dff17fa14ff2d59fe73d7a2fc","d6947e480d3b7f01e4453478e3c1f9effb49e917","d96866581b2656457a098e4d5477ae45352dc7c2","db69fd55f2edcb3d96b272021b0d2c4f9648b7f118667ac61a7a74ed9372dfe7","df55f1315ef2d993f6dd8f6de12d60a036996d47","dfa05517c9a2d40155725d4711aab31ea0f5ee2e","dfe60963412677f716169355c1cf7a867209c3b132c00ca2d8190dbd0dfddd29","e17e5543f572951eeda0ba4f9f50ef80d3f2503b","e538fd55a3bd1ff2a650fe98e761d200317315c0d0ef603193911b5af19d166b","e81fe21f707fedad17096b07c4e36ec2a32ed832","e84498a3da5632d2b42998831a164bdbab8c0d43","e9a05eb2cfeaa19c6ed33136631f427cdfe90195","e9abacdf058c1c4dd859bc7c6a21b781031a0b83","eb2b561ec999d5e893f2b5ce1d383e6683e5568c","efaad91c8a901ce37e0ffa4fcdd23ab22542890ffed9cbfe5f98d44b25279e5a","f32eecef64ffa5d2771732cb459413fd76323eaa","f369fbb8d7a0eeea6b5ab1bec3dfdea06d4b84ed","f4e1f589625db087812097079369812205f3994a","f794f9fd7e9001c823ec5312a7767a3c2fbfd174","f9cbd3c70c8fb0d3f18d18efc3f004fd1dad63e0","fc5b1d1b31d3c9c150f6e1500e012a7dbaf794d2","ffadfe09abacb3f5c5228df8ef8ae55c62654c2d","ffbdabc16e2034a316e1c20eeadeb3cdff061aea45a24e75b6b5eebdcf0e34c6"]');required=["040e121664f32a3d2a8ff97747c714eb0d4e6e30","08017448c0f6f30382a2997ce68ca90ef95b2930f8c0ea9ca836313b2a859dea","118550e527b0037b0d74a286a3e2fa7e50d5da09a8dc193b24e99baf5dc7cfb6","17f62043277fe9a435ca435efc331cefa0e3fae3d2b4009dc9b62d63475bbefd","18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0","22916a70289e9759c50693667ea481b239c3614f","2305f76e96a00941c94f93786b20dc518dd472eabbe0e1d4e48a16d70645e36a","24e7f735131de97e89993f2c949bd8e8ca857d22","2ac63ae8cbc5f0add3907134cfe05b522422bef4c849d974642b7f8d95b39ed5","2b06b1f8f43f22d236238d5d1a11d5bd25e74015","2c4afa8d81a7b443cd6dc795bbcd19efc1538761aeb87c5eda231202c44d7373","34bf2be1efbf0024fded6b4be3f07cdce1e81fb8","36b714c27db732c64a38394e109f1e0f745820bd","3c831297fbf0ed3189cd5904ea81f82636fca9bc","4158624fd438e73c43923992e3818c80ccfaf3f8","4c1ba866ccb7efa1d1f7c94a5e8d6a12518bebed6a6a541aed6bb19bafe76f9b","53b17e6c07dbcfde66fdc79934e17d2a435e019c620dabbcd7b4c1249592761b","53bfba41be49adfeef6a53e7b0068cefdb8f69b40aca9b3affc0ad558a4d2a2b","5576603d177097e7ae4f159fac23850f1e129099c557b259c012085bd89b7c1b","56f8f06e2d3ba4d5673adf9641bbb4b218a5d1b83ecb028102c8b33c803156a5","5c9b3ac25ad3641eb9268d84ab945f9174cc2c1b","630a776ff6c0937d65f6a46cdcc919ebd7a58afb","6503a08fd3b82f7d04e79b2fd39cadac0efb5935","66474641ddc2bd71a3a2a0bb21f58a82f96259b9","69db343e8286b26102ef5cb6e64f65113dd265f8","6cabac1688249e5ac6a2e88939fae694873b869f","71e18adf733f5e112d1f062dbe6b0c2eb439a4d7c773d083c42a703c66f56df1","767eb87cdd52b25b146630218ca52da5e569314dea5b49062cd6f34ce5f7ffcf","794e50d1ec509fee2eb2e4108847e37ac83328890c1b915c83209a7de82acf64","7eaa4419bae9a74bd99fa057dd003404028c5ce667c0504ace80f31aa3f0e67a","802867c7a66aff72b372c8dcdd10c02556c321f6","83720de7d2423e6c4a1265eef1ba4596414ec834","87dfa874ce759ae4d90392f8b86bb5a98e43d528dd471aa239f3b9abd28b1568","914eaa080e041d775186b43dbb29608ad1f08de5cab1058a488df2277bf34f26","975d9a69526faa2140d5cfad9ff56ccc18862f16","97af37ad7620dda3132d86d41d6f90416e002de5","983e4a8191f1a7224b494f7b5d3553f638fb3d6c6a6b0155630c19299bf352bd","9b64f973eb9745485a88b3154e3a327d5292fd98","9c17b5b3fccde10e1c055fedafa46efee502c618","a8c92579a2f6ec52da3860d25dec8a3d67bfad20","a9b64246d5f87ce72d0f1919660c1b54693efb3e","ad1db5c0f0dff230424710e21359f5076b113fa3","9efb536d77d7b2c305fc6b892acb69475f3c8e964210cea616f265a430446e7c","b1b7a689584d47dca757f54d25a76a88618c95d40fbd89aef6818a21d31c219d","b231faf9264942aea43a0e9bc17596fadc45d92f","b9fd857be7a1480314060c96fc429973405674793651c9766b719b02cbbf5b67","ba9bb4e40bc96df53ae49013eab7eeda8815250e","c2bd8617192eba64d6da6021e2a5c6fe8c642004c863ad9262e065cdcbd523ee","c6d4495ff590cd712fd0b50f14e30d5585cbeb50","c6e678a1a84f89b230e6174c265ade4c3184a5b8","c9e799764e7f53b9035f34476b8133f2aadb0345","ca0ad21715eb4d5ad964d7a950f1adc8a116bdd1e0b709daefd947ace4792fc9","cc9bcd0a1a6e70104074bbea5395a50c8f05e9f676477e8951750e1617a2a311","ccaa5f8b1c6dc9753adedfe0f72a5edd2e529547","ccca1c9c4e65eb3d766e5c9d2d71f6fd776c31bf","d2386c191e9cb49d3461d4181f83a978c244b8da","d4c8c656479f6f1dff17fa14ff2d59fe73d7a2fc","db69fd55f2edcb3d96b272021b0d2c4f9648b7f118667ac61a7a74ed9372dfe7","df55f1315ef2d993f6dd8f6de12d60a036996d47","dfa05517c9a2d40155725d4711aab31ea0f5ee2e","e17e5543f572951eeda0ba4f9f50ef80d3f2503b","e538fd55a3bd1ff2a650fe98e761d200317315c0d0ef603193911b5af19d166b","e81fe21f707fedad17096b07c4e36ec2a32ed832","e9a05eb2cfeaa19c6ed33136631f427cdfe90195","e9abacdf058c1c4dd859bc7c6a21b781031a0b83","eb2b561ec999d5e893f2b5ce1d383e6683e5568c","efaad91c8a901ce37e0ffa4fcdd23ab22542890ffed9cbfe5f98d44b25279e5a","f32eecef64ffa5d2771732cb459413fd76323eaa","f369fbb8d7a0eeea6b5ab1bec3dfdea06d4b84ed","f4e1f589625db087812097079369812205f3994a","ffbdabc16e2034a316e1c20eeadeb3cdff061aea45a24e75b6b5eebdcf0e34c6"]
+          assert re.fullmatch('[a-f0-9]{64}',work_id) and re.fullmatch(r'Sentinel_[a-f0-9]{32}',approval_id) and re.fullmatch(r'SORT-OWN-X86-V5-[A-Za-z0-9-]{8,80}',lease_id) and artifact_pins==sorted(set(artifact_pins)) and set(required)<=set(artifact_pins) and all(re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}',h) for h in artifact_pins)
+          target='word-search-explorer+pixel-flow+sort-streak:own-l1';purpose='three-own-x86-api30-kvm-video-l1-v5-one-shot';profile='ubuntu-24.04-x86_64-native-api30-google-apis-kvm'
+          descriptor={'target':target,'profile':profile,'purpose':purpose,'artifact_pins':artifact_pins};assert hashlib.sha256(json.dumps(descriptor,sort_keys=True,separators=(',',':')).encode()).hexdigest()==work_id
+          x=ledger['leases'][work_id];assert x['owner']=='DOT_SUPERVISOR' and x['work_id']==work_id and x['lease_id']==lease_id and x['allowed_attempts']==1 and x['user_approval_message_id']==approval_id and x['expires_at']==expires and x['state']=='DISPATCH_INTENT' and x['run_id'] is None and x['descriptor']==descriptor and datetime.now(timezone.utc)<datetime.fromisoformat(expires.replace('Z','+00:00'))
+          assert work_id not in ('9efb536d77d7b2c305fc6b892acb69475f3c8e964210cea616f265a430446e7c','ddb6a239a8f9cacc0e82f56cb4374a9150ff079fa33e406d08ad75f47f58cc53')
+          assert not any(k!=work_id and v.get('descriptor',{}).get('target') in (target,'it.davide.internal.sortstreak.r3:0.3-native-authored-fallback:3') and v.get('state')!='TERMINAL' for k,v in ledger['leases'].items())
+          previous=ledger['leases']['dfe60963412677f716169355c1cf7a867209c3b132c00ca2d8190dbd0dfddd29'];assert previous['state']=='TERMINAL' and previous['run_id']==51862600627 and previous['allowed_attempt_consumed'] is True and previous['terminal']['cleanup_pass'] is True
+          prior=ledger['leases']['ddb6a239a8f9cacc0e82f56cb4374a9150ff079fa33e406d08ad75f47f58cc53'];t=prior['terminal'];e=prior['events'][-1]
+          assert prior['state']=='TERMINAL' and prior['allowed_attempt_consumed'] is True and prior['no_automatic_retry'] is True and prior['run_id']==51860295078 and prior['job_id']==160333461932 and prior['outcome']=='HOLD_PRE_DRIVER_BOOT_CONTAINER_STOPPED_EXIT129_TYPED_NO_SIGNAL_CAUSE' and prior['receipt_commit']=='eb2b561ec999d5e893f2b5ce1d383e6683e5568c'
+          assert e['state']=='TERMINAL' and e['run_id']==prior['run_id'] and e['job_id']==prior['job_id'] and e['outcome']==prior['outcome'] and e['receipt_commit']==prior['receipt_commit'] and e['cleanup_verified'] is True and e['public_artifacts']==0 and e['install_command_attempted'] is False and e['candidate_installs']==e['original_installs']==e['candidate_launch_count']==e['system_ui_actions']==0 and e['no_automatic_retry'] is True
+          assert t['receipt_blob']=='22916a70289e9759c50693667ea481b239c3614f' and t['receipt_path']=='host-admission.json' and t['failure_stage']=='BOOT' and t['boot_detail']=='BOOT_CONTAINER_STOPPED_P1_T4_ADB0_PROP0_RC0_EXIT129_O0E0VDKN' and t['preboot_capability_gate_passed'] is True and t['container_typed_validation_passed'] is True and t['oom_killed'] is False and t['container_error_nonempty'] is False and t['container_event_category']=='DIE_ONLY' and t['kernel_time_correlated_category']=='NO_MARKER' and t['root_cause']=='UNDETERMINED' and t['cleanup_pass'] is True and t['source_payload_absent'] is True and t['candidate_installs']==t['original_installs']==t['candidate_launch_count']==t['actions']==t['system_ui_actions']==t['observations']==t['frames']==t['retained_frames']==t['public_artifacts']==0 and t['native_boot_admission_pass'] is False and t['candidate_only'] is True and t['pair_admitted'] is False and t['gold_credit']==0 and t['no_automatic_retry'] is True
+          expected={'public_repository':'DavideIT/BeginnerProject','public_repository_id':59664237,'public_branch':'qa/android-abi-lab-20261220','workflow_path':'.github/workflows/sort-own-x86-api34-video-l1-v5-once.yml','commit_message':'Capture a native Android level privately v5','public_parent_sha':'e50ed24ec671aeba1c5f08ad5c3e506269b11fa7','public_commit_sha':os.environ['GITHUB_SHA'],'allowed_attempts':1}
+          intent=x['dispatch_intent'];assert type(intent) is dict and all(intent.get(k)==v for k,v in expected.items())
+          want={'GITHUB_ACTIONS':'true','RUNNER_OS':'Linux','GITHUB_REPOSITORY':'DavideIT/BeginnerProject','GITHUB_REPOSITORY_ID':'59664237','GITHUB_ACTOR':'DavideIT','GITHUB_ACTOR_ID':'19571992','GITHUB_TRIGGERING_ACTOR':'DavideIT','GITHUB_RUN_ATTEMPT':'1','GITHUB_EVENT_NAME':'push','GITHUB_REF':'refs/heads/qa/android-abi-lab-20261220','RUNNER_ENVIRONMENT':'github-hosted','RUNNER_ARCH':'X64'};assert all(os.environ.get(k)==v for k,v in want.items()) and re.fullmatch('[1-9][0-9]{0,13}',os.environ['GITHUB_RUN_ID'])
+          ep=pathlib.Path(os.environ['GITHUB_EVENT_PATH']);assert ep.is_file() and not ep.is_symlink() and 0<ep.stat().st_size<=2*1024*1024;event=json.loads(ep.read_bytes());repo=event['repository'];sender=event['sender'];assert repo['id']==59664237 and repo['full_name']=='DavideIT/BeginnerProject' and repo['private'] is False and sender['id']==19571992 and sender['login']=='DavideIT' and event['ref']==os.environ['GITHUB_REF'] and event['before']==expected['public_parent_sha'] and event['after']==expected['public_commit_sha'] and event['head_commit']['id']==expected['public_commit_sha'] and event['head_commit']['message']==expected['commit_message'] and all(event[k] is False for k in ('created','deleted','forced'))
+          print('X86_SUPERVISOR_DISPATCH_INTENT_VERIFIED')
+          pins=[
+            ('qa-video/play.py','e84498a3da5632d2b42998831a164bdbab8c0d43','9e5e71859abe2f0970a9fe5c1a2c87969dd2ba43','play.py'),
+            ('qa-video/batch.py','e84498a3da5632d2b42998831a164bdbab8c0d43','6e5032f6e15a7a62660cba5e88664600b9be6d04','batch.py'),
+            ('qa-video/plans.json','e84498a3da5632d2b42998831a164bdbab8c0d43','d96866581b2656457a098e4d5477ae45352dc7c2','plans.json'),
+            ('qa-video/level-001.json','e84498a3da5632d2b42998831a164bdbab8c0d43','6558f7139276af2643b48bf5484b39395b1e2f8f','level-001.json'),
+            ('qa-video/test_session.py','e84498a3da5632d2b42998831a164bdbab8c0d43','d6947e480d3b7f01e4453478e3c1f9effb49e917','test_session.py'),
+            ('qa-video/video.py','e84498a3da5632d2b42998831a164bdbab8c0d43','ab722cda0c11f10be16130b4bd83d20c04fa82cb','video.py'),
+            ('qa-video/session.py','e84498a3da5632d2b42998831a164bdbab8c0d43','ffadfe09abacb3f5c5228df8ef8ae55c62654c2d','session.py'),
+            ('sort-x86-r2-20261226/test_x86_running_barrier.py','75de923700d416fdb65fed3c971af91a3847b06f','7a6e0e5992f7b6b2b1c08c60d6323c447b72d43a','test_x86_running_barrier.py'),
+            ('sort-x86-r2-20261226/x86_running_barrier.py','75de923700d416fdb65fed3c971af91a3847b06f','f9cbd3c70c8fb0d3f18d18efc3f004fd1dad63e0','x86_running_barrier.py'),
+            ('sort-x86-r2-20261226/test_isolated_cli.py','75de923700d416fdb65fed3c971af91a3847b06f','6849f602c5f17736fa67cb63aee58d33d4a3aeba','test_isolated_cli.py'),
+            ('sort-x86-api34-inert-review-20261225/x86_preflight.py','040e121664f32a3d2a8ff97747c714eb0d4e6e30','83720de7d2423e6c4a1265eef1ba4596414ec834','x86_preflight.py'),
+            ('sort-x86-api34-inert-review-20261225/test_x86_preflight.py','040e121664f32a3d2a8ff97747c714eb0d4e6e30','ad1db5c0f0dff230424710e21359f5076b113fa3','test_x86_preflight.py'),
+            ('qa-video/x86_vendor.py','e84498a3da5632d2b42998831a164bdbab8c0d43','14f580b95ec35884261b94ccac657b28c89d569c','x86_vendor.py'),
+            ('qa-video/x86_namespace.sh','e84498a3da5632d2b42998831a164bdbab8c0d43','f794f9fd7e9001c823ec5312a7767a3c2fbfd174','x86_namespace.sh'),
+            ('sort-x86-api34-host-review-20261225/x86_boot.py','34bf2be1efbf0024fded6b4be3f07cdce1e81fb8','975d9a69526faa2140d5cfad9ff56ccc18862f16','x86_boot.py'),
+            ('qa-video/x86_host.py','e84498a3da5632d2b42998831a164bdbab8c0d43','b517f470af9bb0ba3fe1f7d1accb778bb11af865','x86_host.py'),
+            ('qa-video/test_host_source.py','e84498a3da5632d2b42998831a164bdbab8c0d43','4c087ddfca7fce0175919e1e49b1ee217147037c','test_host_source.py'),
+            ('android-qa/replica-registry/sort-x86-guest-owner-review-20261225/x86_guest.py','9b64f973eb9745485a88b3154e3a327d5292fd98','69db343e8286b26102ef5cb6e64f65113dd265f8','x86_guest.py'),
+            ('android-qa/replica-registry/sort-x86-guest-owner-review-20261225/x86_parsers.py','9b64f973eb9745485a88b3154e3a327d5292fd98','c6e678a1a84f89b230e6174c265ade4c3184a5b8','x86_parsers.py'),
+            ('android-qa/replica-registry/sort-x86-guest-owner-review-20261225/test_x86_guest.py','9b64f973eb9745485a88b3154e3a327d5292fd98','ba9bb4e40bc96df53ae49013eab7eeda8815250e','test_x86_guest.py'),
+            ('android-qa/replica-registry/sort-x86-guest-owner-review-20261225/startup_contract_exact.py','9b64f973eb9745485a88b3154e3a327d5292fd98','a8c92579a2f6ec52da3860d25dec8a3d67bfad20','startup_contract_exact.py'),
+            ('android-qa/replica-registry/sort-x86-guest-owner-review-20261225/window_owner_join.py','9b64f973eb9745485a88b3154e3a327d5292fd98','f32eecef64ffa5d2771732cb459413fd76323eaa','window_owner_join.py'),
+            ('android-qa/replica-registry/sort-x86-guest-owner-review-20261225/derive_x86_parsers.py','9b64f973eb9745485a88b3154e3a327d5292fd98','6503a08fd3b82f7d04e79b2fd39cadac0efb5935','derive_x86_parsers.py'),
+            ('android-qa/replica-registry/sort-x86-guest-owner-review-20261225/PARSER-DERIVED.json','9b64f973eb9745485a88b3154e3a327d5292fd98','5c9b3ac25ad3641eb9268d84ab945f9174cc2c1b','PARSER-DERIVED.json'),
+            ('qa-video/x86_scope.py','e84498a3da5632d2b42998831a164bdbab8c0d43','d4959ac60f2045b4ec49973c38b7f6b54283a974','x86_scope.py'),
+            ('sort-own-x86-custody-review-20261225/x86_custody.py','e81fe21f707fedad17096b07c4e36ec2a32ed832','24e7f735131de97e89993f2c949bd8e8ca857d22','x86_custody.py'),
+            ('sort-own-x86-custody-review-20261225/test_x86_custody.py','e81fe21f707fedad17096b07c4e36ec2a32ed832','4158624fd438e73c43923992e3818c80ccfaf3f8','test_x86_custody.py'),
+            ('sort-own-x86-outer-publisher-review-20261225/x86_outer.py','e17e5543f572951eeda0ba4f9f50ef80d3f2503b','97af37ad7620dda3132d86d41d6f90416e002de5','x86_outer.py'),
+            ('qa-video/x86_publish.py','e84498a3da5632d2b42998831a164bdbab8c0d43','beccde5e8959d690a51cb383bf6c6f1834bda046','x86_publish.py'),
+            ('sort-own-x86-outer-publisher-review-20261225/test_x86_publish.py','e17e5543f572951eeda0ba4f9f50ef80d3f2503b','df55f1315ef2d993f6dd8f6de12d60a036996d47','test_x86_publish.py'),
+            ('android-qa/replica-registry/sort-streak-r3-native-x86qa-20261225/archive-parts/ARCHIVE-MANIFEST.json','d2386c191e9cb49d3461d4181f83a978c244b8da','2b06b1f8f43f22d236238d5d1a11d5bd25e74015','ARCHIVE-MANIFEST.json'),
+            ('android-qa/replica-registry/sort-streak-r3-native-x86qa-20261225/archive-parts/READBACK.json','d2386c191e9cb49d3461d4181f83a978c244b8da','630a776ff6c0937d65f6a46cdcc919ebd7a58afb','READBACK.json'),
+            ('android-qa/replica-registry/sort-streak-r3-native-x86qa-20261225/ANDROID-X86QA-READBACK.json','d2386c191e9cb49d3461d4181f83a978c244b8da','36b714c27db732c64a38394e109f1e0f745820bd','ANDROID-X86QA-READBACK.json'),
+            ('android-qa/replica-registry/sort-streak-r3-native-x86qa-20261225/X86QA-RECEIPT.json','d2386c191e9cb49d3461d4181f83a978c244b8da','e9a05eb2cfeaa19c6ed33136631f427cdfe90195','X86QA-RECEIPT.json'),
+          ]
+          p=pathlib.Path(os.environ['RUNNER_TEMP']);assert p.is_absolute() and p.resolve()==p and p.is_dir();source=p/'sort-own-x86-source';marker=p/'sort-own-x86-lease-verified.json';result=p/'sort-own-x86-result';root=p/('sort-own-x86-api34-'+os.environ['GITHUB_RUN_ID'])
+          assert all(not q.exists() and not q.is_symlink() for q in (source,marker,result,root));source.mkdir(mode=0o700)
+          for path,ref,sha,out in pins:
+              assert re.fullmatch(r'[A-Za-z0-9_.-]+',out) and re.fullmatch('[a-f0-9]{40}',ref) and re.fullmatch('[a-f0-9]{40}',sha)
+              b=req('/contents/'+path+'?ref='+ref,'application/vnd.github.raw+json');assert len(b)<250000 and hashlib.sha1(('blob '+str(len(b))+'\0').encode()+b).hexdigest()==sha
+              if out.endswith('.py'):compile(b,out,'exec')
+              with (source/out).open('xb') as f:f.write(b);f.flush();os.fsync(f.fileno())
+          token=''
+          m={'verified':True,'review_id':'9efb536d77d7b2c305fc6b892acb69475f3c8e964210cea616f265a430446e7c','work_id':work_id,'lease_id':lease_id,'public_parent_sha':expected['public_parent_sha'],'public_commit_sha':expected['public_commit_sha'],'workflow_path':expected['workflow_path'],'commit_message':expected['commit_message'],'run_id':int(os.environ['GITHUB_RUN_ID']),'expires_at':expires,'approval_message_id':approval_id,'artifact_pins':artifact_pins}
+          b=json.dumps(m,sort_keys=True).encode();assert len(b)<=20000
+          with marker.open('xb') as f:f.write(b);f.flush();os.fsync(f.fileno())
+          print('X86_PRIVATE_SOURCE_PINS_VERIFIED_NO_APK_FETCH')
+          PY
+      - name: Offline exact source and fixture checks, no credentials or guest
+        id: offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -z "$(env | grep -E '^(APK_READ|READ_TOKEN|GITHUB_TOKEN|GH_TOKEN|CAPTURE_WRITE|LEASE_READ)=' || true)"
+          /usr/bin/python3 -B -I - <<'PY'
+          import pathlib,os,sys,unittest
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/'sort-own-x86-source';sys.path.insert(0,str(p));os.chdir(p)
+          assert not any(k in os.environ for k in ('APK_READ','READ_TOKEN','GITHUB_TOKEN','GH_TOKEN','CAPTURE_WRITE','LEASE_READ'))
+          import play;assert [len(x["actions"]) for x in play.batch.jobs()]==[3,10,54]
+          names=["test_x86_preflight","test_host_source","test_x86_guest","test_x86_custody","test_x86_publish","test_x86_running_barrier","test_isolated_cli","test_session"]
+          r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromNames(names));assert r.testsRun==53 and r.wasSuccessful()
+          PY
+          bash -n "$RUNNER_TEMP/sort-own-x86-source/x86_namespace.sh"
+          echo X86_OFFLINE_FIXTURES_PASS
+      - name: Confirm exact live session before vendor setup
+        id: barrier
+        shell: bash
+        env:
+          READ_TOKEN: ${{ secrets.APK_READ }}
+        run: |
+          set -euo pipefail
+          umask 077
+          timeout 110 /usr/bin/python3 -I -B "$RUNNER_TEMP/sort-own-x86-source/x86_running_barrier.py" wait "$RUNNER_TEMP/sort-own-x86-api34-$GITHUB_RUN_ID"
+      - name: Install official SDK and prepare offline API 30 device
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          r="$RUNNER_TEMP/sort-own-x86-api34-$GITHUB_RUN_ID";s="$RUNNER_TEMP/sort-own-x86-source"
+          /usr/bin/python3 -I -B "$s/x86_running_barrier.py" check "$r"
+          mkdir -m700 "$r" "$r/guest-home" "$r/avd" "$RUNNER_TEMP/sort-own-x86-result"
+          ln -s "$ANDROID_HOME" "$r/sdk"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          test -c /dev/kvm
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          img='system-images;android-30;google_apis;x86_64'
+          sdkmanager --install "$img" emulator platform-tools >/dev/null
+          emulator -accel-check | grep -Eq 'KVM.*(usable|installed)'
+          export ANDROID_AVD_HOME="$r/avd"
+          echo no | avdmanager create avd -n test -k "$img" -p "$ANDROID_AVD_HOME/test.avd" -f >/dev/null
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
+          sed -i '/^hw.lcd./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          test "$(emulator -list-avds | grep -c '^test$')" = 1
+      - name: Read exact private builds with active reservation
+        id: custody
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I -B "$RUNNER_TEMP/sort-own-x86-source/batch.py" fetch
+      - name: Verify signatures and play one level per build in offline namespace
+        id: host
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          r="$RUNNER_TEMP/sort-own-x86-api34-$GITHUB_RUN_ID";s="$RUNNER_TEMP/sort-own-x86-source"
+          /usr/bin/python3 -I -B "$s/batch.py" check
+          echo STAGE_SIGNED
+          rc=0; timeout -k 15 850 sudo -n /usr/bin/unshare --net --mount --pid --fork --kill-child=SIGKILL --mount-proc --propagation private /bin/bash "$s/x86_namespace.sh" "$r" "$s" "$(readlink /proc/self/ns/net)" "$(id -u)" "$(id -g)" "$(id -un)" || rc=$?
+          if compgen -G "$RUNNER_TEMP/sort-own-x86-result/*.json" >/dev/null; then echo started=yes >> "$GITHUB_OUTPUT"; fi
+          exit "$rc"
+      - name: Destroy ephemeral guest data
+        id: cleanup
+        if: always() && steps.pins.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && -n "$RUNNER_TEMP" && "$RUNNER_TEMP" == "$(realpath -e "$RUNNER_TEMP")" ]]
+          r="$RUNNER_TEMP/sort-own-x86-api34-$GITHUB_RUN_ID"
+          rm -rf -- "$r"
+          test ! -e "$r"
+      - name: Preserve exact typed candidate result privately only after cleanup
+        id: store
+        if: always() && steps.pins.outcome == 'success' && steps.cleanup.outcome == 'success' && steps.custody.outcome == 'success' && steps.host.outputs.started == 'yes' && github.repository == 'DavideIT/BeginnerProject' && github.repository_id == '59664237' && github.actor == 'DavideIT' && github.triggering_actor == 'DavideIT' && github.actor_id == '19571992' && github.event_name == 'push' && github.ref == 'refs/heads/qa/android-abi-lab-20261220' && github.run_attempt == '1' && github.event.before == 'e50ed24ec671aeba1c5f08ad5c3e506269b11fa7' && github.event.head_commit.id == github.sha && github.event.after == github.sha && github.event.head_commit.message == 'Capture a native Android level privately v5'
+        env:
+          APK_READ: ${{ secrets.APK_READ }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -I -B "$RUNNER_TEMP/sort-own-x86-source/batch.py" store
+      - name: Erase exact source/result only after root scratch absence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP" && test "$RUNNER_TEMP" = "$(realpath -e "$RUNNER_TEMP")" && [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,13}$ ]]
+          r="$RUNNER_TEMP/sort-own-x86-api34-$GITHUB_RUN_ID"
+          if test -e "$r" || test -L "$r"; then echo STOP_X86_ROOT_CLEANUP_UNVERIFIED;exit 2;fi
+          for n in sort-own-x86-source sort-own-x86-result sort-own-x86-lease-verified.json sort-own-x86-running-barrier.json; do
+            p="$RUNNER_TEMP/$n";if test -L "$p"; then rm -f -- "$p";elif test -d "$p"; then rm -rf -- "$p";elif test -e "$p"; then rm -f -- "$p";fi
+            test ! -e "$p" && test ! -L "$p"
+          done
+          echo X86_EXACT_SOURCE_RESULT_SCRATCH_ERASED
+

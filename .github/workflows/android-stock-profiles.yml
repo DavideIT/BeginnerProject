@@ -1,4 +1,4 @@
-name: Android stock image and ABI checks
+name: Android device reuse check
 on:
   push:
     branches: ['qa/android-stock-profiles-20261227']
@@ -9,14 +9,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '951f50608d979a872a1e20bc3730d7dea2cb05c8' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '3d8fa0e7ab4730829f95edf47472bb939267a6f5' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
         include:
-          - {api: 32, family: google_apis_playstore}
-          - {api: 32, family: default}
+          - {api: 30, family: google_apis}
+          - {api: 35, family: google_apis}
           - {api: 34, family: google_apis_playstore}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -115,13 +115,16 @@ jobs:
             return 1
           }
           frame home.png 'launcher|quickstep'
+          echo "COLD_DISPLAY api=$API elapsed=$((SECONDS-start))"
           adb shell am start -W -a android.settings.SETTINGS > /dev/null
           frame settings.png 'com.android.settings'
           if cmp -s home.png settings.png; then exit 1; fi
           echo "DISPLAY_PASS api=$API"
           adb shell input keyevent KEYCODE_HOME
           frame back.png 'launcher|quickstep'
+          save_start=$SECONDS
           timeout 90 adb emu avd snapshot save clean > save.log
+          echo "SAVE_TIME api=$API elapsed=$((SECONDS-save_start))"
           grep -Eq '^OK' save.log
           adb shell am start -W -a android.settings.SETTINGS >/dev/null
           start=$SECONDS
@@ -185,21 +188,32 @@ jobs:
             zip -q temp.apk classes.dex "lib/$abi/libcheck.so"
             zipalign -f 4 temp.apk align.apk
             apksigner sign --ks temporary.jks --ks-pass pass:android --out run.apk align.apk
-            adb install --no-streaming run.apk | grep -q Success
-            adb logcat -c
-            adb shell am start -W -n test.local.abi/.Check > start.txt
-            sleep 3
-            adb shell input tap 360 640
-            sleep 2
-            adb shell am force-stop test.local.abi
-            adb shell am start -W -n test.local.abi/.Check > resume.txt
-            sleep 3
-            adb logcat -d -s DeviceCheck:I > events.txt
-            grep -q "START_${bits}_PREVIOUS_0" events.txt
-            grep -q "TAP_$bits" events.txt
-            grep -q "START_${bits}_PREVIOUS_$bits" events.txt
-            echo "ABI_APP_PASS $abi $bits tap_and_restart"
-            adb uninstall test.local.abi | grep -q Success
+            for round in 1 2; do
+              adb install --no-streaming run.apk | grep -q Success
+              adb logcat -c
+              adb shell am start -W -n test.local.abi/.Check > start.txt
+              sleep 3
+              adb shell input tap 360 640
+              sleep 2
+              adb shell am force-stop test.local.abi
+              adb shell am start -W -n test.local.abi/.Check > resume.txt
+              sleep 3
+              adb logcat -d -s DeviceCheck:I > events.txt
+              grep -q "START_${bits}_PREVIOUS_0" events.txt
+              grep -q "TAP_$bits" events.txt
+              grep -q "START_${bits}_PREVIOUS_$bits" events.txt
+              echo "ABI_APP_PASS $abi $bits tap_and_restart"
+              adb shell pm path test.local.abi | grep -q '^package:'
+              start=$SECONDS
+              timeout 90 adb emu avd snapshot load clean > load.log
+              grep -Eq '^OK' load.log
+              timeout 50 adb wait-for-device
+              frame restored.png 'launcher|quickstep'
+              adb shell pm list packages > packages.txt
+              grep -q '^package:com.android.settings' packages.txt
+              if grep -Fqx 'package:test.local.abi' packages.txt; then exit 1; fi
+              echo "ISOLATED_RESET_PASS api=$API abi=$abi round=$round elapsed=$((SECONDS-start))"
+            done
             successes=$((successes+1))
           done
           test "$successes" -gt 0

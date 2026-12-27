@@ -9,14 +9,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'cd8bfda7efa2a49d5c76c8283b24844bbf50e517' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'c857c2c39f6056329bc23d6a0580880b89b7fab7' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
-        api: [35, 30]
+        api: [30, 35, 33]
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 20
     env:
       API: ${{ matrix.api }}
     steps:
@@ -52,12 +52,14 @@ jobs:
           img="system-images;android-$API;google_apis;x86_64"
           avdmanager create avd --force -n stock -p "$dest" -k "$img" >avd.log 2>&1 <<< no || { tail -n 6 avd.log; exit 1; }
           test -s "$dest/config.ini"
+          sed -i -E '/^hw.lcd.(height|width|density)\s*=/d; /^skin\.(name|path)\s*=/d' "$dest/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\nskin.name=720x1280\nskin.path=720x1280\n' >> "$dest/config.ini"
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$dest" "$API" > "$ANDROID_AVD_HOME/stock.ini"
           emulator -list-avds | grep -Fx stock
           export ANDROID_SERIAL=emulator-5554
           adb start-server
           start=$SECONDS
-          emulator -avd stock -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot-load -no-snapshot-save -no-boot-anim -camera-back none -camera-front none -cores 2 -memory 3072 >emu.log 2>&1 &
+          emulator -avd stock -skin 720x1280 -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot-load -no-snapshot-save -no-boot-anim -camera-back none -camera-front none -cores 2 -memory 3072 >emu.log 2>&1 &
           pid=$!
           trap 'timeout 6 adb emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true' EXIT
           until [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
@@ -70,8 +72,6 @@ jobs:
           for p in ro.product.cpu.abilist ro.dalvik.vm.native.bridge ro.product.cpu.abilist32 ro.product.cpu.abilist64; do
             echo "$p=$(adb shell getprop "$p" | tr -d '\r')"
           done
-          adb shell wm size 720x1280
-          adb shell wm density 320
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb shell input keyevent KEYCODE_HOME
@@ -128,3 +128,70 @@ jobs:
           frame restored.png 'launcher|quickstep'
           echo "CLEAN_RESTORE_PASS api=$API elapsed=$((SECONDS-start))"
           rm -f home.png settings.png back.png restored.png
+          ndk=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          build=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          export PATH="$build:$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          printf '%s\n' '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.local.abi"><uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/><application android:label="ABI check" android:extractNativeLibs="true"><activity android:name=".Check" android:exported="true"/></application></manifest>' > AndroidManifest.xml
+          cat > Check.java <<'JAVA'
+          package test.local.abi;
+          public class Check extends android.app.Activity {
+            public static native int bits();
+            @Override public void onCreate(android.os.Bundle state) {
+              super.onCreate(state);
+              System.loadLibrary("check");
+              int b=bits();
+              android.widget.Button box=new android.widget.Button(this);
+              box.setText("Initial");
+              box.setOnClickListener(v -> {
+                box.setText("Selected " + b);
+                getSharedPreferences("qa",0).edit().putInt("bits", b).apply();
+                android.util.Log.i("DeviceCheck","TAP_"+b);
+              });
+              setContentView(box);
+              int last=getSharedPreferences("qa",0).getInt("bits",0);
+              android.util.Log.i("DeviceCheck","START_"+b+"_PREVIOUS_"+last);
+            }
+          }
+          JAVA
+          cat > check.c <<'C'
+          #include <jni.h>
+          JNIEXPORT jint JNICALL Java_test_local_abi_Check_bits(JNIEnv *e, jclass c) {
+              return sizeof(void*) * 8;
+          }
+          C
+          mkdir -p classes dex
+          javac -source 8 -target 8 -classpath "$android_jar" -d classes Check.java
+          d8 --lib "$android_jar" --min-api 24 --output dex classes/test/local/abi/Check.class
+          keytool -genkeypair -keystore temporary.jks -alias sandbox -storepass android -keypass android -dname CN=Test -keyalg RSA -validity 1 >/dev/null 2>&1
+          cp dex/classes.dex .
+          available=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
+          successes=0
+          for spec in arm64-v8a:aarch64-linux-android:64 armeabi-v7a:armv7a-linux-androideabi:32; do
+            IFS=: read -r abi target bits <<< "$spec"
+            if [[ ",$available," != *",$abi,"* ]]; then echo "ABI_UNAVAILABLE $abi"; continue; fi
+            mkdir -p "lib/$abi"
+            "${target}24-clang" -shared -fPIC -Wl,-z,max-page-size=16384 check.c -o "lib/$abi/libcheck.so"
+            aapt package -f -M AndroidManifest.xml -I "$android_jar" -F temp.apk
+            zip -q temp.apk classes.dex "lib/$abi/libcheck.so"
+            zipalign -f 4 temp.apk align.apk
+            apksigner sign --ks temporary.jks --ks-pass pass:android --out run.apk align.apk
+            adb install --no-streaming run.apk | grep -q Success
+            adb logcat -c
+            adb shell am start -W -n test.local.abi/.Check > start.txt
+            sleep 3
+            adb shell input tap 360 640
+            sleep 2
+            adb shell am force-stop test.local.abi
+            adb shell am start -W -n test.local.abi/.Check > resume.txt
+            sleep 3
+            adb logcat -d -s DeviceCheck:I > events.txt
+            grep -q "START_${bits}_PREVIOUS_0" events.txt
+            grep -q "TAP_$bits" events.txt
+            grep -q "START_${bits}_PREVIOUS_$bits" events.txt
+            echo "ABI_APP_PASS $abi $bits tap_and_restart"
+            adb uninstall test.local.abi | grep -q Success
+            successes=$((successes+1))
+          done
+          test "$successes" -gt 0
+          rm -f temporary.jks

@@ -1,0 +1,218 @@
+name: Android sample · cold launch, state reset and CPU modes
+on:
+  push:
+    branches: ['qa/android-stock-profiles-20261227']
+    paths: ['.github/workflows/android-runtime-modes.yml']
+permissions: {}
+concurrency:
+  group: stock-abi-profiles
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '753f1a6c4b4c211701041349640df216b5a99bf6' && !github.event.forced && !github.event.deleted && !github.event.created
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {api: 30, family: google_apis, mode: "off"}
+          - {api: 30, family: google_apis, mode: "on"}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    env:
+      API: ${{ matrix.api }}
+      MODE: ${{ matrix.mode }}
+      FAMILY: ${{ matrix.family }}
+    steps:
+      - name: Select acceleration and verify system image
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            on)
+              test -c /dev/kvm
+              sudo chgrp "$(id -gn)" /dev/kvm
+              sudo chmod g+rw /dev/kvm
+              ;;
+            off) echo SOFTWARE_MODE_REQUESTED ;;
+            *) exit 2 ;;
+          esac
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          cd "$RUNNER_TEMP"
+          img="system-images;android-$API;$FAMILY;x86_64"
+          sdkmanager --list > available.txt 2>&1
+          grep -E '^ *system-images;android-(3[0-5]);google_apis;x86 +' available.txt | cut -d'|' -f1 | sort -u | head -15 || true
+          awk -F'|' '{gsub(/ /,"",$1);print $1}' available.txt | grep -E '^system-images;android-(3[2-6]);[^;]+;x86$' | sort -u || true
+          if ! grep -Fq "system-images;android-$API;$FAMILY;x86_64" available.txt; then
+            echo "NOT_IN_SDK api=$API family=$FAMILY"
+            exit 1
+          fi
+          sdkmanager --install emulator platform-tools "$img" >sdk.log 2>&1 || { tail -n 8 sdk.log; exit 1; }
+          test -s "$ANDROID_HOME/system-images/android-$API/$FAMILY/x86_64/system.img"
+          if [[ "$MODE" == on ]]; then emulator -accel-check; fi
+          emulator -version | head -n 2 || true
+      - name: Boot, verify ABI, exercise UI and test state reuse
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir -p test-device
+          cd test-device
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$PWD/profile"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          dest="$ANDROID_AVD_HOME/stock.avd"
+          img="system-images;android-$API;$FAMILY;x86_64"
+          avdmanager create avd --force -n stock -p "$dest" -k "$img" >avd.log 2>&1 <<< no || { tail -n 6 avd.log; exit 1; }
+          test -s "$dest/config.ini"
+          sed -i -E '/^hw.lcd.(height|width|density)\s*=/d; /^skin\.(name|path)\s*=/d' "$dest/config.ini"
+          printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\nskin.name=720x1280\nskin.path=720x1280\n' >> "$dest/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$dest" "$API" > "$ANDROID_AVD_HOME/stock.ini"
+          emulator -list-avds | grep -Fx stock
+          cat > local-check.sh <<'LOCAL'
+          set -euo pipefail
+          trap 'echo "FAILED_AT $LINENO"' ERR
+          test "$(id -u)" != 0
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$PWD/profile"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_SERIAL=emulator-5554
+          adb start-server
+          start=$SECONDS
+          emulator -avd stock -skin 720x1280 -port 5554 -accel "$MODE" -gpu swiftshader -no-window -no-audio -no-snapshot-load -no-snapshot-save -no-boot-anim -camera-back none -camera-front none -cores 2 -memory 3072 >emu.log 2>&1 &
+          pid=$!
+          trap 'timeout 6 adb emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true' EXIT
+          until [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
+            if ! kill -0 "$pid" || (( SECONDS - start > 360 )); then echo "BOOT_FAILED mode=$MODE elapsed=$((SECONDS-start))"; grep -iE "error|fatal|warning|accel" emu.log |tail -n 8 || true; exit 1; fi
+            sleep 2
+          done
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$API"
+          test "$(adb shell id -u | tr -d '\r')" = 2000
+          echo "READY api=$API elapsed=$((SECONDS-start)) mode=$MODE"
+          if [[ "$MODE" == off ]]; then
+            if find "/proc/$pid/fd" -maxdepth 1 -lname '/dev/kvm' -print | grep -q .; then exit 1; fi
+          fi
+          for p in ro.product.cpu.abilist ro.dalvik.vm.native.bridge ro.product.cpu.abilist32 ro.product.cpu.abilist64; do
+            echo "$p=$(adb shell getprop "$p" | tr -d '\r')"
+          done
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell input keyevent KEYCODE_HOME
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          sleep 5
+          check_offline() {
+            test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+            adb shell ip route show table all > v4
+            adb shell ip -6 route show table all > v6
+            grep '^default ' v4 v6 || true
+            test "$(ip -o link show | wc -l)" = 1
+            ip link show lo | grep -q 'LOOPBACK,UP'
+            test -z "$(ip route show default)"
+            test -z "$(ip -6 route show default)"
+            echo LOOPBACK_ONLY_PASS
+          }
+          check_offline
+          ndk=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          build=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          export PATH="$build:$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          printf '%s\n' '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.local.abi" android:versionCode="1"><uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/><application android:label="ABI check" android:extractNativeLibs="true"><activity android:name=".Check" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>' > AndroidManifest.xml
+          cat > Check.java <<'JAVA'
+          package test.local.abi;
+          public class Check extends android.app.Activity {
+            public static native int bits();
+            @Override public void onCreate(android.os.Bundle state) {
+              super.onCreate(state);
+              System.loadLibrary("check");
+              int b=bits();
+              android.widget.Button box=new android.widget.Button(this);
+              box.setText("Play " + b);
+              box.setOnClickListener(v -> {
+                box.setText("Selected " + b);
+                getSharedPreferences("qa",0).edit().putInt("bits", b).apply();
+                android.util.Log.i("DeviceCheck","TAP_"+b);
+              });
+              setContentView(box);
+              int last=getSharedPreferences("qa",0).getInt("bits",0);
+              if (last == b) box.setText("Restored " + b);
+              android.util.Log.i("DeviceCheck","START_"+b+"_PREVIOUS_"+last);
+            }
+          }
+          JAVA
+          cat > check.c <<'C'
+          #include <jni.h>
+          JNIEXPORT jint JNICALL Java_test_local_abi_Check_bits(JNIEnv *e, jclass c) {
+              return sizeof(void*) * 8;
+          }
+          C
+          mkdir -p classes dex
+          javac -source 8 -target 8 -classpath "$android_jar" -d classes Check.java
+          d8 --lib "$android_jar" --min-api 24 --output dex classes/test/local/abi/Check.class
+          keytool -genkeypair -keystore temporary.jks -alias sandbox -storepass android -keypass android -dname CN=Test -keyalg RSA -validity 1 >/dev/null 2>&1
+          cp dex/classes.dex .
+          available=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
+          successes=0
+          for spec in arm64-v8a:aarch64-linux-android:64 armeabi-v7a:armv7a-linux-androideabi:32; do
+            IFS=: read -r abi target bits <<< "$spec"
+            if [[ ",$available," != *",$abi,"* ]]; then echo "ABI_UNAVAILABLE $abi"; continue; fi
+            mkdir -p "lib/$abi"
+            "${target}24-clang" -shared -fPIC -Wl,-z,max-page-size=16384 check.c -o "lib/$abi/libcheck.so"
+            aapt package -f -M AndroidManifest.xml -I "$android_jar" -F temp.apk
+            zip -q temp.apk classes.dex "lib/$abi/libcheck.so"
+            zipalign -f 4 temp.apk align.apk
+            apksigner sign --ks temporary.jks --ks-pass pass:android --out run.apk align.apk
+            mkdir -p split
+            printf '%s\n' '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.local.abi" android:versionCode="1" split="config.en"><uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/><application android:hasCode="false"/></manifest>' >split/AndroidManifest.xml
+            aapt package -f -M split/AndroidManifest.xml -I "$android_jar" -F lang.apk
+            apksigner sign --ks temporary.jks --ks-pass pass:android --out en.apk lang.apk
+            adb install-multiple run.apk en.apk
+            adb shell pm path test.local.abi | tr -d '\r' | cut -d: -f2- > locations
+            test "$(wc -l <locations)" = 2
+            sha256sum run.apk en.apk | cut -d' ' -f1 | sort > expected
+            adb shell sha256sum $(cat locations) | cut -d' ' -f1 | sort > actual
+            cmp expected actual
+            echo "SPLIT_DIGEST_PASS $abi"
+            activity=$(adb shell cmd package resolve-activity --brief test.local.abi | tr -d '\r' | tail -1)
+            [[ "$activity" == test.local.abi/* ]]
+            adb shell am start -W -n "$activity" | grep 'Status: ok'
+            sleep 4
+            adb shell dumpsys window > focus
+            grep 'mCurrentFocus=.*test.local.abi/' focus
+            adb exec-out uiautomator dump /dev/tty >before.xml
+            grep -i "play $bits" before.xml >/dev/null
+            adb shell input tap 360 640
+            sleep 1
+            adb exec-out uiautomator dump /dev/tty >after.xml
+            grep -i "selected $bits" after.xml >/dev/null
+            echo "UI_STATE_CHANGE_PASS $abi"
+            check_offline
+            adb shell am force-stop test.local.abi
+            adb shell am start -W -n "$activity" | grep 'Status: ok'
+            sleep 2
+            adb exec-out uiautomator dump /dev/tty >restored.xml
+            grep -i "restored $bits" restored.xml >/dev/null
+            echo "REOPEN_PASS $abi"
+            adb shell pm clear test.local.abi | grep -F Success
+            adb shell am start -W -n "$activity" | grep 'Status: ok'
+            sleep 2
+            adb exec-out uiautomator dump /dev/tty >cleared.xml
+            grep -i "play $bits" cleared.xml >/dev/null
+            echo "FRESH_STATE_PASS $abi"
+            check_offline
+            adb shell am force-stop test.local.abi
+            adb uninstall test.local.abi
+            adb shell pm list packages >packages.txt
+            if grep -Fqx 'package:test.local.abi' packages.txt; then exit 1; fi
+            echo "OFFLINE_SPLIT_PASS $abi"
+            successes=$((successes+1))
+          done
+          test "$successes" -eq 2
+          echo "SAMPLE_COMPLETE mode=$MODE elapsed=$((SECONDS-start))"
+          LOCAL
+          sudo unshare --net bash -c 'set -e; ip link set lo up; exec runuser -u "$1" -- env ANDROID_HOME="$2" ANDROID_SDK_ROOT="$2" API=30 MODE="$3" bash local-check.sh' _ "$(id -un)" "$ANDROID_HOME" "$MODE"

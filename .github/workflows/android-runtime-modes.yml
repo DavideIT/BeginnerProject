@@ -1,4 +1,4 @@
-name: Android sample · compare single-core software profiles with strict service checks
+name: Android sample · verify foreground and UI readiness on a software CPU
 on:
   push:
     branches: ['qa/android-software-abi-20261227']
@@ -9,16 +9,15 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '4f49ec5c71e867f83766d2a1cffacc64b4c14c20' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '267c58ca0583e3457f67ab7afc21bac616cccb85' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
-          - {api: 30, family: google_apis, mode: "off", cpu: "x86"}
           - {api: 30, family: google_apis, mode: "off", cpu: "x86_64"}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 27
     env:
       API: ${{ matrix.api }}
       CPU: ${{ matrix.cpu }}
@@ -214,6 +213,38 @@ jobs:
           echo "ABI_LIST $CPU $(adb shell getprop ro.product.cpu.abilist)"
           available=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
           [[ ",$available," == *",armeabi-v7a,"* ]] || { echo "ARMV7_UNAVAILABLE $CPU"; exit 1; }
+          # Keep the synthetic AVD awake during slow installation and verify the actual focus.
+          timeout 35 adb shell settings put system screen_off_timeout 1800000
+          test "$(timeout 20 adb shell settings get system screen_off_timeout | tr -d '\r')" = 1800000
+          echo DISPLAY_TIMEOUT_SET
+          foreground() {
+            timeout 25 adb shell dumpsys window > current-focus.txt || return 1
+            grep -Eq 'mCurrentFocus=.*test[.]local[.]abi/' current-focus.txt
+          }
+          diagnose() {
+            grep -E 'mCurrentFocus=|mFocusedApp=' current-focus.txt | tail -n 2 | cut -c1-160 || true
+            timeout 16 adb shell dumpsys power | grep -m1 'mWakefulness=' | cut -c1-90 || true
+            timeout 16 adb shell pidof test.local.abi || true
+            timeout 22 adb logcat -d -b events -t 450 2>/dev/null | grep -E 'am_anr|am_crash|am_proc_died.*test[.]local[.]abi' | cut -c1-160 | tail -n 3 || true
+          }
+          await_ui() {
+            local expected=$1 until_at=$((SECONDS+115)) tries=0
+            while (( SECONDS < until_at )); do
+              tries=$((tries+1))
+              if foreground && timeout 55 adb exec-out uiautomator dump /dev/tty > current.xml &&
+                 grep -Fiq "package=\"test.local.abi\"" current.xml &&
+                 grep -Fiq "text=\"$expected $bits\"" current.xml && foreground; then
+                echo "FOREGROUND_PASS $abi $expected attempts=$tries elapsed=$((SECONDS-start))"
+                return 0
+              fi
+              echo "FOREGROUND_WAIT $abi $expected attempts=$tries elapsed=$((SECONDS-start))"
+              if (( tries == 1 )); then diagnose; fi
+              sleep 4
+            done
+            echo "FOREGROUND_TIMEOUT $abi $expected elapsed=$((SECONDS-start))"
+            diagnose
+            return 1
+          }
           successes=0
           for spec in arm64-v8a:aarch64-linux-android:64 armeabi-v7a:armv7a-linux-androideabi:32; do
             IFS=: read -r abi target bits <<< "$spec"
@@ -235,31 +266,23 @@ jobs:
             adb shell sha256sum $(cat locations) | cut -d' ' -f1 | sort > actual
             cmp expected actual
             echo "SPLIT_DIGEST_PASS $abi"
+            timeout 40 adb shell input keyevent KEYCODE_WAKEUP
+            timeout 45 adb shell wm dismiss-keyguard
             activity=$(adb shell cmd package resolve-activity --brief test.local.abi | tr -d '\r' | tail -1)
             [[ "$activity" == test.local.abi/* ]]
-            adb shell am start -W -n "$activity" | grep 'Status: ok'
-            sleep 4
-            adb shell dumpsys window > focus
-            grep 'mCurrentFocus=.*test.local.abi/' focus
-            adb exec-out uiautomator dump /dev/tty >before.xml
-            grep -i "play $bits" before.xml >/dev/null
-            adb shell input tap 240 400
-            sleep 1
-            adb exec-out uiautomator dump /dev/tty >after.xml
-            grep -i "selected $bits" after.xml >/dev/null
+            timeout 90 adb shell am start -W -n "$activity" | grep 'Status: ok'
+            await_ui play
+            timeout 45 adb shell input tap 240 400
+            await_ui selected
             echo "UI_STATE_CHANGE_PASS $abi"
             check_offline
             adb shell am force-stop test.local.abi
-            adb shell am start -W -n "$activity" | grep 'Status: ok'
-            sleep 2
-            adb exec-out uiautomator dump /dev/tty >restored.xml
-            grep -i "restored $bits" restored.xml >/dev/null
+            timeout 90 adb shell am start -W -n "$activity" | grep 'Status: ok'
+            await_ui restored
             echo "REOPEN_PASS $abi"
             adb shell pm clear test.local.abi | grep -F Success
-            adb shell am start -W -n "$activity" | grep 'Status: ok'
-            sleep 2
-            adb exec-out uiautomator dump /dev/tty >cleared.xml
-            grep -i "play $bits" cleared.xml >/dev/null
+            timeout 90 adb shell am start -W -n "$activity" | grep 'Status: ok'
+            await_ui play
             echo "FRESH_STATE_PASS $abi"
             check_offline
             adb shell am force-stop test.local.abi

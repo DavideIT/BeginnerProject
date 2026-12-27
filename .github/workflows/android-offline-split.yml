@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'df762a156bb6dc346738378bf22aa4c84cab2ff0' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'c1c1a487317f3154b074a70c6d19fe80a3410177' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -63,6 +63,14 @@ jobs:
           printf 'hw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\nskin.name=720x1280\nskin.path=720x1280\n' >> "$dest/config.ini"
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$dest" "$API" > "$ANDROID_AVD_HOME/stock.ini"
           emulator -list-avds | grep -Fx stock
+          cat > local-check.sh <<'LOCAL'
+          set -euo pipefail
+          trap 'echo "FAILED_AT $LINENO"' ERR
+          test "$(id -u)" != 0
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_USER_HOME="$PWD/profile"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           export ANDROID_SERIAL=emulator-5554
           adb start-server
           start=$SECONDS
@@ -90,8 +98,12 @@ jobs:
             test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
             adb shell ip route show table all > v4
             adb shell ip -6 route show table all > v6
-            if grep -q '^default ' v4 v6; then echo ROUTE_PRESENT; exit 1; fi
-            echo NO_DEFAULT_ROUTE
+            grep '^default ' v4 v6 || true
+            test "$(ip -o link show | wc -l)" = 1
+            ip link show lo | grep -q 'LOOPBACK,UP'
+            test -z "$(ip route show default)"
+            test -z "$(ip -6 route show default)"
+            echo LOOPBACK_ONLY_PASS
           }
           check_offline
           ndk=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
@@ -157,7 +169,7 @@ jobs:
             [[ "$activity" == test.local.abi/* ]]
             adb shell am start -W -n "$activity" | grep 'Status: ok'
             sleep 4
-            adb shell dumpsys window windows > focus
+            adb shell dumpsys window > focus
             grep 'mCurrentFocus=.*test.local.abi/' focus
             adb exec-out uiautomator dump /dev/tty >before.xml
             grep -i "play $bits" before.xml >/dev/null
@@ -175,3 +187,5 @@ jobs:
             successes=$((successes+1))
           done
           test "$successes" -eq 2
+          LOCAL
+          sudo unshare --net bash -c 'set -e; ip link set lo up; exec runuser -u "$1" -- env ANDROID_HOME="$2" ANDROID_SDK_ROOT="$2" API=30 bash local-check.sh' _ "$(id -un)" "$ANDROID_HOME"

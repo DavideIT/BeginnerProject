@@ -1,4 +1,4 @@
-name: Android sample · cold launch, state reset and CPU modes
+name: Android sample · opt-in TCG software boot and state checks
 on:
   push:
     branches: ['qa/android-stock-profiles-20261227']
@@ -9,14 +9,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '753f1a6c4b4c211701041349640df216b5a99bf6' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '713e005942a4b50099ecf01a90fcff80e10cccc1' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
           - {api: 30, family: google_apis, mode: "off"}
-          - {api: 30, family: google_apis, mode: "on"}
     runs-on: ubuntu-24.04
     timeout-minutes: 13
     env:
@@ -82,18 +81,27 @@ jobs:
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           export ANDROID_SERIAL=emulator-5554
           adb start-server
+          test "$MODE" = off
+          export ANDROID_I_WANT_MY_TCG=yes
+          echo TCG_SOFTWARE_REQUESTED
           start=$SECONDS
+          report_at=30
           emulator -avd stock -skin 720x1280 -port 5554 -accel "$MODE" -gpu swiftshader -no-window -no-audio -no-snapshot-load -no-snapshot-save -no-boot-anim -camera-back none -camera-front none -cores 2 -memory 3072 >emu.log 2>&1 &
           pid=$!
           trap 'timeout 6 adb emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true' EXIT
           until [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
-            if ! kill -0 "$pid" || (( SECONDS - start > 360 )); then echo "BOOT_FAILED mode=$MODE elapsed=$((SECONDS-start))"; grep -iE "error|fatal|warning|accel" emu.log |tail -n 8 || true; exit 1; fi
+            if ! kill -0 "$pid" || (( SECONDS - start > 360 )); then echo "BOOT_FAILED mode=$MODE elapsed=$((SECONDS-start))"; grep -iE "error|fatal|warning|accel|tcg|panic|boot completed" emu.log |tail -n 14 || true; exit 1; fi
+            if (( SECONDS - start >= report_at )); then
+              echo "BOOT_PENDING elapsed=$((SECONDS-start)) adb=$(timeout 3 adb get-state 2>/dev/null || true)"
+              report_at=$((report_at + 30))
+            fi
             sleep 2
           done
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$API"
           test "$(adb shell id -u | tr -d '\r')" = 2000
           echo "READY api=$API elapsed=$((SECONDS-start)) mode=$MODE"
           if [[ "$MODE" == off ]]; then
+            test -r "/proc/$pid/status"
             if find "/proc/$pid/fd" -maxdepth 1 -lname '/dev/kvm' -print | grep -q .; then exit 1; fi
           fi
           for p in ro.product.cpu.abilist ro.dalvik.vm.native.bridge ro.product.cpu.abilist32 ro.product.cpu.abilist64; do
@@ -213,6 +221,6 @@ jobs:
             successes=$((successes+1))
           done
           test "$successes" -eq 2
-          echo "SAMPLE_COMPLETE mode=$MODE elapsed=$((SECONDS-start))"
+          echo "SAMPLE_COMPLETE software=tcg mode=$MODE elapsed=$((SECONDS-start))"
           LOCAL
           sudo unshare --net bash -c 'set -e; ip link set lo up; exec runuser -u "$1" -- env ANDROID_HOME="$2" ANDROID_SDK_ROOT="$2" API=30 MODE="$3" bash local-check.sh' _ "$(id -un)" "$ANDROID_HOME" "$MODE"

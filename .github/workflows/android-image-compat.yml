@@ -1,0 +1,67 @@
+name: Stock Android ABI availability survey
+on:
+  push:
+    branches: ['qa/android-stock-profiles-20261227']
+    paths: ['.github/workflows/android-image-compat.yml']
+permissions: {}
+jobs:
+  survey:
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'b59ab32b6221af97b088e1656a2bf7fdae3a4a82' && !github.event.forced && !github.event.deleted && !github.event.created
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {os: ubuntu-24.04-arm, probe: host}
+          - {os: ubuntu-24.04, probe: phone32}
+          - {os: ubuntu-24.04, probe: phone33}
+          - {os: ubuntu-24.04, probe: tv33}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 9
+    env:
+      PROBE: ${{ matrix.probe }}
+    steps:
+      - name: Check stock SDK image metadata only
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "HOST arch=$(uname -m) kvm=$(test -c /dev/kvm && echo yes || echo no)"
+          if [[ "$PROBE" == host ]]; then
+            command -v qemu-system-aarch64 >/dev/null && echo "QEMU_ARM present" || echo "QEMU_ARM absent"
+            command -v sdkmanager >/dev/null && echo "SDK present" || echo "SDK absent"
+            exit 0
+          fi
+          cd "$RUNNER_TEMP"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager --list > available.txt 2>&1
+          awk -F'|' '{gsub(/ /,"",$1);print $1}' available.txt | sort -u > ids
+          grep -E '^system-images;android-(32|33|34);(android-tv|google-tv|google_apis|default|google_apis_playstore);(arm64-v8a|x86|armeabi-v7a)$' ids | sed 's/^/IMAGE /' || true
+          case "$PROBE" in
+            phone32) images=('android-32;google_apis;arm64-v8a' 'android-32;google_apis_playstore;arm64-v8a');;
+            phone33) images=('android-33;google_apis;arm64-v8a' 'android-34;google_apis;arm64-v8a');;
+            tv33) images=('android-33;google-tv;x86' 'android-33;android-tv;x86');;
+          esac
+          for image in "${images[@]}"; do
+            echo "PROBE $image"
+            if ! grep -Fxq "system-images;$image" ids; then echo "ABSENT $image"; continue; fi
+            if ! sdkmanager --install "system-images;$image" > install.log 2>&1; then echo "INSTALL_FAILED $image"; continue; fi
+            d="$ANDROID_HOME/system-images/${image//;/\/}"
+            python3 - "$d" <<'PY'
+          import sys,mmap,re,pathlib
+          p=pathlib.Path(sys.argv[1])
+          print('REV',next((x for x in (p/'source.properties').read_text().splitlines() if x.startswith('Pkg.Revision')),'unknown'))
+          for f in ('system.img','vendor.img','product.img'):
+              if not (p/f).exists():continue
+              with (p/f).open('rb') as fd, mmap.mmap(fd.fileno(),0,access=mmap.ACCESS_READ) as b:
+                  print('IMG',f,len(b))
+                  found=set()
+                  for prefix in (b'ro.product.',b'ro.zygote=',b'ro.dalvik.vm.native.bridge='):
+                      pos=0
+                      while (pos:=b.find(prefix,pos))!=-1:
+                          row=b[pos:pos+126].split(b'\n')[0]
+                          if re.fullmatch(rb'ro\.(?:product\.(?:[a-z]+\.)?cpu\.abilist(?:32|64)?|zygote|dalvik\.vm\.native\.bridge)=[a-zA-Z0-9._,\-]*',row):
+                              found.add(row.decode())
+                          pos+=len(prefix)
+                  print('PROPS',f,' '.join(sorted(found)) or 'inconclusive')
+          PY
+          done

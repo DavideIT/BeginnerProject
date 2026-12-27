@@ -6,13 +6,16 @@ on:
 permissions: {}
 jobs:
   survey:
-    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '4e78c080062bc929c9ef7d0d939b628a8c8817f6' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'df4a88df14088d4c1b5461f817aaeac5fcae6f12' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         include:
           - {os: ubuntu-24.04, probe: phone32}
+          - {os: ubuntu-24.04, probe: play32}
+          - {os: ubuntu-24.04, probe: phone33}
+          - {os: ubuntu-24.04, probe: phone34}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 9
     env:
@@ -28,7 +31,12 @@ jobs:
           sdkmanager --list > available.txt 2>&1
           awk -F'|' '{gsub(/ /,"",$1);print $1}' available.txt | sort -u > ids
           grep -E '^system-images;android-(32|33|34);(android-tv|google-tv|google_apis|default|google_apis_playstore);(arm64-v8a|x86|armeabi-v7a)$' ids | sed 's/^/IMAGE /' || true
-          images=('android-32;google_apis;arm64-v8a')
+          case "$PROBE" in
+            phone32) images=('android-32;google_apis;arm64-v8a');;
+            play32) images=('android-32;google_apis_playstore;arm64-v8a');;
+            phone33) images=('android-33;google_apis;arm64-v8a');;
+            phone34) images=('android-34;google_apis;arm64-v8a');;
+          esac
           for image in "${images[@]}"; do
             echo "PROBE $image"
             if ! grep -Fxq "system-images;$image" ids; then echo "ABSENT $image"; continue; fi
@@ -39,9 +47,11 @@ jobs:
           titles=re.findall(r'(?im)^.{0,14}License [a-z0-9._-]{3,76}:?\s*$',s)
           for t in titles:print('TERMS_ID',t.strip())
           for t in re.findall(r'(?im)^.{0,65}licen[cs]e agreement.{0,45}$',s)[:3]:print('TERMS_NAME',t.strip())
-          print('PENDING_SDK_TERMS')
+          if [t.strip() for t in titles]!=['License android-sdk-arm-dbt-license:']:
+              raise SystemExit('UNEXPECTED_LICENSE')
+          print('LICENSE_CHECK android-sdk-arm-dbt-license')
           PY
-              continue
+              printf 'y\n' | sdkmanager --install "system-images;$image" > install.log 2>&1 || { echo "INSTALL_FAILED $image"; exit 1; }
             fi
             d="$ANDROID_HOME/system-images/${image//;/\/}"
             python3 - "$d" <<'PY'
@@ -52,6 +62,7 @@ jobs:
               if not (p/f).exists():continue
               with (p/f).open('rb') as fd, mmap.mmap(fd.fileno(),0,access=mmap.ACCESS_READ) as b:
                   print('IMG',f,len(b))
+                  print('HINT',f,'app_process32',b.find(b'app_process32')!=-1,'armv7',b.find(b'armeabi-v7a')!=-1)
                   found=set()
                   for prefix in (b'ro.product.',b'ro.zygote=',b'ro.dalvik.vm.native.bridge='):
                       pos=0

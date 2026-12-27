@@ -6,14 +6,13 @@ on:
 permissions: {}
 jobs:
   survey:
-    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '0dc2786ea5ade247619f5804a46da17475fe6f80' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '4e78c080062bc929c9ef7d0d939b628a8c8817f6' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
           - {os: ubuntu-24.04, probe: phone32}
-          - {os: ubuntu-24.04, probe: phone33}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 9
     env:
@@ -29,21 +28,18 @@ jobs:
           sdkmanager --list > available.txt 2>&1
           awk -F'|' '{gsub(/ /,"",$1);print $1}' available.txt | sort -u > ids
           grep -E '^system-images;android-(32|33|34);(android-tv|google-tv|google_apis|default|google_apis_playstore);(arm64-v8a|x86|armeabi-v7a)$' ids | sed 's/^/IMAGE /' || true
-          case "$PROBE" in
-            phone32) images=('android-32;google_apis;arm64-v8a' 'android-32;google_apis_playstore;arm64-v8a');;
-            phone33) images=('android-33;google_apis;arm64-v8a' 'android-34;google_apis;arm64-v8a');;
-          esac
+          images=('android-32;google_apis;arm64-v8a')
           for image in "${images[@]}"; do
             echo "PROBE $image"
             if ! grep -Fxq "system-images;$image" ids; then echo "ABSENT $image"; continue; fi
-            if ! sdkmanager --verbose --install "system-images;$image" > install.log 2>&1; then
-              echo "INSTALL_FAILED $image"
+            if ! sdkmanager --verbose --install "system-images;$image" </dev/null > install.log 2>&1; then
               python3 - <<'PY'
-          import re, pathlib
+          import pathlib,re
           s=pathlib.Path('install.log').read_text(errors='replace')
-          for r in re.split(r'[\r\n]+',s):
-              if re.search(r'Warning:|Error:|not supported|not compatible|not found|not available|Exception|not accepted|not installed|not allowed|Failed to',r,re.I):
-                  print("SDK_DIAG",re.sub(r'https?://\S+','[source]',r)[-164:])
+          titles=re.findall(r'(?im)^.{0,14}License [a-z0-9._-]{3,76}:?\s*$',s)
+          for t in titles:print('TERMS_ID',t.strip())
+          for t in re.findall(r'(?im)^.{0,65}licen[cs]e agreement.{0,45}$',s)[:3]:print('TERMS_NAME',t.strip())
+          print('PENDING_SDK_TERMS')
           PY
               continue
             fi

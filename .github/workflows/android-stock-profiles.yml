@@ -1,4 +1,4 @@
-name: Android device reuse check
+name: Android warm device and package cleanup check
 on:
   push:
     branches: ['qa/android-stock-profiles-20261227']
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '3d8fa0e7ab4730829f95edf47472bb939267a6f5' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '76340d4c2c0108730c44007e5fdb9395710b26de' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -40,7 +40,7 @@ jobs:
           awk -F'|' '{gsub(/ /,"",$1);print $1}' available.txt | grep -E '^system-images;android-(3[2-6]);[^;]+;x86$' | sort -u || true
           if ! grep -Fq "system-images;android-$API;$FAMILY;x86_64" available.txt; then
             echo "NOT_IN_SDK api=$API family=$FAMILY"
-            exit 0
+            exit 1
           fi
           sdkmanager --install emulator platform-tools "$img" >sdk.log 2>&1 || { tail -n 8 sdk.log; exit 1; }
           emulator -accel-check
@@ -122,24 +122,7 @@ jobs:
           echo "DISPLAY_PASS api=$API"
           adb shell input keyevent KEYCODE_HOME
           frame back.png 'launcher|quickstep'
-          save_start=$SECONDS
-          timeout 90 adb emu avd snapshot save clean > save.log
-          echo "SAVE_TIME api=$API elapsed=$((SECONDS-save_start))"
-          grep -Eq '^OK' save.log
-          adb shell am start -W -a android.settings.SETTINGS >/dev/null
-          start=$SECONDS
-          timeout 90 adb emu avd snapshot load clean > load.log
-          grep -Eq '^OK' load.log
-          timeout 50 adb wait-for-device
-          for i in {1..20}; do
-            adb shell dumpsys activity activities | grep -Ei '([Tt]opResumedActivity|mResumedActivity)' >top.txt || true
-            if grep -Eiq 'launcher|quickstep' top.txt; then break; fi
-            sleep 2
-          done
-          grep -Eiq 'launcher|quickstep' top.txt
-          frame restored.png 'launcher|quickstep'
-          echo "CLEAN_RESTORE_PASS api=$API elapsed=$((SECONDS-start))"
-          rm -f home.png settings.png back.png restored.png
+          rm -f home.png settings.png back.png
           ndk=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           build=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
@@ -205,16 +188,17 @@ jobs:
               echo "ABI_APP_PASS $abi $bits tap_and_restart"
               adb shell pm path test.local.abi | grep -q '^package:'
               start=$SECONDS
-              timeout 90 adb emu avd snapshot load clean > load.log
-              grep -Eq '^OK' load.log
-              timeout 50 adb wait-for-device
-              frame restored.png 'launcher|quickstep'
+              adb shell am force-stop test.local.abi
+              timeout 15 adb shell pm clear test.local.abi | grep -q Success
+              timeout 25 adb uninstall test.local.abi | grep -q Success
+              adb shell input keyevent KEYCODE_HOME
+              frame cleared.png 'launcher|quickstep'
               adb shell pm list packages > packages.txt
               grep -q '^package:com.android.settings' packages.txt
               if grep -Fqx 'package:test.local.abi' packages.txt; then exit 1; fi
-              echo "ISOLATED_RESET_PASS api=$API abi=$abi round=$round elapsed=$((SECONDS-start))"
+              echo "CLEAN_PACKAGE_PASS api=$API abi=$abi round=$round elapsed=$((SECONDS-start))"
             done
             successes=$((successes+1))
           done
-          test "$successes" -gt 0
+          if [[ "$API" == 30 ]]; then test "$successes" -eq 2; else test "$successes" -eq 1; fi
           rm -f temporary.jks

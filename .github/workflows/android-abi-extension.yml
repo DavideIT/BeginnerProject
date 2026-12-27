@@ -9,14 +9,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'a888b347dd442a6cb29d4fb4b38f96bf0e77eb85' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '2e89401186e778b175ca456c65ebf5a6442d180e' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
         include:
-          - {api: 32, family: google_apis}
-          - {api: 33, family: google_apis_playstore}
+          - {api: 32, family: aosp_atd}
+          - {api: 32, family: google_atd}
           - {api: 33, family: google_atd}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -43,7 +43,17 @@ jobs:
             echo "NOT_IN_SDK api=$API family=$FAMILY"
             exit 1
           fi
-          sdkmanager --install emulator platform-tools "$img" >sdk.log 2>&1 || { tail -n 8 sdk.log; exit 1; }
+          sdkmanager --install emulator platform-tools </dev/null >tools.log 2>&1
+          if ! sdkmanager --verbose --install "$img" </dev/null >sdk.log 2>&1; then
+            python3 - <<'PY'
+          import pathlib,re
+          data=pathlib.Path("sdk.log").read_text(errors="replace")
+          licenses=sorted(set(re.findall(r"(?im)License ([a-z0-9._-]{3,76}):",data)))
+          print("TERMS_ID",",".join(licenses) or "unknown")
+          if licenses!=["android-sdk-arm-dbt-license"]:raise SystemExit("NOT_INSTALLED")
+          PY
+            printf 'y\n' | sdkmanager --install "$img" >retry.log 2>&1 || exit 1
+          fi
           emulator -accel-check
       - name: Boot, verify ABI, exercise UI and test state reuse
         shell: bash

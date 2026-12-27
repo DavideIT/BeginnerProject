@@ -1,25 +1,24 @@
-name: Android sample · overlap fixture build and verify three stock KVM profiles
+name: Android sample · require network services before the offline dual-ABI check
 on:
   push:
     branches: ['qa/android-stock-profiles-20261227']
     paths: ['.github/workflows/android-runtime-modes.yml']
 permissions: {}
 concurrency:
-  group: stock-kvm-service-matrix
+  group: stock-service-readiness
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '7f11d72fe5b39e7153cb018b38bb6aac0889d690' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '3346e4dc21b9e8d8c0e1d9be39d1d42ab88f8dc3' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
           - {api: 30, family: google_apis, mode: "on"}
-          - {api: 34, family: google_apis, mode: "on"}
-          - {api: 35, family: google_apis, mode: "on"}
+          - {api: 30, family: google_apis, mode: "off"}
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 26
     env:
       API: ${{ matrix.api }}
       MODE: ${{ matrix.mode }}
@@ -135,7 +134,7 @@ jobs:
           pid=$!
           trap 'timeout 6 adb emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true' EXIT
           until [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
-            if ! kill -0 "$pid" || (( SECONDS - start > 580 )); then echo "BOOT_FAILED mode=$MODE elapsed=$((SECONDS-start))"; grep -iE "error|fatal|warning|accel|tcg|panic|boot completed" emu.log |tail -n 14 || true; exit 1; fi
+            if ! kill -0 "$pid" || (( SECONDS - start > 660 )); then echo "BOOT_FAILED mode=$MODE elapsed=$((SECONDS-start))"; grep -iE "error|fatal|warning|accel|tcg|panic|boot completed" emu.log |tail -n 14 || true; exit 1; fi
             if (( SECONDS - start >= report_at )); then
               echo "BOOT_PENDING elapsed=$((SECONDS-start)) adb=$(timeout 3 adb get-state 2>/dev/null || true)"
               report_at=$((report_at + 30))
@@ -154,9 +153,9 @@ jobs:
           check_services() {
             local until_at=$((SECONDS+$1)) last_pid="" live_pid="" response=""
             while (( SECONDS < until_at )); do
-              response=$(timeout 24 adb shell 'pidof system_server; getprop sys.boot_completed; for n in input window package activity; do service check "$n"; done' 2>/dev/null | tr -d '\r' || true)
+              response=$(timeout 28 adb shell 'pidof system_server; getprop sys.boot_completed; service list' 2>/dev/null | tr -d '\r' || true)
               live_pid=$(sed -n '1p' <<<"$response")
-              if [[ "$live_pid" =~ ^[0-9]+$ ]] && [[ "$(sed -n '2p' <<<"$response")" == 1 ]] && [[ "$(grep -E '^Service (input|window|package|activity): found$' <<<"$response" | sort -u | wc -l || true)" == 4 ]]; then
+              if [[ "$live_pid" =~ ^[0-9]+$ ]] && [[ "$(sed -n '2p' <<<"$response")" == 1 ]] && [[ "$(awk '$2 ~ /^(input|window|package|activity|phone|wifi|connectivity):$/ {print $2}' <<<"$response" | sort -u | wc -l || true)" == 7 ]]; then
                 if [[ "$live_pid" == "$last_pid" ]]; then
                   echo "SERVICES_STABLE elapsed=$((SECONDS-start))"
                   return 0
@@ -169,10 +168,10 @@ jobs:
               sleep 4
             done
             echo "SERVICE_TIMEOUT elapsed=$((SECONDS-start))"
-            echo "$response" | grep '^Service ' || true
+            awk '$2 ~ /^(input|window|package|activity|phone|wifi|connectivity):$/ {print $2}' <<<"$response" || true
             return 1
           }
-          check_services 215
+          check_services 325
           wake_screen() {
             for attempt in 1 2; do
               if timeout 55 adb shell input keyevent KEYCODE_WAKEUP >wake.log 2>&1 && ! grep -Eq 'Exception|not found|Error' wake.log; then
@@ -187,8 +186,21 @@ jobs:
           }
           wake_screen
           timeout 45 adb shell wm dismiss-keyguard
-          echo "READY api=$API elapsed=$((SECONDS-start)) mode=$MODE"
-          timeout 70 adb shell 'cmd connectivity airplane-mode enable && svc wifi disable && svc data disable'
+          echo "INPUT_READY api=$API elapsed=$((SECONDS-start)) mode=$MODE"
+          offline_setup() {
+            local attempt
+            for attempt in 1 2; do
+              if timeout 90 adb shell 'cmd connectivity airplane-mode enable && svc wifi disable && svc data disable' >net.log 2>&1 && ! grep -Eq 'Exception|not found|find service|Error' net.log; then
+                echo "NETWORK_CONTROLS_PASS attempt=$attempt elapsed=$((SECONDS-start))"
+                return 0
+              fi
+              echo "NETWORK_CONTROLS_RETRY attempt=$attempt"
+              tail -n 2 net.log
+              if [[ "$attempt" == 1 ]]; then check_services 140 || return 1; fi
+            done
+            return 1
+          }
+          offline_setup
           sleep 5
           check_offline() {
             test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
@@ -202,6 +214,7 @@ jobs:
             echo LOOPBACK_ONLY_PASS
           }
           check_offline
+          echo "READY api=$API elapsed=$((SECONDS-start)) mode=$MODE"
           wait "$builder"
           echo "BUILD_JOIN elapsed=$((SECONDS-start))"
           available=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')

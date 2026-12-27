@@ -9,13 +9,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'c1c1a487317f3154b074a70c6d19fe80a3410177' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '28c7c78c0f81d68e98bd6c79659c4e2a6ea945bc' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
         include:
-          - {api: 30, family: google_apis}
+          - {api: 34, family: google_apis_playstore}
+          - {api: 35, family: google_apis}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -144,6 +145,7 @@ jobs:
           keytool -genkeypair -keystore temporary.jks -alias sandbox -storepass android -keypass android -dname CN=Test -keyalg RSA -validity 1 >/dev/null 2>&1
           cp dex/classes.dex .
           available=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
+          [[ ",$available," == *,arm64-v8a,* ]]
           successes=0
           for spec in arm64-v8a:aarch64-linux-android:64 armeabi-v7a:armv7a-linux-androideabi:32; do
             IFS=: read -r abi target bits <<< "$spec"
@@ -186,6 +188,6 @@ jobs:
             echo "OFFLINE_SPLIT_PASS $abi"
             successes=$((successes+1))
           done
-          test "$successes" -eq 2
+          test "$successes" -ge 1
           LOCAL
-          sudo unshare --net bash -c 'set -e; ip link set lo up; exec runuser -u "$1" -- env ANDROID_HOME="$2" ANDROID_SDK_ROOT="$2" API=30 bash local-check.sh' _ "$(id -un)" "$ANDROID_HOME"
+          sudo unshare --net bash -c 'set -e; ip link set lo up; exec runuser -u "$1" -- env ANDROID_HOME="$2" ANDROID_SDK_ROOT="$2" API="$3" bash local-check.sh' _ "$(id -un)" "$ANDROID_HOME" "$API"

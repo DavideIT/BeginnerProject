@@ -9,16 +9,20 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'c857c2c39f6056329bc23d6a0580880b89b7fab7' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '951f50608d979a872a1e20bc3730d7dea2cb05c8' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
-        api: [30, 35, 33]
+        include:
+          - {api: 32, family: google_apis_playstore}
+          - {api: 32, family: default}
+          - {api: 34, family: google_apis_playstore}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       API: ${{ matrix.api }}
+      FAMILY: ${{ matrix.family }}
     steps:
       - name: Confirm hardware acceleration and stock SDK
         shell: bash
@@ -30,9 +34,14 @@ jobs:
           echo "KVM_PRESENT api=$API"
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           cd "$RUNNER_TEMP"
-          img="system-images;android-$API;google_apis;x86_64"
-          sdkmanager --list > available.txt 2>&1 || true
+          img="system-images;android-$API;$FAMILY;x86_64"
+          sdkmanager --list > available.txt 2>&1
           grep -E '^ *system-images;android-(3[0-5]);google_apis;x86 +' available.txt | cut -d'|' -f1 | sort -u | head -15 || true
+          awk -F'|' '{gsub(/ /,"",$1);print $1}' available.txt | grep -E '^system-images;android-(3[2-6]);[^;]+;x86$' | sort -u || true
+          if ! grep -Fq "system-images;android-$API;$FAMILY;x86_64" available.txt; then
+            echo "NOT_IN_SDK api=$API family=$FAMILY"
+            exit 0
+          fi
           sdkmanager --install emulator platform-tools "$img" >sdk.log 2>&1 || { tail -n 8 sdk.log; exit 1; }
           emulator -accel-check
       - name: Boot, verify ABI, exercise UI and test state reuse
@@ -49,7 +58,7 @@ jobs:
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           dest="$ANDROID_AVD_HOME/stock.avd"
-          img="system-images;android-$API;google_apis;x86_64"
+          img="system-images;android-$API;$FAMILY;x86_64"
           avdmanager create avd --force -n stock -p "$dest" -k "$img" >avd.log 2>&1 <<< no || { tail -n 6 avd.log; exit 1; }
           test -s "$dest/config.ini"
           sed -i -E '/^hw.lcd.(height|width|density)\s*=/d; /^skin\.(name|path)\s*=/d' "$dest/config.ini"

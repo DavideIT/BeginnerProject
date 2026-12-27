@@ -1,4 +1,4 @@
-name: Android sample · require network services before the offline dual-ABI check
+name: Android sample · verify isolated KVM profiles with all seven services
 on:
   push:
     branches: ['qa/android-stock-profiles-20261227']
@@ -9,16 +9,17 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '3346e4dc21b9e8d8c0e1d9be39d1d42ab88f8dc3' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '743ca339df4c1668e7bfd4edcacea1fe59c5016a' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
         include:
           - {api: 30, family: google_apis, mode: "on"}
-          - {api: 30, family: google_apis, mode: "off"}
+          - {api: 34, family: google_apis, mode: "on"}
+          - {api: 35, family: google_apis, mode: "on"}
     runs-on: ubuntu-24.04
-    timeout-minutes: 26
+    timeout-minutes: 12
     env:
       API: ${{ matrix.api }}
       MODE: ${{ matrix.mode }}
@@ -28,15 +29,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          case "$MODE" in
-            on)
-              test -c /dev/kvm
-              sudo chgrp "$(id -gn)" /dev/kvm
-              sudo chmod g+rw /dev/kvm
-              ;;
-            off) echo SOFTWARE_MODE_REQUESTED ;;
-            *) exit 2 ;;
-          esac
+          test "$MODE" = on
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           cd "$RUNNER_TEMP"
           img="system-images;android-$API;$FAMILY;x86_64"
@@ -49,7 +45,7 @@ jobs:
           fi
           sdkmanager --install emulator platform-tools "$img" >sdk.log 2>&1 || { tail -n 8 sdk.log; exit 1; }
           test -s "$ANDROID_HOME/system-images/android-$API/$FAMILY/x86_64/system.img"
-          if [[ "$MODE" == on ]]; then emulator -accel-check; fi
+          emulator -accel-check
           emulator -version | head -n 2 || true
       - name: Boot, verify ABI, exercise UI and test state reuse
         shell: bash
@@ -82,10 +78,6 @@ jobs:
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           export ANDROID_SERIAL=emulator-5554
           adb start-server
-          if [[ "$MODE" == off ]]; then
-            export ANDROID_I_WANT_MY_TCG=yes
-            echo TCG_SOFTWARE_REQUESTED
-          fi
           start=$SECONDS
           report_at=30
           ndk=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
@@ -134,7 +126,7 @@ jobs:
           pid=$!
           trap 'timeout 6 adb emu kill >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true' EXIT
           until [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
-            if ! kill -0 "$pid" || (( SECONDS - start > 660 )); then echo "BOOT_FAILED mode=$MODE elapsed=$((SECONDS-start))"; grep -iE "error|fatal|warning|accel|tcg|panic|boot completed" emu.log |tail -n 14 || true; exit 1; fi
+            if ! kill -0 "$pid" || (( SECONDS - start > 270 )); then echo "BOOT_FAILED mode=$MODE elapsed=$((SECONDS-start))"; grep -iE "error|fatal|warning|accel|tcg|panic|boot completed" emu.log |tail -n 14 || true; exit 1; fi
             if (( SECONDS - start >= report_at )); then
               echo "BOOT_PENDING elapsed=$((SECONDS-start)) adb=$(timeout 3 adb get-state 2>/dev/null || true)"
               report_at=$((report_at + 30))
@@ -144,10 +136,6 @@ jobs:
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$API"
           test "$(adb shell id -u | tr -d '\r')" = 2000
           echo "BOOT_FLAG api=$API elapsed=$((SECONDS-start)) mode=$MODE"
-          if [[ "$MODE" == off ]]; then
-            test -r "/proc/$pid/status"
-            if find "/proc/$pid/fd" -maxdepth 1 -lname '/dev/kvm' -print | grep -q .; then exit 1; fi
-          fi
 
           echo "FRAMEWORK_REPORTED elapsed=$((SECONDS-start))"
           check_services() {
@@ -171,7 +159,7 @@ jobs:
             awk '$2 ~ /^(input|window|package|activity|phone|wifi|connectivity):$/ {print $2}' <<<"$response" || true
             return 1
           }
-          check_services 325
+          check_services 115
           wake_screen() {
             for attempt in 1 2; do
               if timeout 55 adb shell input keyevent KEYCODE_WAKEUP >wake.log 2>&1 && ! grep -Eq 'Exception|not found|Error' wake.log; then

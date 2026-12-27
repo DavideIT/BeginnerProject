@@ -9,12 +9,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'a745860ef7905b58258ec6d55a492a21b1453224' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'cd8bfda7efa2a49d5c76c8283b24844bbf50e517' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        api: [35, 32]
+        api: [35, 30]
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -31,6 +31,8 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           cd "$RUNNER_TEMP"
           img="system-images;android-$API;google_apis;x86_64"
+          sdkmanager --list > available.txt 2>&1 || true
+          grep -E '^ *system-images;android-(3[0-5]);google_apis;x86 +' available.txt | cut -d'|' -f1 | sort -u | head -15 || true
           sdkmanager --install emulator platform-tools "$img" >sdk.log 2>&1 || { tail -n 8 sdk.log; exit 1; }
           emulator -accel-check
       - name: Boot, verify ABI, exercise UI and test state reuse
@@ -68,29 +70,48 @@ jobs:
           for p in ro.product.cpu.abilist ro.dalvik.vm.native.bridge ro.product.cpu.abilist32 ro.product.cpu.abilist64; do
             echo "$p=$(adb shell getprop "$p" | tr -d '\r')"
           done
+          adb shell wm size 720x1280
+          adb shell wm density 320
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb shell input keyevent KEYCODE_HOME
-          sleep 4
-          adb exec-out screencap -p > home.png
-          adb shell am start -W -a android.settings.SETTINGS > /dev/null
-          sleep 3
-          adb exec-out screencap -p > settings.png
-          adb shell dumpsys activity activities | grep -Ei '([Tt]opResumedActivity|mResumedActivity).*com.android.settings' >/dev/null
-          python3 - <<'PY'
-          from pathlib import Path
-          import struct
-          def png(name):
-              b=Path(name).read_bytes()
-              assert b[:8]==b'\x89PNG\r\n\x1a\n' and b[-8:-4]==b'IEND' and len(b)>4096
-              return struct.unpack('>II',b[16:24]),b
-          (w,h),home=png('home.png')
-          size,settings=png('settings.png')
-          assert (w,h)==size and min(w,h)>=320 and home!=settings
-          print("DISPLAY_PASS",w,h)
+          cat > pixels.py <<'PY'
+          import sys,struct,zlib,pathlib
+          b=pathlib.Path(sys.argv[1]).read_bytes()
+          if b[:8]!=b'\x89PNG\r\n\x1a\n' or b[-8:-4]!=b'IEND':
+              print("WAIT_PNG",len(b));sys.exit(1)
+          pos=8; stream=bytearray()
+          while pos<len(b):
+              size,tag=struct.unpack_from('>I4s',b,pos)
+              chunk=b[pos+8:pos+8+size]
+              assert zlib.crc32(tag+chunk)&0xffffffff==struct.unpack_from('>I',b,pos+8+size)[0]
+              if tag==b'IDAT':stream.extend(chunk)
+              pos+=size+12
+          w,h=struct.unpack_from('>II',b,16)
+          raw=zlib.decompress(stream)
+          if (w,h)!=(720,1280) or len(set(raw))<16:
+              print("WAIT_DISPLAY",w,h,len(b),len(set(raw)));sys.exit(1)
+          print("VALID_FRAME",sys.argv[1],w,h,len(b))
           PY
+          frame() {
+            local name="$1" category="$2"
+            for tick in {1..22}; do
+              sleep 2
+              adb shell dumpsys activity activities | grep -Ei '([Tt]opResumedActivity|mResumedActivity)' >top.txt || true
+              if ! grep -Eiq "$category" top.txt; then continue; fi
+              timeout 8 adb exec-out screencap -p > "$name" || continue
+              if python3 pixels.py "$name"; then return 0; fi
+            done
+            echo "DISPLAY_TIMEOUT $name"
+            return 1
+          }
+          frame home.png 'launcher|quickstep'
+          adb shell am start -W -a android.settings.SETTINGS > /dev/null
+          frame settings.png 'com.android.settings'
+          if cmp -s home.png settings.png; then exit 1; fi
+          echo "DISPLAY_PASS api=$API"
           adb shell input keyevent KEYCODE_HOME
-          sleep 3
+          frame back.png 'launcher|quickstep'
           timeout 90 adb emu avd snapshot save clean > save.log
           grep -Eq '^OK' save.log
           adb shell am start -W -a android.settings.SETTINGS >/dev/null
@@ -104,5 +125,6 @@ jobs:
             sleep 2
           done
           grep -Eiq 'launcher|quickstep' top.txt
+          frame restored.png 'launcher|quickstep'
           echo "CLEAN_RESTORE_PASS api=$API elapsed=$((SECONDS-start))"
-          rm -f home.png settings.png
+          rm -f home.png settings.png back.png restored.png

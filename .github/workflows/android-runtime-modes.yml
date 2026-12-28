@@ -1,19 +1,19 @@
-name: Android sample · verify portable offline runner script
+name: Android sample · measure isolated UI checks across five clean installs
 on:
   push:
-    branches: ['qa/android-portable-20261227']
+    branches: ['qa/android-sample-readout-20261228']
     paths: ['.github/workflows/android-runtime-modes.yml']
 permissions: {}
 concurrency:
-  group: portable-android-30
+  group: android-sample-ui-readout
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '4f49ec5c71e867f83766d2a1cffacc64b4c14c20' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'c166b19d698a14b637c79f8c74c1ad8c7376ab90' && !github.event.forced && !github.event.deleted && !github.event.created
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - name: Verify the isolated Android 30 test on Linux
+      - name: Compare native labels and Tesseract on the offline Android sample
         shell: bash
         run: |
           set -euo pipefail
@@ -33,6 +33,11 @@ jobs:
             fi
             test -r /dev/kvm && test -w /dev/kvm || exit 1
             sudo -n unshare --net bash -euc 'ip link set lo up; test "$(ip -o link show | wc -l)" = 1; test -z "$(ip route show default)"; test -z "$(ip -6 route show default)"'
+            if ! command -v tesseract >/dev/null || ! tesseract --list-langs 2>/dev/null | grep -Fxq eng; then
+              sudo -n apt-get update -qq
+              sudo -n apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng >install.log
+            fi
+            tesseract --list-langs 2>/dev/null | grep -Fx eng
             export API=30 FAMILY=google_apis MODE=on
             export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
             [[ "$ANDROID_HOME" == /* && -d "$ANDROID_HOME" ]]
@@ -65,7 +70,7 @@ jobs:
             emulator -list-avds | grep -Fx stock
             isolated_sample() {
               set -euo pipefail
-              trap 'echo "FAILED_AT $LINENO"; timeout 12 adb logcat -d -b events -t 200 2>/dev/null | grep -E "am_crash|am_anr|watchdog" | tail -n 4 || true' ERR
+              trap 'echo "FAILED_AT $LINENO"' ERR
               test "$(id -u)" != 0
               export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
               export ANDROID_USER_HOME="$PWD/profile"
@@ -91,17 +96,13 @@ jobs:
                   super.onCreate(state);
                   System.loadLibrary("check");
                   int b=bits();
-                  android.widget.Button box=new android.widget.Button(this);
-                  box.setText("Play " + b);
-                  box.setOnClickListener(v -> {
-                    box.setText("Selected " + b);
-                    getSharedPreferences("qa",0).edit().putInt("bits", b).apply();
-                    android.util.Log.i("DeviceCheck","TAP_"+b);
-                  });
-                  setContentView(box);
-                  int last=getSharedPreferences("qa",0).getInt("bits",0);
-                  if (last == b) box.setText("Restored " + b);
-                  android.util.Log.i("DeviceCheck","START_"+b+"_PREVIOUS_"+last);
+                  android.widget.TextView label=new android.widget.TextView(this);
+                  label.setGravity(android.view.Gravity.CENTER);
+                  label.setBackgroundColor(0xFFFFFFFF);
+                  label.setTextColor(0xFF000000);
+                  label.setTextSize(34);
+                  label.setText(getIntent().getStringExtra("word")+" "+b);
+                  setContentView(label);
                 }
               }' > Check.java
               printf '%s\n' '#include <jni.h>
@@ -175,6 +176,7 @@ jobs:
               }
               wake_screen
               timeout 45 adb shell wm dismiss-keyguard
+              adb shell settings put system screen_off_timeout 1800000
               echo "INPUT_READY api=$API elapsed=$((SECONDS-start)) mode=$MODE"
               offline_setup() {
                 local attempt
@@ -203,13 +205,38 @@ jobs:
                 echo LOOPBACK_ONLY_PASS
               }
               check_offline
+              inspect_radios() {
+                local mobile wifi air
+                mobile=$(adb shell settings get global mobile_data | tr -d '\r')
+                wifi=$(adb shell settings get global wifi_on | tr -d '\r')
+                air=$(adb shell settings get global airplane_mode_on | tr -d '\r')
+                echo "RADIOS air=$air mobile=$mobile wifi=$wifi"
+                [[ "$air" == 1 && "$mobile" == 0 && "$wifi" == 0 ]]
+              }
+              for svc in com.android.vending com.google.android.gms; do
+                if adb shell pm list packages -e "$svc" | tr -d '\r' | grep -Fx "package:$svc"; then echo "SERVICE_OK $svc"; else echo "SERVICE_UNAVAILABLE $svc"; fi
+              done
+              inspect_radios
               echo "READY api=$API elapsed=$((SECONDS-start)) mode=$MODE"
               wait "$builder"
               echo "BUILD_JOIN elapsed=$((SECONDS-start))"
               available=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
               [[ ",$available," == *",arm64-v8a,"* ]]
               successes=0
-              for spec in arm64-v8a:aarch64-linux-android:64 armeabi-v7a:armv7a-linux-androideabi:32; do
+              watch_screen() {
+                local pid focus_text
+                pid=$(adb shell pidof test.local.abi | tr -d '\r')
+                [[ "$pid" =~ ^[0-9]+$ && "$pid" == "$initial" ]]
+                focus_text=$(adb shell dumpsys window | tr -d '\r' | grep 'mCurrentFocus=')
+                [[ "$focus_text" != *$'\n'* && "$focus_text" == *' test.local.abi/'* ]]
+                inspect_radios
+                check_offline
+              }
+              for word in ORANGE RIVER GARDEN PLANET WINDOW; do
+                spec=arm64-v8a:aarch64-linux-android:64
+                if [[ "$word" == RIVER || "$word" == PLANET ]]; then spec=armeabi-v7a:armv7a-linux-androideabi:32; fi
+                round=$SECONDS
+                echo "CYCLE word=$word elapsed=$((SECONDS-start))"
                 IFS=: read -r abi target bits < <(printf '%s\n' "$spec")
                 if [[ ",$available," != *",$abi,"* ]]; then echo "ABI_UNAVAILABLE $abi"; continue; fi
                 mkdir -p "lib/$abi"
@@ -231,43 +258,29 @@ jobs:
                 echo "SPLIT_DIGEST_PASS $abi"
                 activity=$(adb shell cmd package resolve-activity --brief test.local.abi | tr -d '\r' | tail -1)
                 [[ "$activity" == test.local.abi/* ]]
-                adb shell am start -W -n "$activity" | grep 'Status: ok'
-                sleep 4
-                adb shell dumpsys window > focus
-                grep 'mCurrentFocus=.*test.local.abi/' focus
-                adb exec-out uiautomator dump /dev/tty >before.xml
-                grep -i "play $bits" before.xml >/dev/null
-                adb shell input tap 360 640
-                sleep 1
-                adb exec-out uiautomator dump /dev/tty >after.xml
-                grep -i "selected $bits" after.xml >/dev/null
-                echo "UI_STATE_CHANGE_PASS $abi"
-                check_offline
+                adb shell am start -W -n "$activity" --es word "$word" | grep 'Status: ok'
+                opened=$SECONDS
+                initial=$(adb shell pidof test.local.abi | tr -d '\r')
+                for target_s in 6 20 36; do
+                  left=$((opened+target_s-SECONDS))
+                  if ((left>0)); then sleep "$left"; fi
+                  t=$SECONDS
+                  watch_screen
+                  timeout 8 adb exec-out uiautomator dump /dev/tty > sample.xml
+                  grep -Fq "text=\"$word $bits\"" sample.xml
+                  timeout 5 adb exec-out screencap -p | OMP_THREAD_LIMIT=1 timeout 8 tesseract stdin stdout -l eng --psm 6 2>/dev/null >read.txt
+                  grep -iFw "$word" read.txt >/dev/null || { echo "OCR_FAILED word=$word"; exit 1; }
+                  watch_screen
+                  echo "LABEL_OK word=$word bits=$bits at=$((t-opened)) duration=$((SECONDS-t))"
+                done
                 adb shell am force-stop test.local.abi
-                adb shell am start -W -n "$activity" | grep 'Status: ok'
-                sleep 2
-                adb exec-out uiautomator dump /dev/tty >restored.xml
-                grep -i "restored $bits" restored.xml >/dev/null
-                echo "REOPEN_PASS $abi"
-                adb shell pm clear test.local.abi | grep -F Success
-                adb shell am start -W -n "$activity" | grep 'Status: ok'
-                sleep 2
-                adb exec-out uiautomator dump /dev/tty >cleared.xml
-                grep -i "play $bits" cleared.xml >/dev/null
-                echo "FRESH_STATE_PASS $abi"
-                check_offline
-                adb shell am force-stop test.local.abi
-                adb uninstall test.local.abi
+                adb uninstall test.local.abi | tr -d '\r' | grep -Fx Success
                 adb shell pm list packages >packages.txt
                 if grep -Fqx 'package:test.local.abi' packages.txt; then exit 1; fi
-                echo "OFFLINE_SPLIT_PASS $abi"
+                echo "CLEAN_OK word=$word abi=$abi seconds=$((SECONDS-round))"
                 successes=$((successes+1))
               done
-              case "$API" in
-                30) test "$successes" -eq 2 ;;
-                34|35) test "$successes" -ge 1 ;;
-                *) exit 1 ;;
-              esac
+              test "$successes" -eq 5
               echo "SAMPLE_COMPLETE mode=$MODE elapsed=$((SECONDS-start))"
             }
             { declare -f isolated_sample; echo isolated_sample; } > local-check.sh

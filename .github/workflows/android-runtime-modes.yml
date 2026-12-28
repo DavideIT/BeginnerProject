@@ -1,15 +1,19 @@
-name: Android sample · measure isolated UI checks across five clean installs
+name: Android sample · check offline radio state and five ARM64 cycles on API 34 and 35
 on:
   push:
-    branches: ['qa/android-sample-readout-20261228']
+    branches: ['qa/android-radio-readout-20261228']
     paths: ['.github/workflows/android-runtime-modes.yml']
 permissions: {}
 concurrency:
-  group: android-sample-ui-readout
+  group: android-radio-readout
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'c166b19d698a14b637c79f8c74c1ad8c7376ab90' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '87938679f02e205a8fec93101c1b44106aab6f99' && !github.event.forced && !github.event.deleted && !github.event.created
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -38,7 +42,7 @@ jobs:
               sudo -n apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng >install.log
             fi
             tesseract --list-langs 2>/dev/null | grep -Fx eng
-            export API=30 FAMILY=google_apis MODE=on
+            export API=${{ matrix.api }} FAMILY=google_apis MODE=on
             export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
             [[ "$ANDROID_HOME" == /* && -d "$ANDROID_HOME" ]]
             export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
@@ -191,8 +195,10 @@ jobs:
                 done
                 return 1
               }
+              echo "BEFORE_RADIOS mobile=$(adb shell settings get global mobile_data | tr -d '\r') wifi=$(adb shell settings get global wifi_on | tr -d '\r')"
               offline_setup
               sleep 5
+              adb shell dumpsys connectivity | tr -d '\r' | grep -i 'Active default network:' | head -1 || true
               check_offline() {
                 test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
                 adb shell ip route show table all > v4
@@ -234,7 +240,6 @@ jobs:
               }
               for word in ORANGE RIVER GARDEN PLANET WINDOW; do
                 spec=arm64-v8a:aarch64-linux-android:64
-                if [[ "$word" == RIVER || "$word" == PLANET ]]; then spec=armeabi-v7a:armv7a-linux-androideabi:32; fi
                 round=$SECONDS
                 echo "CYCLE word=$word elapsed=$((SECONDS-start))"
                 IFS=: read -r abi target bits < <(printf '%s\n' "$spec")

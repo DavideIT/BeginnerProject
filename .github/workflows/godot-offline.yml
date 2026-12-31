@@ -1,0 +1,40 @@
+name: Godot Android offline export dependencies
+on:
+  push:
+    branches: [qa/godot-android-offline-kit-48]
+    paths: ['.github/workflows/godot-offline.yml']
+permissions:
+  contents: read
+jobs:
+  collect:
+    if: github.run_attempt == 1 && github.repository == 'DavideIT/BeginnerProject' && github.actor_id == '19571992'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Verify published Godot templates and obtain open source Java signing tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p kit/licenses
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 500 https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz -o templates.tpz
+          echo 'b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  templates.tpz' | sha256sum -c
+          unzip -jq templates.tpz templates/android_release.apk templates/version.txt -d kit
+          unzip -tq kit/android_release.apk
+          curl -fsSL https://raw.githubusercontent.com/godotengine/godot/4.8-stable/LICENSE.txt -o kit/licenses/godot.txt
+          curl -fsSL https://raw.githubusercontent.com/godotengine/godot/4.8-stable/COPYRIGHT.txt -o kit/licenses/godot-third-party.txt
+          sudo apt-get -qq update
+          apt-get download apksigner libapksig-java
+          for pkg in *.deb; do dpkg-deb -x "$pkg" unpacked; done
+          for lib in apksigner apksig; do cp -L "unpacked/usr/share/java/$lib.jar" kit/; done
+          for pkg in apksigner libapksig-java; do cp "unpacked/usr/share/doc/$pkg/copyright" "kit/licenses/$pkg.txt"; done
+          cp /usr/share/common-licenses/Apache-2.0 kit/licenses/
+          java -cp 'kit/*' com.android.apksigner.ApkSignerTool version
+          "$ANDROID_HOME/platform-tools/adb" version
+          (cd kit && sha256sum *.jar *.apk version.txt | tee SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: godot-offline-tools
+          path: kit/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error

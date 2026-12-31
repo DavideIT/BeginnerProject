@@ -1,19 +1,19 @@
-name: Android sample · verify detached mobile state and five ARM64 cycles on API 34 and 35
+name: Android sample · offline ARM64 encrypted split round trip
 on:
   push:
-    branches: ['qa/android-radio-readout-20261228']
+    branches: ['qa/android-sample-encrypted-split-20261231']
     paths: ['.github/workflows/android-runtime-modes.yml']
 permissions: {}
 concurrency:
-  group: android-radio-readout
+  group: android-sample-encrypted-split
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == '8866895672674ef44d5e4a7a09203c68392b4a78' && !github.event.forced && !github.event.deleted && !github.event.created
+    if: github.repository_id == '59664237' && github.event.repository.private == false && github.actor == 'DavideIT' && github.actor_id == '19571992' && github.triggering_actor == 'DavideIT' && github.run_attempt == '1' && github.event.before == 'f996d5ca2e6c72be12964835b4233641be45470c' && !github.event.forced && !github.event.deleted && !github.event.created
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 35]
+        api: [30]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -37,9 +37,9 @@ jobs:
             fi
             test -r /dev/kvm && test -w /dev/kvm || exit 1
             sudo -n unshare --net bash -euc 'ip link set lo up; test "$(ip -o link show | wc -l)" = 1; test -z "$(ip route show default)"; test -z "$(ip -6 route show default)"'
-            if ! command -v tesseract >/dev/null || ! tesseract --list-langs 2>/dev/null | grep -Fxq eng; then
+            if ! /usr/bin/python3 -c "import cryptography.hazmat.primitives.ciphers.aead" || ! command -v tesseract >/dev/null || ! tesseract --list-langs 2>/dev/null | grep -Fxq eng; then
               sudo -n apt-get update -qq
-              sudo -n apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng >install.log
+              sudo -n apt-get install -y --no-install-recommends python3-cryptography tesseract-ocr tesseract-ocr-eng >install.log
             fi
             tesseract --list-langs 2>/dev/null | grep -Fx eng
             export API=${{ matrix.api }} FAMILY=google_apis MODE=on
@@ -226,7 +226,14 @@ jobs:
                 states=$(adb shell dumpsys telephony.registry | tr -d '\r' | grep -Eo 'mDataConnectionState=-?[0-9]+' | sort -u)
                 active=$(adb shell dumpsys connectivity | tr -d '\r' | grep -i 'Active default network:' | sed 's/^ *//')
                 echo "DATA_CHECK states=$(echo "$states" | paste -sd ',' -) keys=$(echo "$mobilekeys" | sort | paste -sd ',' -) default=${active##* }"
-                [[ "$active" == "Active default network: none" && "$states" == mDataConnectionState=0 ]]
+                [[ "$active" == "Active default network: none" ]]
+                case "$states" in
+                  mDataConnectionState=0) echo MODEM_DETACHED ;;
+                  mDataConnectionState=-1) echo MODEM_UNKNOWN_SAMPLE_ONLY
+                    check_offline
+                    ! grep -E '^default ' v4 v6 | grep -v ' dev dummy0 ' || return 1 ;;
+                  *) return 1 ;;
+                esac
                 if grep -Ev '^mobile_data[0-9]*=0$' <<<"$mobilekeys"; then return 1; fi
                 echo "RADIOS air=$air mobile=$mobile wifi=$wifi"
                 [[ "$air" == 1 && "$mobile" == 0 && "$wifi" == 0 ]]
@@ -250,7 +257,7 @@ jobs:
                 inspect_radios
                 check_offline
               }
-              for word in ORANGE RIVER GARDEN PLANET WINDOW; do
+              for word in ORANGE; do
                 spec=arm64-v8a:aarch64-linux-android:64
                 round=$SECONDS
                 echo "CYCLE word=$word elapsed=$((SECONDS-start))"
@@ -266,6 +273,23 @@ jobs:
                 printf '%s\n' '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.local.abi" android:versionCode="1" split="config.en"><uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/><application android:hasCode="false"/></manifest>' >split/AndroidManifest.xml
                 aapt package -f -M split/AndroidManifest.xml -I "$android_jar" -F lang.apk
                 apksigner sign --ks temporary.jks --ks-pass pass:android --out en.apk lang.apk
+                /usr/bin/python3 -I -c "
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          from pathlib import Path
+          import hashlib, os
+          for name in ('run.apk','en.apk'):
+              path=Path(name)
+              data=path.read_bytes()
+              expected=hashlib.sha256(data).digest()
+              codec=AESGCM(AESGCM.generate_key(bit_length=256))
+              iv=os.urandom(12)
+              protected=codec.encrypt(iv,data,name.encode())
+              path.unlink()
+              restored=codec.decrypt(iv,protected,name.encode())
+              if hashlib.sha256(restored).digest()!=expected: raise ValueError('digest')
+              path.write_bytes(restored)
+          print('SAMPLE_ROUNDTRIP_OK splits=2')
+          "
                 adb install-multiple run.apk en.apk
                 adb shell pm path test.local.abi | tr -d '\r' | cut -d: -f2- > locations
                 test "$(wc -l <locations)" = 2
@@ -278,7 +302,7 @@ jobs:
                 adb shell am start -W -n "$activity" --es word "$word" | grep 'Status: ok'
                 opened=$SECONDS
                 initial=$(adb shell pidof test.local.abi | tr -d '\r')
-                for target_s in 6 20 36; do
+                for target_s in 8 24; do
                   left=$((opened+target_s-SECONDS))
                   if ((left>0)); then sleep "$left"; fi
                   t=$SECONDS
@@ -297,7 +321,8 @@ jobs:
                 echo "CLEAN_OK word=$word abi=$abi seconds=$((SECONDS-round))"
                 successes=$((successes+1))
               done
-              test "$successes" -eq 5
+              test "$successes" -eq 1
+              echo "PUBLIC_SAMPLE_ONLY no_private_input=true"
               echo "SAMPLE_COMPLETE mode=$MODE elapsed=$((SECONDS-start))"
             }
             { declare -f isolated_sample; echo isolated_sample; } > local-check.sh

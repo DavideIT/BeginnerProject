@@ -1,0 +1,44 @@
+name: Open source Android host utilities
+on:
+  push:
+    branches: [qa/godot-android-offline-kit-48]
+    paths: ['.github/workflows/host-tools.yml']
+permissions:
+  contents: read
+jobs:
+  host:
+    if: github.run_attempt == 1 && github.repository == 'DavideIT/BeginnerProject' && github.actor_id == '19571992'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify and collect Ubuntu AOSP command line utilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p host/{bin,lib,licenses}
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends -y adb aapt zipalign
+          for name in adb aapt zipalign; do
+            bin=$(readlink -f "/usr/bin/$name")
+            cp "$bin" "host/bin/$name"
+            ldd "$bin" | awk '/=> \//{print $3}' >> libs
+          done
+          sort -u libs | while read -r lib; do
+            case "$lib" in
+              */libc.so.*|*/libm.so.*|*/libdl.so.*|*/libpthread.so.*|*/libstdc++.so.*|*/libgcc_s.so.*|*/librt.so.*) continue;;
+            esac
+            cp -L "$lib" host/lib/
+          done
+          for pkg in adb aapt zipalign $(dpkg-query -W -f='${Package}\n' | grep -E '^android-|^lib(protobuf|usb|brotli|lz4|zstd|png|pcre|expat|icu|c\+\+|unwind|md|bsd)|^zlib'); do
+            if test -f "/usr/share/doc/$pkg/copyright"; then cp -L "/usr/share/doc/$pkg/copyright" "host/licenses/$pkg.txt"; fi
+          done
+          cp /usr/share/common-licenses/Apache-2.0 host/licenses/
+          LD_LIBRARY_PATH="$PWD/host/lib" host/bin/adb version
+          LD_LIBRARY_PATH="$PWD/host/lib" host/bin/aapt version
+          (cd host && sha256sum bin/* lib/* | tee SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aosp-host
+          path: host/
+          retention-days: 1
+          if-no-files-found: error
